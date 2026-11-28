@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'path'
-import { IPC_CHANNELS, type PetWinLayout, type PetWinRect, type PetWinState, type PetWinPoint, type PetWinDragResult } from '../shared/types'
+import { IPC_CHANNELS, type PetWinLayout, type PetWinRect, type PetWinState, type PetWinPoint, type PetWinDragResult, type PetWinEvent } from '../shared/types'
 import { is } from '@electron-toolkit/utils'
 import { setAiPetWindow } from './ai-shared'
 
@@ -352,7 +352,11 @@ export function registerPetWindowHandlers(getMainWindow: () => BrowserWindow | n
     if (cachedState) event.sender.send(IPC_CHANNELS.PETWIN_STATE, cachedState)
   })
 
-  ipcMain.on(IPC_CHANNELS.PETWIN_EVENT, (_event, evt) => {
+  ipcMain.on(IPC_CHANNELS.PETWIN_EVENT, (_event, evt: PetWinEvent) => {
+    // 注释要在宠物输入框里接着打字：渲染层 focus() 只能设 DOM activeElement，跨窗口不生效，须由主进程聚焦窗口
+    if (evt?.type === 'annotation' && petWindow && !petWindow.isDestroyed() && petWindow.isVisible()) {
+      petWindow.focus()
+    }
     sendToPet(IPC_CHANNELS.PETWIN_EVENT, evt)
   })
 
