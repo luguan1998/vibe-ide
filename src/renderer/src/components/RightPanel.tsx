@@ -54,6 +54,7 @@ interface RightPanelProps {
   sessionSubmoduleNav: Record<string, { originalPath: string; submodulePath: string; submoduleName: string }>
   onSubmoduleNavChange: React.Dispatch<React.SetStateAction<Record<string, { originalPath: string; submodulePath: string; submoduleName: string }>>>
   browserDocked?: boolean
+  browserVisible?: boolean
   browserDockNonce?: number
   browserViewRef?: React.MutableRefObject<BrowserViewHandle | null>
   onBrowserBack?: () => void
@@ -411,6 +412,7 @@ function RightPanel({
   sessionSubmoduleNav,
   onSubmoduleNavChange,
   browserDocked,
+  browserVisible = true,
   browserDockNonce,
   browserViewRef,
   onBrowserBack,
@@ -488,7 +490,7 @@ function RightPanel({
   // 右栏图层互斥：一次只画一层。absolute 盖住≠隐藏，透明主题下叠层会层层透出串色
   // dockKind 为独占停靠层（browser 盖 graph，同旧 DOM 渲染序）；独占时基础层整体 display:none
   const dockKind: 'browser' | 'graph' | null =
-    browserDocked ? 'browser' : contentOverlayKind === 'graph' && contentOverlay ? 'graph' : null
+    browserDocked && browserVisible ? 'browser' : contentOverlayKind === 'graph' && contentOverlay ? 'graph' : null
   // 宽栏下右栏统一拆两列：右列固定宽度的树 / 变更 / 终端 / Nga，左列文件预览（四栏布局）
   // 文件落中栏（宽栏是打开后才拖宽的）时不拆，避免预览列空占位
   const splitWide = !!panelWide
@@ -603,7 +605,7 @@ function RightPanel({
 
   // 浏览器停靠右栏 → 切到 Nga tab 展示覆盖层
   useEffect(() => {
-    if (browserDocked && browserDockNonce) {
+    if (browserDocked && browserVisible && browserDockNonce) {
       setVisibleTabs(prev => {
         if (prev['game']) return prev
         const next = { ...prev, game: true }
@@ -611,7 +613,7 @@ function RightPanel({
       })
       setActiveSection('game')
     }
-  }, [browserDocked, browserDockNonce])
+  }, [browserDocked, browserVisible, browserDockNonce])
 
   // 确保 activeSection 始终可见（处理隐藏当前 tab 的情况）
   useEffect(() => {
@@ -806,8 +808,8 @@ function RightPanel({
         </div>
       )}
 
-      {dockKind === 'browser' && (
-        <div className={DOCK_SHELL_CLS}>
+      {browserDocked && (
+        <div className={DOCK_SHELL_CLS} style={browserVisible ? undefined : { display: 'none' }}>
           <div className={DOCK_CARD_CLS}>
             <BrowserView
               ref={browserViewRef ?? undefined}

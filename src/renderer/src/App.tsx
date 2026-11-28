@@ -1029,6 +1029,13 @@ export default function App() {
   const [browserDocked, setBrowserDocked] = useState(false)
   const [browserDockNonce, setBrowserDockNonce] = useState(0)
   const browserDockedRef = useRef(false)
+  // 单实例浏览器归属某个 cwd；切到别的 cwd 只隐藏保活，切回来恢复
+  const [browserCwd, setBrowserCwd] = useState<string | null>(null)
+  const browserCwdRef = useRef<string | null>(null)
+  const activeSessionCwdRef = useRef(activeSessionCwd)
+  activeSessionCwdRef.current = activeSessionCwd
+  const browserVisible = browserCwd !== null && browserCwd === (activeSessionCwd ?? '')
+  const centerBrowserHidden = centerView === 'browser' && !browserDocked && !browserVisible
   const browserDockPrevWidth = useRef<{ key: string; width: number } | null>(null)
   const rightPanelRef = useRef<HTMLDivElement>(null)
   const centerPanelRef = useRef<HTMLDivElement>(null)
@@ -1264,7 +1271,9 @@ export default function App() {
   // Listen for font-adjust IPC from main process (for Ctrl+-/= keys eaten by Chromium)
   React.useEffect(() => {
     const handler = window.api.onFontAdjust((delta: number) => {
-      if (centerViewRef.current === 'terminal') {
+      const hiddenBrowser = centerViewRef.current === 'browser'
+        && browserCwdRef.current !== (activeSessionCwdRef.current ?? '')
+      if (centerViewRef.current === 'terminal' || hiddenBrowser) {
         setTerminalFontSize(prev => Math.max(8, Math.min(30, prev + delta)))
       } else {
         setEditorFontSize(prev => Math.max(8, Math.min(30, prev + delta)))
@@ -1601,13 +1610,17 @@ export default function App() {
 
   const handleBrowseUrl = useCallback((url: string) => {
     if (!url) return
-    if (browserDockedRef.current) {
-      setBrowserDockNonce(n => n + 1)
-      browserViewRef.current?.loadURL(url)
+    const cwd = activeSessionCwdRef.current ?? ''
+    const hadBrowser = browserCwdRef.current !== null
+    browserCwdRef.current = cwd
+    setBrowserCwd(cwd)
+    if (hadBrowser && browserViewRef.current) {
+      if (browserDockedRef.current) setBrowserDockNonce(n => n + 1)
+      browserViewRef.current.loadURL(url)
+      if (!browserDockedRef.current) setCenterView('browser')
       return
     }
-    if (centerViewRef.current === 'browser') { browserViewRef.current?.loadURL(url); return }
-    if (rightPanelWideRef.current && sessionsRef.current.find(s => s.id === activeSessionIdRef.current)?.cwd) {
+    if (rightPanelWideRef.current && cwd) {
       setBrowserStartUrl(url)
       browserDockedRef.current = true
       setBrowserDocked(true)
@@ -1647,7 +1660,10 @@ export default function App() {
       return !!sid && sessionsRef.current.find(s => s.id === sid)?.kind === 'gui' && rightPanelWideRef.current
     }
     ;(window as any).__vibeBrowse = handleBrowseUrl
-    ;(window as any).__vibeIsBrowserOpen = () => browserDockedRef.current || centerViewRef.current === 'browser'
+    ;(window as any).__vibeIsBrowserOpen = () => {
+      if (browserCwdRef.current !== (activeSessionCwdRef.current ?? '')) return false
+      return browserDockedRef.current || centerViewRef.current === 'browser'
+    }
   }, [waitDraftIdle, sendDraftLine, handleBrowseUrl])
 
   // 加入对话：AI 对话场景 + 右栏宽栏时直接落 AiTab 输入框（宠物气泡那边按同一判据跳过）
@@ -2182,7 +2198,7 @@ export default function App() {
         e.preventDefault()
         e.stopImmediatePropagation()
         const delta = decreaseMatch ? -1 : 1
-        if (centerView === 'terminal') {
+        if (centerView === 'terminal' || centerBrowserHidden) {
           setTerminalFontSize(prev => Math.max(8, Math.min(30, prev + delta)))
         } else if (centerView === 'files') {
           setEditorFontSize(prev => Math.max(8, Math.min(30, prev + delta)))
@@ -2310,7 +2326,7 @@ export default function App() {
     // capture phase: intercept before xterm.js gets it
     window.addEventListener('keydown', handleKeyDown, true)
     return () => window.removeEventListener('keydown', handleKeyDown, true)
-  }, [centerView, sessions, activeSessionId])
+  }, [centerView, centerBrowserHidden, sessions, activeSessionId])
 
   // Brush keyup → deactivate feather pen
   React.useEffect(() => {
@@ -3337,9 +3353,19 @@ export default function App() {
   const handleCloseBrowser = useCallback(() => {
     browserDockedRef.current = false
     setBrowserDocked(false)
+    browserCwdRef.current = null
+    setBrowserCwd(null)
     restoreBrowserDockWidth()
     setCenterView('terminal')
   }, [restoreBrowserDockWidth])
+
+  useEffect(() => {
+    if (!browserCwd || sessions.some(s => s.cwd === browserCwd)) return
+    browserCwdRef.current = null
+    setBrowserCwd(null)
+    browserDockedRef.current = false
+    setBrowserDocked(false)
+  }, [sessions, browserCwd])
 
   const handleToggleBrowserDock = useCallback(() => {
     const next = !browserDockedRef.current
@@ -3356,6 +3382,8 @@ export default function App() {
 
   // 打开网页调试：默认跟随右栏模式（宽栏则落右栏覆盖 Nga tab，否则落中栏），之后仍可在浏览器内手动切换停靠
   const handleOpenWebDebug = useCallback(() => {
+    browserCwdRef.current = activeSessionCwd ?? ''
+    setBrowserCwd(browserCwdRef.current)
     if (browserDockedRef.current) {
       setBrowserDockNonce(n => n + 1)
       return
@@ -3372,6 +3400,8 @@ export default function App() {
 
   // Nga 内置浏览器入口：不受右栏模式影响，直接停靠右栏并加宽右栏
   const handleOpenBrowserRight = useCallback(() => {
+    browserCwdRef.current = activeSessionCwd ?? ''
+    setBrowserCwd(browserCwdRef.current)
     if (centerViewRef.current === 'browser') setCenterView('terminal')
     browserDockedRef.current = true
     setBrowserDocked(true)
@@ -3382,7 +3412,7 @@ export default function App() {
       setRightPanelWidth(Math.max(RIGHT_PANEL_DEFAULT_W, Math.min(BROWSER_DOCK_W, maxW)))
     }
     setBrowserDockNonce(n => n + 1)
-  }, [rightPanelWidth, rightPanelWidthKey, leftPanelWidth, leftPanelCollapsed, setRightPanelWidth])
+  }, [activeSessionCwd, rightPanelWidth, rightPanelWidthKey, leftPanelWidth, leftPanelCollapsed, setRightPanelWidth])
 
   useEffect(() => {
     const handler = window.api.onBrowserOpen((data) => {
@@ -3934,7 +3964,7 @@ export default function App() {
           </svg>
         </button>
         <button
-          className={`no-drag w-6 h-6 rounded flex items-center justify-center transition-colors shrink-0 ${browserDocked || centerView === 'browser' ? 'text-ide-accent bg-ide-accent/10' : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'}`}
+          className={`no-drag w-6 h-6 rounded flex items-center justify-center transition-colors shrink-0 ${browserVisible && (browserDocked || centerView === 'browser') ? 'text-ide-accent bg-ide-accent/10' : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'}`}
           style={{ marginRight: 16 }}
           onClick={handleOpenWebDebug}
           title={t('Web Debug')}
@@ -4090,7 +4120,7 @@ export default function App() {
           )}
           {/* Browser */}
           {centerView === 'browser' && !browserDocked && (
-            <div className={centerCardCls}>
+            <div className={centerCardCls} style={browserVisible ? undefined : { display: 'none' }}>
               <BrowserView
                 ref={browserViewRef}
                 onBack={handleCloseBrowser}
@@ -4101,7 +4131,7 @@ export default function App() {
             </div>
           )}
           {/* Welcome screen — 仅当无任何 cwd（无 session 且无空组）时显示 */}
-          {centerView === 'terminal' && isWelcome && (
+          {(centerView === 'terminal' || centerBrowserHidden) && isWelcome && (
             <WelcomeScreen
               isOpening={isOpening}
               onOpenFolder={() => handleCreateSession()}
@@ -4109,7 +4139,7 @@ export default function App() {
             />
           )}
           {/* Terminal sessions / AI GUI mode — overlayOnRight 时回落 base 视图(terminal/board)而非恒显示 terminal */}
-          <div className={centerCardCls} style={{ display: (centerView === 'terminal' || (overlayOnRight && overlaySnapRef.current.base === 'terminal')) && sessions.length > 0 ? 'flex' : 'none' }}>
+          <div className={centerCardCls} style={{ display: (centerView === 'terminal' || centerBrowserHidden || (overlayOnRight && overlaySnapRef.current.base === 'terminal')) && sessions.length > 0 ? 'flex' : 'none' }}>
             <Suspense fallback={<div className="flex-1 flex items-center justify-center text-ide-text-muted">Loading...</div>}>
               {sessions.map(session => {
                 const isGui = session.kind === 'gui'
@@ -4306,6 +4336,7 @@ export default function App() {
             contentOverlayKind={overlayKind}
             brushActive={brushActive}
             browserDocked={browserDocked}
+            browserVisible={browserVisible}
             browserDockNonce={browserDockNonce}
             browserViewRef={browserViewRef}
             onBrowserBack={handleCloseBrowser}
