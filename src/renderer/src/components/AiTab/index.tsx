@@ -771,7 +771,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
         ...s, busy: true, name: newName, pipedPrompt: '',
         interjectingAt: s.busy ? Date.now() : undefined,
         messages: isClear ? [] : [...s.messages, userMsg],
-        ...(isClear ? { fileChangesByTurn: [], userTurns: [] } : {}),
+        ...(isClear ? { userTurns: [] } : {}),
       }
     })
     // pi 没有 /clear 命令：等价的用户语义 = 丢掉当前 pi 会话，换一个全新进程/会话
@@ -1004,23 +1004,17 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
 
   // turn 由 MessageList 按 userTurns 绑定；回退点只认报文 lineIdx，气泡序号只用来切显示。
   // pi 没有 userTurns（lineIdx = -1），退回渲染层轮次下标 + content/occurrence。
-  const handleRevert = useCallback(async (turn: RevertTurnRef, bubbleMsgIdx: number) => {
+  const handleRevert = useCallback(async (turn: RevertTurnRef, bubbleMsgIdx: number, scope: 'conversation' | 'both' = 'conversation') => {
     if (!activeSessionId || !workspacePath) return
 
     const savedMessages = state.messages
-    const savedFileChanges = state.fileChangesByTurn
-
     const truncatedMessages = state.messages.slice(0, bubbleMsgIdx)
-    // fileChangesByTurn 由主进程按真实 JSONL 轮次序号（extractFileChange 的 turnIndex）写入，
-    // 必须用报文轮次切，渲染层气泡序号与之不同域
-    const truncatedFileChanges = state.fileChangesByTurn.slice(0, turn.turnIdx)
 
     if (turn.content) setInputValue(turn.content)
 
     updateSession(activeSessionId, (s) => ({
       ...s,
       messages: truncatedMessages,
-      fileChangesByTurn: truncatedFileChanges,
       busy: false,
       streaming: false, streamBuffer: '', thinkingBuffer: '', thinkingStartedAt: null,
       pendingPermission: null,
@@ -1028,7 +1022,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
 
     const result = await window.api.ai.revert({
       sessionId: activeSessionId,
-      scope: 'conversation',
+      scope,
       cwd: workspacePath,
       ...(turn.lineIdx >= 0
         ? { lineIdx: turn.lineIdx, content: turn.content }
@@ -1039,52 +1033,16 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
       updateSession(activeSessionId, (s) => ({
         ...s,
         messages: savedMessages,
-        fileChangesByTurn: savedFileChanges,
         busy: false,
       }))
     }
     // 成功失败都刷新：失败可能是 stale（轮次快照已过期），下次点击必须基于最新报文
     aiStore.refreshUserTurns(activeSessionId)
     return result.success
-  }, [activeSessionId, workspacePath, state.messages, state.fileChangesByTurn, updateSession, setInputValue])
+  }, [activeSessionId, workspacePath, state.messages, updateSession, setInputValue])
 
-  const handleRevertAndCode = useCallback(async (turn: RevertTurnRef, bubbleMsgIdx: number) => {
-    if (!activeSessionId || !workspacePath) return
-
-    const filesToRevert = new Map<string, { filePath: string; action: string; oldContent?: string }>()
-    for (let ti = turn.turnIdx; ti < state.fileChangesByTurn.length; ti++) {
-      const changes = state.fileChangesByTurn[ti]
-      if (!changes) continue
-      for (const change of changes) {
-        if (!filesToRevert.has(change.relativePath)) {
-          filesToRevert.set(change.relativePath, {
-            filePath: change.filePath,
-            action: change.action,
-            oldContent: change.oldContent,
-          })
-        }
-      }
-    }
-
-    // 先回退会话；目标行已过期（stale）时不动文件，避免"会话没退、文件却退了"
-    const ok = await handleRevert(turn, bubbleMsgIdx)
-    if (!ok) return
-
-    for (const [, info] of filesToRevert) {
-      try {
-        if (info.action === 'create') {
-          await window.api.file.delete(info.filePath)
-        } else if (info.action === 'delete') {
-          // AI 删除的文件：回滚 = 恢复旧内容（write 会重建文件）
-          if (info.oldContent != null) {
-            await window.api.file.write(info.filePath, info.oldContent)
-          }
-        } else if (info.oldContent != null) {
-          await window.api.file.write(info.filePath, info.oldContent)
-        }
-      } catch (err) { console.error('file revert failed:', err) }
-    }
-  }, [handleRevert, workspacePath, state.fileChangesByTurn])
+  const handleRevertAndCode = useCallback((turn: RevertTurnRef, bubbleMsgIdx: number) =>
+    handleRevert(turn, bubbleMsgIdx, 'both'), [handleRevert])
 
   const handleFork = useCallback(async (turnIdx: number) => {
     if (!activeSessionId || !onForkSession) return
@@ -1803,6 +1761,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
           onRevert={handleRevert}
           onRevertAndCode={handleRevertAndCode}
           onFork={handleFork}
+          allowRevertCode={!isPi}
           turnIndexFallback={isPi}
         />
         {!state.ready && state.messages.length > 0 && (

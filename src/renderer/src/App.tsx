@@ -289,8 +289,6 @@ declare global {
         removePermissionListener: (handler?: any) => void
         onReady: (callback: (data: { sessionId: string; session_id?: string; cwd?: string }) => void) => any
         removeReadyListener: (handler?: any) => void
-        onFileChange: (callback: (data: any) => void) => any
-        removeFileChangeListener: (handler?: any) => void
         onProgress: (callback: (data: any) => void) => any
         removeProgressListener: (handler?: any) => void
         onError: (callback: (data: { sessionId: string; error: string }) => void) => any

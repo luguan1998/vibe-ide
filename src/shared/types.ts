@@ -205,7 +205,6 @@ export const IPC_CHANNELS = {
   AI_READY: 'ai:ready',                   // push: subprocess started, system init received
   AI_MODEL_CHANGED: 'ai:modelChanged',   // push: model switched via setModel
   AI_ERROR: 'ai:error',                   // push: process error or crash
-  AI_FILE_CHANGE: 'ai:fileChange',        // push: tool_use with file edit detected
 
   // App
   APP_VERSION: 'app:version',
@@ -843,15 +842,6 @@ export interface AiToolResult {
   isError: boolean
 }
 
-export interface AiFileChange {
-  toolUseId: string
-  sessionId: string
-  filePath: string
-  relativePath: string
-  action: 'create' | 'edit' | 'delete'
-  oldContent?: string
-}
-
 // A real user turn in the JSONL — single source of truth for revert/fork indexing.
 // Slash command groups (caveat/command-name/args/stdout) collapse to one turn with
 // isInternal=true; plain user text is one turn with isInternal=false. lineIdx is the
@@ -1017,7 +1007,6 @@ export interface AiSessionState {
   thinkingLevel?: string
   contextPercent: number | null
   name: string
-  fileChangesByTurn: AiFileChange[][]
   userTurns: UserTurn[]
   cwd: string
   worktreePath?: string
@@ -1123,7 +1112,8 @@ export interface AiSetContextWindowPayload {
 export const DEFAULT_AI_CONTEXT_WINDOW = 200_000
 
 // Revert conversation to a specific user message by truncating the JSONL and restarting CLI.
-// Scope 'conversation' only rewinds messages; 'both' also reverts file changes via git checkout.
+// Scope 'conversation' only rewinds messages; 'both' also asks the CLI to restore files from
+// its file-history checkpoints before the transcript is truncated.
 export interface AiRevertPayload {
   sessionId: string
   scope: 'conversation' | 'both'

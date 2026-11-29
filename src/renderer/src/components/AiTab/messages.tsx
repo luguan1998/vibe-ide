@@ -134,7 +134,7 @@ function formatHourMin(ts: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, allowRevert = true, turnSummary, turnExpanded, turnExpandable, onToggleTurn }: {
+function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, allowRevert = true, allowRevertCode = true, turnSummary, turnExpanded, turnExpandable, onToggleTurn }: {
   message: AiMessage
   userMessageIndex: number
   revertTurn: RevertTurnRef | null
@@ -143,6 +143,7 @@ function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, is
   onRevert: (turn: RevertTurnRef, bubbleMsgIdx: number) => void
   onRevertAndCode: (turn: RevertTurnRef, bubbleMsgIdx: number) => void
   allowRevert?: boolean
+  allowRevertCode?: boolean
   turnSummary?: string
   turnExpanded?: boolean
   turnExpandable?: boolean
@@ -187,7 +188,7 @@ function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, is
           >
             <button
               onClick={() => { setShowPopover(false); if (revertTurn) onRevertAndCode(revertTurn, bubbleMsgIdx) }}
-              disabled={isBusy}
+              disabled={isBusy || !allowRevertCode}
               className="ai-tab__user-popover-item w-full flex items-center gap-2 px-3 py-1.5 text-[11px] text-left text-ide-text-muted
                          hover:bg-ide-hover hover:text-ide-text
                          disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
@@ -613,7 +614,7 @@ export function TodoListPanel({ items }: { items: TodoItem[] }) {
   )
 }
 
-const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspacePath, onOpenFile, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, onFork, allowHistory = true, turnSummary, thinkingMode, contentOnly, copyText, forkIdx, turnExpandable, turnExpanded, turnIdx, onToggleTurn }: {
+const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspacePath, onOpenFile, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnSummary, thinkingMode, contentOnly, copyText, forkIdx, turnExpandable, turnExpanded, turnIdx, onToggleTurn }: {
   message: AiMessage
   workspacePath: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
@@ -625,6 +626,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   onRevertAndCode: (turn: RevertTurnRef, bubbleMsgIdx: number) => void
   onFork: (idx: number) => void
   allowHistory?: boolean
+  allowRevertCode?: boolean
   turnSummary?: string
   thinkingMode?: 'recent' | 'collapsed'
   contentOnly?: boolean
@@ -639,7 +641,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   if (message.error) {
     inner = <AiErrorMessage message={message} />
   } else if (message.role === 'user') {
-    inner = <AiUserMessage message={message} userMessageIndex={userMessageIndex} revertTurn={revertTurn ?? null} bubbleMsgIdx={bubbleMsgIdx ?? -1} isBusy={isBusy} onRevert={onRevert} onRevertAndCode={onRevertAndCode} allowRevert={allowHistory} turnSummary={turnSummary} turnExpandable={turnExpandable} turnExpanded={turnExpanded} onToggleTurn={turnIdx != null && turnIdx >= 0 && onToggleTurn ? () => onToggleTurn(turnIdx) : undefined} />
+    inner = <AiUserMessage message={message} userMessageIndex={userMessageIndex} revertTurn={revertTurn ?? null} bubbleMsgIdx={bubbleMsgIdx ?? -1} isBusy={isBusy} onRevert={onRevert} onRevertAndCode={onRevertAndCode} allowRevert={allowHistory} allowRevertCode={allowRevertCode} turnSummary={turnSummary} turnExpandable={turnExpandable} turnExpanded={turnExpanded} onToggleTurn={turnIdx != null && turnIdx >= 0 && onToggleTurn ? () => onToggleTurn(turnIdx) : undefined} />
   } else if (
     message.type === 'result'
     && message.costUsd == null
@@ -659,7 +661,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
 
 // 回合视图：busy 时过程内容按时间顺序全部展开（think 块停笔 2s 后各自收起）；
 // 回合结束后过程内容整体收进用户气泡下的 cooked 摘要行，点击可展开。
-export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRevert, onRevertAndCode, onFork, allowHistory = true, turnIndexFallback = false }: {
+export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnIndexFallback = false }: {
   messages: AiMessage[]
   userTurns: UserTurn[]
   busy: boolean
@@ -670,6 +672,7 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
   onRevertAndCode: (turn: RevertTurnRef, bubbleMsgIdx: number) => void
   onFork: (idx: number) => void
   allowHistory?: boolean
+  allowRevertCode?: boolean
   // pi 无 userTurns：允许用渲染层顺序下标兜底；claude 不允许（配不上就不显示入口）
   turnIndexFallback?: boolean
 }) {
@@ -942,6 +945,7 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
         onRevertAndCode={onRevertAndCode}
         onFork={onFork}
         allowHistory={allowHistory}
+        allowRevertCode={allowRevertCode}
         turnSummary={isUser && !ongoing && stats ? formatTurnSummary(stats) || undefined : undefined}
         thinkingMode={thinkingMode}
         contentOnly={isAnswer && !showProcess}

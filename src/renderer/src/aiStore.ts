@@ -8,7 +8,7 @@ export const EMPTY_SESSION: AiSessionState = {
   ready: false, busy: false, messages: [],
   streaming: false, streamBuffer: '', thinkingBuffer: '', thinkingStartedAt: null, pendingPermission: null,
   slashCommands: [], model: '', contextPercent: null, name: '',
-  fileChangesByTurn: [], userTurns: [],
+  userTurns: [],
   cwd: '', worktreePath: undefined, worktreeBranch: undefined, pipedPrompt: '',
   runningTools: {},
 }
@@ -340,9 +340,6 @@ export const aiStore = {
           slashCommands: enrichSlashCommands(slashCommands),
           computerUse: computerUse ?? s.computerUse,
           browserUse: browserUse ?? s.browserUse,
-          // resume/fork 后轮次下标域不变（parseUserTurns 全文件域），
-          // 保留历史变更数据，否则该会话"回退代码"永远空转
-          fileChangesByTurn: s.fileChangesByTurn,
         }))
       }
       if (opts.resumeSessionId && backend === 'claude') {
@@ -442,7 +439,6 @@ export const aiStore = {
       name: opts.name || '',
       cwd: createCwd,
       ready: false,
-      fileChangesByTurn: s.fileChangesByTurn,
       computerUse,
       browserUse,
     }))
@@ -756,31 +752,6 @@ function initListeners() {
     }))
   })
 
-  // ── onFileChange ──
-  window.api.ai.onFileChange((data: any) => {
-    if (!data.sessionId) return
-    aiStore.updateSession(data.sessionId, (s) => {
-      const turnIndex = Math.max(0, data.turnIndex ?? 0)
-
-      const turnChanges = [...(s.fileChangesByTurn[turnIndex] || [])]
-      // 回退只认「该文件在本回合首次改动前的旧内容」（AiTab 的 filesToRevert 用 Map 取首次命中），
-      // 同一回合对同一文件的后续改动再存一份整文件全文纯属重复占用
-      if (turnChanges.some(c => c.relativePath === data.relativePath)) return s
-      turnChanges.push({
-        toolUseId: data.toolUseId,
-        sessionId: data.sessionId,
-        filePath: data.filePath,
-        relativePath: data.relativePath,
-        action: data.action,
-        oldContent: data.oldContent,
-      })
-
-      const newFileChangesByTurn = [...s.fileChangesByTurn]
-      newFileChangesByTurn[turnIndex] = turnChanges
-      return { ...s, fileChangesByTurn: newFileChangesByTurn }
-    })
-  })
-
   // ── onModelChanged ──
   window.api.ai.onModelChanged(({ sessionId, model }: any) => {
     aiStore.updateSession(sessionId, (s) => ({ ...s, model: model || s.model || '' }))
@@ -812,7 +783,6 @@ function initListeners() {
         model: s.model,
         slashCommands: s.slashCommands,
         ready: true,
-        fileChangesByTurn: s.fileChangesByTurn,
         // 主进程免 resume 重开时沿用原 MCP 配置，state 不能把开关清掉
         computerUse: s.computerUse,
         browserUse: s.browserUse,

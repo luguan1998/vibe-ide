@@ -3,7 +3,7 @@ import { spawn, ChildProcess, execSync } from 'child_process'
 import { randomUUID } from 'crypto'
 import { readFile, readdir, stat, rm, mkdir, writeFile, open } from 'fs/promises'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
-import { join, isAbsolute, relative, basename } from 'path'
+import { join, isAbsolute, basename } from 'path'
 import { setGitMetaPaused } from './watcher'
 import { homedir } from 'os'
 import { send, setAiMainWindow, setRendererVisible, sanitizeEnvForCli, mcpUsageHint } from './ai-shared'
@@ -12,7 +12,7 @@ import {
   setPiModel, piContextInfo, setPiContextWindow, respondPiPermission, resolvePiModels, resolvePiCommands, findPiBinary,
   piThinkingLevels, setPiThinkingLevel, piSessionCwd,
 } from './pi'
-import { IPC_CHANNELS, AI_FILE_EDIT_TOOLS, DEFAULT_AI_CONTEXT_WINDOW, asToolArray } from '../shared/types'
+import { IPC_CHANNELS, DEFAULT_AI_CONTEXT_WINDOW, asToolArray } from '../shared/types'
 import { guiToolKind } from '../shared/guiTools'
 import type { AiBackend, AiCreateOptions, AiToolUse, AiToolResult, AiMessage, AiSendPayload, AiPermissionResponsePayload, AiPermissionMode, AiSetPermissionModePayload, AiSetModelPayload, AiSideQuestionPayload, AiSetContextWindowPayload, AiSlashCommand, UserTurn, AiReply, AiSessionSummary } from '../shared/types'
 
@@ -41,7 +41,6 @@ export interface ManagedAiSession {
   cancelRequested?: boolean
   awaitingUserInput?: boolean
   resumeTargetMissing?: boolean
-  seenToolUseIds?: Set<string>
   revertAwaitingReady?: boolean
   enableWorktree?: boolean
   worktreePath?: string
@@ -148,7 +147,7 @@ export function parseUserTurns(lines: string[]): UserTurn[] {
 }
 
 // 转录的 user turns 查询：同一文件（size+mtime 未变）直接吃缓存。
-// 文件编辑（extractFileChange）与回合末（AI_LIST_USER_TURNS）都走这里，一次回合里
+// 回合末（AI_LIST_USER_TURNS）与历史加载都走这里，一次回合里
 // 同一份 3MB 级转录原本会被整读多次，现在只有文件真变了才重读一次。
 const turnsCache = new Map<string, { size: number; mtimeMs: number; turns: UserTurn[] }>()
 
@@ -196,6 +195,43 @@ function dropSideQuestionsForSession(sessionId: string, reason: string): void {
   for (const [reqId, p] of sidePending) {
     if (p.sessionId === sessionId) settleSideQuestion(reqId, { success: false, error: reason })
   }
+}
+
+// ── CLI file checkpoints (control_request subtype=rewind_files) ──
+// 只有 spawn 时带 CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING 的会话才有快照；
+// 旧会话没有 file-history，CLI 回 canRewind:false。
+type RewindFilesResult = { success: boolean; canRewind?: boolean; filesChanged?: string[]; error?: string }
+interface RewindPending {
+  resolve: (r: RewindFilesResult) => void
+  timer: NodeJS.Timeout
+}
+const rewindPending = new Map<string, RewindPending>()
+const REWIND_TIMEOUT_MS = 30_000
+
+function settleRewind(requestId: string, r: RewindFilesResult): void {
+  const p = rewindPending.get(requestId)
+  if (!p) return
+  rewindPending.delete(requestId)
+  clearTimeout(p.timer)
+  p.resolve(r)
+}
+
+export function requestRewindFiles(session: ManagedAiSession, userMessageId: string): Promise<RewindFilesResult> {
+  if (session.process.exitCode !== null) return Promise.resolve({ success: false, error: 'AI process has exited' })
+  const requestId = `rewind-${randomUUID()}`
+  return new Promise<RewindFilesResult>((resolve) => {
+    const timer = setTimeout(() => settleRewind(requestId, { success: false, error: 'File rewind timed out' }), REWIND_TIMEOUT_MS)
+    rewindPending.set(requestId, { resolve, timer })
+    try {
+      session.process.stdin!.write(JSON.stringify({
+        type: 'control_request',
+        request_id: requestId,
+        request: { subtype: 'rewind_files', user_message_id: userMessageId },
+      }) + '\n')
+    } catch {
+      settleRewind(requestId, { success: false, error: 'File rewind write failed' })
+    }
+  })
 }
 // 窗口与推送 helper 拆到 ai-shared：pi 后端同样要推送 AI_* 事件，
 // 留在本文件会与 ai.ts → pi 的依赖形成环。
@@ -422,6 +458,7 @@ export function spawnClaude(opts: {
   // Pin the config dir even when unset so a fallback-picked binary (e.g. opencc)
   // writes sessions into the same dir all read paths resolve to.
   env.CLAUDE_CONFIG_DIR = resolveConfigDir(opts.configDir)
+  env.CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING = '1'
   if (opts.computerUse || opts.browserUse) {
     env.ENABLE_TOOL_SEARCH = 'false'
   }
@@ -442,13 +479,6 @@ function quoteWinArg(s: string): string {
   if (!/[\s"]/.test(s)) return s
   return '"' + s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"'
 }
-
-function isFileEditTool(toolName: string): boolean {
-  return AI_FILE_EDIT_TOOLS.has(toolName)
-}
-
-// 删除类工具：回滚时按"恢复文件"处理（写回 oldContent），而非删除
-const DELETION_TOOLS = new Set(['delete_file', 'DeleteFile', 'file_delete', 'rm', 'Remove', 'remove'])
 
 // 工具 result 仅 UI 展示用（agent 上下文由 CLI 自持），人不会读超大原文；
 // 截断到 16KB 避免几 MB 的工具输出无限常驻渲染进程。原文仍在 CLI jsonl 里。
@@ -528,45 +558,6 @@ function calcContextPercent(usage: any, contextWindow?: number): number | undefi
   return (used / denom) * 100
 }
 
-async function extractFileChange(sessionId: string, block: any, cwd: string): Promise<void> {
-  const input = block.input || {}
-  // 工具字段名不统一：标准 CLI 用 file_path，部分 harness 输出 fp
-  const filePath = input.file_path || input.path || input.filePath || input.fp
-  if (!filePath) return
-
-  // 删除类工具（delete_file/rm…）：AI 删除文件，回滚方需要旧内容来恢复
-  const isDeleteTool = DELETION_TOOLS.has(block.name)
-
-  const absPath = isAbsolute(filePath) ? filePath : join(cwd, filePath)
-  const relPath = relative(cwd, absPath)
-  let oldContent: string | undefined
-  try { oldContent = await readFile(absPath, 'utf-8') } catch { /* file may not exist yet */ }
-
-  // turnIndex = the user turn this edit belongs to (last completed user turn), computed from
-  // the live JSONL via parseUserTurns — the same single source revert uses. File edits run
-  // during the assistant response, so the user turn is already on disk.
-  const session = aiSessions.get(sessionId)
-  const claudeSessionId = session?.claudeSessionId
-  let turnIndex = 0
-  if (claudeSessionId) {
-    const projectDir = resolveProjectDir(cwd, session?.configDir)
-    if (projectDir) {
-      const turns = await readUserTurnsCached(join(projectDir, `${claudeSessionId}.jsonl`))
-      if (turns.length > 0) turnIndex = turns.length - 1
-    }
-  }
-
-  send(IPC_CHANNELS.AI_FILE_CHANGE, {
-    toolUseId: block.id,
-    sessionId,
-    filePath: absPath,
-    relativePath: relPath,
-    action: isDeleteTool ? 'delete' : (oldContent !== undefined ? 'edit' : 'create'),
-    oldContent,
-    turnIndex,
-  })
-}
-
 function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
   switch (msg.type) {
     case 'system': {
@@ -625,25 +616,6 @@ function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
           if (block.thinking) thinkingParts.push(block.thinking)
         } else if (block.type === 'tool_use') {
           toolUses.push({ id: block.id, name: block.name, input: block.input })
-          if (isFileEditTool(block.name)) {
-            const session = aiSessions.get(sessionId)
-            // Plan mode: never open diff for file-edit tools — the model is only describing
-            // a plan, not actually executing. If a Write/Edit slips through the CLI's plan-mode
-            // enforcement, skip the diff and log a warning so the user knows something is off.
-            if (session?.permissionMode === 'plan') {
-              console.warn(`[ai:${sessionId}] SKIP extractFileChange for ${block.name} (plan mode)`)
-            } else {
-              // --include-partial-messages replays the same tool_use across partial messages;
-              // deduplicate so the diff viewer opens only once per tool call.
-              if (!session?.seenToolUseIds) {
-                if (session) session.seenToolUseIds = new Set()
-              }
-              if (!session?.seenToolUseIds?.has(block.id)) {
-                session?.seenToolUseIds?.add(block.id)
-                extractFileChange(sessionId, block, cwd)
-              }
-            }
-          }
         }
       }
       // CLI emits intermediate assistant messages after each content block.
@@ -878,6 +850,21 @@ function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
     case 'control_response': {
       const resp = msg.response
       const requestId: string = resp?.request_id || ''
+      if (requestId && rewindPending.has(requestId)) {
+        if (resp.subtype !== 'success') {
+          settleRewind(requestId, { success: false, error: typeof resp.error === 'string' ? resp.error : 'File rewind failed' })
+          break
+        }
+        const payload = resp.response || {}
+        const canRewind = payload.canRewind === true
+        settleRewind(requestId, {
+          success: canRewind,
+          canRewind,
+          filesChanged: Array.isArray(payload.filesChanged) ? payload.filesChanged : [],
+          error: canRewind ? undefined : (typeof payload.error === 'string' ? payload.error : 'No file checkpoint for this turn'),
+        })
+        break
+      }
       if (!requestId || !sidePending.has(requestId)) break
       if (resp.subtype !== 'success') {
         settleSideQuestion(requestId, { success: false, error: typeof resp.error === 'string' ? resp.error : 'Side question failed' })

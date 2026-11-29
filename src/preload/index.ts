@@ -535,15 +535,6 @@ const api = {
       if (handler) ipcRenderer.removeListener(IPC_CHANNELS.AI_MODEL_CHANGED, handler)
       else ipcRenderer.removeAllListeners(IPC_CHANNELS.AI_MODEL_CHANGED)
     },
-    onFileChange: (callback: (data: any) => void) => {
-      const handler = (_event: any, data: any) => callback(data)
-      ipcRenderer.on(IPC_CHANNELS.AI_FILE_CHANGE, handler)
-      return handler
-    },
-    removeFileChangeListener: (handler?: any) => {
-      if (handler) ipcRenderer.removeListener(IPC_CHANNELS.AI_FILE_CHANGE, handler)
-      else ipcRenderer.removeAllListeners(IPC_CHANNELS.AI_FILE_CHANGE)
-    },
     onProgress: (callback: (data: any) => void) => {
       const handler = (_event: any, data: any) => callback(data)
       ipcRenderer.on(IPC_CHANNELS.AI_PROGRESS, handler)

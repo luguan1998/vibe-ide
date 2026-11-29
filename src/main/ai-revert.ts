@@ -24,6 +24,7 @@ import {
   normalizeCwdToProjectDir,
   parseUserTurns,
   readUserTurnsCached,
+  requestRewindFiles,
 } from './ai'
 import { forkPiSession } from './pi/fork'
 import { findPiSessionFile } from './pi/history'
@@ -38,7 +39,7 @@ export async function truncateJsonlAtUserMessage(
   keepTarget: boolean,
   configDir?: string,
   content?: string,
-): Promise<{ truncated: string[] } | { error: string; stale?: true }> {
+): Promise<{ truncated: string[]; userMessageId?: string } | { error: string; stale?: true }> {
   const projectDir = resolveProjectDir(cwd, configDir)
   if (!projectDir) return { error: 'Project directory not found under ~/.claude/projects/' }
 
@@ -59,6 +60,8 @@ export async function truncateJsonlAtUserMessage(
     return { error: `User turn at line ${lineIdx} not found or changed`, stale: true }
   }
   const targetLineIdx = lineIdx
+  let userMessageId: string | undefined
+  try { userMessageId = JSON.parse(lines[targetLineIdx]).uuid || undefined } catch { /* no uuid on legacy rows */ }
 
   // keepTarget=false (revert): truncate BEFORE the target (exclude it).
   // keepTarget=true (fork): keep the ENTIRE turn (user message + its assistant reply + result),
@@ -81,10 +84,10 @@ export async function truncateJsonlAtUserMessage(
   // 当作无可加载会话，静默开新会话并换 session_id（实测 2.1.152），
   // 留下非空残档只会让下一次 revert 指向不存在的文件
   if (!keepTarget && truncated.length > 0 && parseUserTurns(truncated).length === 0) {
-    return { truncated: [] }
+    return { truncated: [], userMessageId }
   }
 
-  return { truncated }
+  return { truncated, userMessageId }
 }
 
 // ── IPC handlers ──────────────────────────────────────────────────
@@ -128,6 +131,15 @@ export function registerRevertHandlers(): void {
     if ('error' in result) {
       console.error(`[ai:${sessionId}] revert failed: ${result.error} (lineIdx=${payload.lineIdx}, content=${JSON.stringify(payload.content)})`)
       return { success: false, error: result.error, stale: result.stale }
+    }
+
+    if (payload.scope === 'both') {
+      if (!prev || !result.userMessageId) return { success: false, error: 'Missing file checkpoint target' }
+      const rewind = await requestRewindFiles(prev, result.userMessageId)
+      if (!rewind.success) {
+        console.error(`[ai:${sessionId}] file rewind failed: ${rewind.error}`)
+        return { success: false, error: rewind.error || 'File rewind failed' }
+      }
     }
 
     // 2. Write truncated JSONL back
