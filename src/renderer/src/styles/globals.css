@@ -444,9 +444,10 @@
   margin-left: -8px;
 }
 
-/* 焦点框跟卡片左缘对齐（伪元素 inset:0 会连多出的 8px 一起框进去，左侧竖线会落到圆角缺口里）*/
-.center-panel--flush-left.focus-frame::before {
-  left: 8px;
+/* 焦点框跟卡片左缘对齐：卡片左留 4px 间隙（ml-1），inset:0 会把这条缝也框进去。
+   --flush-left 只是面板自身左移 8px，卡片到面板左缘仍是 4px，所以两种情况同为 4 */
+.center-panel.focus-frame::before {
+  left: 4px;
 }
 
 /* 焦点框跟卡片右缘对齐：右栏可见且非宽栏时卡片右侧留 4px 间隙（mx-1），
