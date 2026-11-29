@@ -800,6 +800,20 @@ export function parsePredictions(raw: string): string[] {
     .slice(0, 3)
 }
 
+export const TITLE_PROMPT = '根据以上对话内容，为这个对话生成一个简短标题。要求：使用对话的主要语言；不超过 12 个汉字（或 24 个字符）；概括主题，不要标点、引号、编号或任何解释；只输出标题本身。'
+
+export function parseTitle(raw: string): string {
+  const line = raw.replace(/\r/g, '').split('\n').map(s => s.trim()).find(Boolean) || ''
+  return line
+    .replace(/^#+\s*/, '')
+    .replace(/^(标题|title)\s*[:：]\s*/i, '')
+    .replace(/^\*\*|\*\*$/g, '')
+    .replace(/^["'`“”‘’「」《》]+|["'`“”‘’「」《》]+$/g, '')
+    .replace(/[。.!！?？,，;；:：]+$/, '')
+    .trim()
+    .slice(0, 40)
+}
+
 const PREDICT_AUTO_KEY = 'vibe.ai.predictAuto'
 
 export function getPredictAuto(sessionId: string | null): boolean {

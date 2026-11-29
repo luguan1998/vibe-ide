@@ -574,6 +574,9 @@ const ZH_MAP: Record<string, string> = {
   'Prediction failed': '预测失败',
   'Click to fill the input box': '点击填入输入框',
   'Refresh prediction': '重新预测',
+  'Generate title from conversation': '根据对话自动生成标题',
+  'Title generation failed': '标题生成失败',
+  'No title generated': '未生成有效标题',
 
   'Write tests': '编写测试',
   'Web Search': '联网调研',

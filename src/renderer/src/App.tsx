@@ -4164,8 +4164,8 @@ export default function App() {
                           setSessions(prev => prev.map(s => s.id === session.id ? { ...s, kind: 'gui' } : s))
                         }}
                         onOpenFile={handleOpenFileFromAiTab}
-                        onRenameSession={async (name: string) => {
-                          if (manuallyRenamedRef.current.has(session.id)) return
+                        onRenameSession={async (name: string, force?: boolean) => {
+                          if (!force && manuallyRenamedRef.current.has(session.id)) return
                           await applyRename(session.id, name)
                         }}
                         resumeSessionId={session.resumeSessionId}

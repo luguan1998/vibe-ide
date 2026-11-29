@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n'
 import { loadFilterRules } from '../../utils/fileFilter'
 import { aiStore, useAiSession, EMPTY_SESSION, enrichSlashCommands, SLASH_COMMAND_DESCRIPTIONS, readAiCliConfig, takePendingSend } from '../../aiStore'
 import { EXAMPLE_PROMPTS } from '../examplePrompts'
-import { SquareArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2 } from 'lucide-react'
+import { SquareArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2, Heading } from 'lucide-react'
 import { formatConversationMarkdown, buildSessionDigest } from '../../utils/aiConversationFormatter'
 import { toFileUrl } from '../../utils/filePathUtils'
 import { StreamingMarkdown } from './markdown'
@@ -14,7 +14,7 @@ import ConversationGraph from './ConversationGraph'
 import { ThinkingBlock, BusyStatus, TodoListPanel, deriveTodoList, findMessageIndexForUserMessage, countContentOccurrencesBefore, MessageList, isRealUserInput, deriveUserTurns, lastRealUserTurnStartAt, type RevertTurnRef } from './messages'
 import TurnRail from './turnRail'
 import { AiAskQuestionCard, AiPermissionCard, AiExitPlanModeCard, AiPermErrorBoundary } from './permissions'
-import { SlashCommandAutocomplete, MentionAutocomplete, ContextBar, ModelBadge, PiModelBadge, PiThinkingLevelSelector, ModeSelector, PredictionPanel, PREDICT_PROMPT, parsePredictions, getPredictAuto, setPredictAuto } from './inputArea'
+import { SlashCommandAutocomplete, MentionAutocomplete, ContextBar, ModelBadge, PiModelBadge, PiThinkingLevelSelector, ModeSelector, PredictionPanel, PREDICT_PROMPT, parsePredictions, getPredictAuto, setPredictAuto, TITLE_PROMPT, parseTitle } from './inputArea'
 import type { MentionItem } from './inputArea'
 import { ClaudeLogoIcon } from '../ClaudeLogoIcon'
 import { PiLogoIcon } from '../PiLogoIcon'
@@ -38,7 +38,7 @@ interface AiTabProps {
   onPermissionModeChange: (mode: AiPermissionMode) => void
   backend: AiBackend
   onViewAi: () => void
-  onRenameSession: (name: string) => void
+  onRenameSession: (name: string, force?: boolean) => void
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
   onForkSession?: (target: RevertTurnRef, occurrence: number) => void
   onGraphForkSend?: (node: AiGraphNode, text: string) => Promise<boolean>
@@ -324,6 +324,8 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   const [predictLoading, setPredictLoading] = useState(false)
   const [predictError, setPredictError] = useState<string | null>(null)
   const [predictAuto, setPredictAutoState] = useState(() => getPredictAuto(activeSessionId))
+  const [titleLoading, setTitleLoading] = useState(false)
+  const [titleError, setTitleError] = useState<string | null>(null)
   const predictReqRef = useRef(0)
   const predictAutoRef = useRef(predictAuto)
   predictAutoRef.current = predictAuto
@@ -405,6 +407,32 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     else closePredictions()
   }, [predictSuggestions, closePredictions])
 
+  const generateTitle = useCallback(async () => {
+    const sid = activeSessionIdRef.current
+    if (!sid || !canPredictRef.current) return
+    setTitleLoading(true)
+    setTitleError(null)
+    try {
+      const r = await window.api.ai.sideQuestion(sid, TITLE_PROMPT)
+      if (activeSessionIdRef.current !== sid) return
+      if (!r?.success) {
+        setTitleError(r?.error || t('Title generation failed'))
+        return
+      }
+      const title = parseTitle(r.response || '')
+      if (!title) {
+        setTitleError(t('No title generated'))
+        return
+      }
+      aiStore.updateSession(sid, s => ({ ...s, name: title }))
+      onRenameSessionRef.current?.(title, true)
+    } catch (e: any) {
+      if (activeSessionIdRef.current === sid) setTitleError(e?.message || t('Title generation failed'))
+    } finally {
+      setTitleLoading(false)
+    }
+  }, [t])
+
   const prevPredictBusyRef = useRef(state.busy)
   useEffect(() => {
     const wasBusy = prevPredictBusyRef.current
@@ -425,6 +453,8 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     setPredictError(null)
     setPredictLoading(false)
     setPredictAutoState(getPredictAuto(activeSessionId))
+    setTitleLoading(false)
+    setTitleError(null)
   }, [activeSessionId])
 
   useEffect(() => {
@@ -1551,7 +1581,24 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                   {predictLoading
                     ? <Loader2 size={12} className="shrink-0 animate-spin" />
                     : <Sparkles size={12} strokeWidth={2} fill={predictAuto ? 'currentColor' : 'none'} className="shrink-0" />}
-                  <span className="ai-tab__predict-label">{t('Predict')}</span>
+                  <span className="ai-tab__toolbar-label">{t('Predict')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void generateTitle() }}
+                  disabled={!canPredict || titleLoading}
+                  className={`ai-tab__title-btn flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] shrink-0
+                             transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                               titleError
+                                 ? 'text-ide-danger'
+                                 : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'
+                             }`}
+                  title={titleError || (canPredict ? t('Generate title from conversation') : predictHint)}
+                >
+                  {titleLoading
+                    ? <Loader2 size={12} className="shrink-0 animate-spin" />
+                    : <Heading size={12} strokeWidth={2} className="shrink-0" />}
+                  <span className="ai-tab__toolbar-label">{titleError ? t('Retry') : t('Title')}</span>
                 </button>
               </div>
 

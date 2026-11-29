@@ -719,12 +719,14 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
   container-name: ai-tab-toolbar;
 }
 .ai-tab__model-label { max-width: 260px; }
-/* 预测开关默认不占位，hover 工具栏或已开启时才显示 */
+/* 标题 / 预测按钮默认不占位，hover 工具栏或预测已开启时才显示 */
+.ai-tab__title-btn,
 .ai-tab__predict { display: none; }
+.ai-tab__input-toolbar:hover .ai-tab__title-btn,
 .ai-tab__input-toolbar:hover .ai-tab__predict,
 .ai-tab__predict--on { display: flex; }
 @container ai-tab-toolbar (max-width: 640px) {
-  .ai-tab__predict-label { display: none; }
+  .ai-tab__toolbar-label { display: none; }
 }
 /* button 宽度不会自动跟随收缩的父级（shrink-to-fit），必须显式限宽并裁剪，否则文字会压到相邻控件上 */
 .ai-tab__model-btn,
