@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n'
 import { loadFilterRules } from '../../utils/fileFilter'
 import { aiStore, useAiSession, EMPTY_SESSION, enrichSlashCommands, SLASH_COMMAND_DESCRIPTIONS, readAiCliConfig, takePendingSend } from '../../aiStore'
 import { EXAMPLE_PROMPTS } from '../examplePrompts'
-import { SquareArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2, Heading } from 'lucide-react'
+import { ArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2, Heading } from 'lucide-react'
 import { formatConversationMarkdown, buildSessionDigest } from '../../utils/aiConversationFormatter'
 import { toFileUrl } from '../../utils/filePathUtils'
 import { StreamingMarkdown } from './markdown'
@@ -1642,7 +1642,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                                transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                     title={t('Send')}
                   >
-                    <SquareArrowUp size={14} strokeWidth={2.25} />
+                    <ArrowUp size={15} strokeWidth={2.5} />
                   </button>
                 )}
               </div>
