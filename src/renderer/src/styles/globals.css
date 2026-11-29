@@ -733,14 +733,8 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
 @container ai-tab-toolbar (max-width: 360px) {
   .ai-tab__mode-label { display: none; }
 }
-@container ai-tab-toolbar (max-width: 250px) {
-  .ai-tab__mode-chevron { display: none; }
-}
 @container ai-tab-toolbar (max-width: 230px) {
   .ai-tab__context { display: none; }
-}
-@container ai-tab-toolbar (max-width: 190px) {
-  .ai-tab__model-chevron { display: none; }
 }
 @container ai-tab-toolbar (max-width: 160px) {
   .ai-tab__model-icon { display: none; }
