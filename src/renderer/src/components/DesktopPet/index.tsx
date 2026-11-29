@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { PetManifest, PetListResult, PetWinAiSnapshot, PetWinRect } from '@shared/types'
+import type { PetManifest, PetListResult, PetWinRect } from '@shared/types'
 import { PetSprite } from './PetSprite'
 import { injectPetKeyframes } from './keyframes'
 import { resolveStateName, type PetLogicalState, TRANSIENT_LOGICAL_STATES } from './stateMap'
 export type { PetLogicalState }
 import { loadKeypadItems } from '../keypadItems'
-import { Edit, Send, MessageSquareQuote, Plug, X, BookOpenText, Pin, Sparkles, Loader2, RefreshCw, Zap } from 'lucide-react'
+import { Edit, Send, MessageSquareQuote, Plug, X, BookOpenText, Pin } from 'lucide-react'
 import { KeypadConfigModal } from '../KeypadConfigModal'
 import { ADD_ANNOTATION_EVENT, BTW_REPLY_EVENT, PET_OUTSIDE_CLICK_EVENT } from '../vibeEvents'
 import type { PetBubbleItem, PetBubbleSection } from './bubbleRegistry'
-import { getPetScale, getPetVisible, onPetPrefsChanged, getPetFrameRate, getPetLogicalFramesOverride, getPetLogicalStateOverride, getPetListenAi, getPetAutoSuggest, setPetAutoSuggest } from './petSettings'
+import { getPetScale, getPetVisible, onPetPrefsChanged, getPetFrameRate, getPetLogicalFramesOverride, getPetLogicalStateOverride, getPetListenAi } from './petSettings'
 import { AiReplyBubble } from './AiReplyBubble'
 import { addInterjectRecord, loadInterjectRecords, removeInterjectRecord, setInterjectReply, type InterjectRecord } from './interjectHistory'
 
@@ -17,35 +17,16 @@ const CONTEXT_SIDE_MARGIN = 90
 const POPUP_W = 220
 const AI_REPLY_W = 320
 
-const SUGGEST_PROMPT = '只根据以上对话内容，预测用户接下来最可能输入的 3 条简短指令。要求：使用对话的主要语言；每条不超过 30 个汉字（或 60 个字符），动词开头，可直接作为下一条消息发送；只输出 3 行纯文本，每行一条，不要编号、不要引号、不要任何解释。'
-
-function parseSuggestions(raw: string): string[] {
-  const text = raw.replace(/\r/g, '').trim()
-  if (!text) return []
-  return text.split('\n')
-    .flatMap(line => line.split(/(?=\s*\d{1,2}\s*[.、)）](?!\d))/))
-    .map(s => s.trim()
-      .replace(/^\d+\s*[.、)）]\s*/, '')
-      .replace(/^[-*•·]\s+/, '')
-      .replace(/^["'`“”‘’「」]+|["'`“”‘’「」]+$/g, '')
-      .replace(/\*\*|__|`/g, '')
-      .trim())
-    .filter(s => s.length > 0 && s.length <= 160 && !/^(建议|suggestions?)[:：]?$/i.test(s))
-    .slice(0, 3)
-}
-
 export interface PetWindowBridge {
   sendLine(text: string): void
-  sendLineTo(sessionId: string | null, text: string): void
   getInput(): Promise<string>
 }
 
-export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, sessions, ai, aiConfigDir, bridge }: {
+export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, sessions, aiConfigDir, bridge }: {
   logicalState: PetLogicalState
   activeSessionId: string | null
   activeSessionCwd: string | null
   sessions: { id: string; cwd: string; kind?: string }[]
-  ai: PetWinAiSnapshot
   aiConfigDir?: string
   bridge: PetWindowBridge
 }) {
@@ -66,25 +47,6 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
   const [draftCmd, setDraftCmd] = useState('')
   const [draftRefs, setDraftRefs] = useState<string[]>([])
   const activeKind = sessions.find(s => s.id === activeSessionId)?.kind
-  const aiBusy = ai.busy
-  const canSuggest = activeKind === 'gui' && !!activeSessionId && ai.ready && ai.hasMessages && ai.backend !== 'pi' && !ai.busy
-  const suggestionHint = activeKind !== 'gui'
-    ? '仅 AI 会话可用'
-    : ai.backend === 'pi'
-      ? 'pi 后端暂不支持'
-      : !ai.ready
-        ? 'AI 未就绪'
-        : !ai.hasMessages
-          ? '先发一条消息'
-          : aiBusy
-            ? 'AI 回复中'
-            : ''
-  const [autoSuggest, setAutoSuggestState] = useState(() => getPetAutoSuggest())
-  const [bubbleTab, setBubbleTab] = useState<'quick' | 'suggest'>('quick')
-  const [suggestions, setSuggestions] = useState<string[]>([])
-  const [suggestLoading, setSuggestLoading] = useState(false)
-  const [suggestError, setSuggestError] = useState<string | null>(null)
-  const [suggestSessionId, setSuggestSessionId] = useState<string | null>(null)
   const [keypadItems, setKeypadItems] = useState<ReturnType<typeof loadKeypadItems>>([])
   const [, setConfigTick] = useState(0)
   const [frameRate, setFrameRate] = useState(() => getPetFrameRate())
@@ -103,12 +65,6 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
   const transientTimerRef = useRef<ReturnType<typeof setTimeout>>()
   const lastShownReplyIdRef = useRef<string | null>(null)
   const pendingBtwRecordRef = useRef<{ sessionId: string; id: string } | null>(null)
-  const activeSessionRef = useRef(activeSessionId)
-  activeSessionRef.current = activeSessionId
-  const contextOpenRef = useRef(contextOpen)
-  contextOpenRef.current = contextOpen
-  const prevAiBusyRef = useRef<{ sid: string | null; busy: boolean }>({ sid: null, busy: false })
-  const suggestReqRef = useRef(0)
 
   // 加载 active manifest + 订阅 PET_CHANGED（设置里切换/删除后热重载）
   useEffect(() => {
@@ -147,7 +103,6 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
     setFrameRate(getPetFrameRate())
     setConfigTick(v => v + 1)
     setListenAi(getPetListenAi())
-    setAutoSuggestState(getPetAutoSuggest())
   }), [])
 
   const sendLine = useCallback((text: string) => {
@@ -162,62 +117,6 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
       setDraftCmd(prev => prev.trim() ? prev : text)
     }).catch(() => {})
   }, [bridge])
-
-  const predictSuggestions = useCallback(async (autoOpen: boolean) => {
-    const sid = activeSessionId
-    if (!sid || activeKind !== 'gui') return
-    if (!ai.ready || ai.busy || ai.backend === 'pi' || !ai.hasMessages) return
-    const req = ++suggestReqRef.current
-    setSuggestLoading(true)
-    setSuggestError(null)
-    setBubbleTab('suggest')
-    try {
-      const r = await window.api.ai.sideQuestion(sid, SUGGEST_PROMPT)
-      if (req !== suggestReqRef.current || activeSessionRef.current !== sid) return
-      if (!r?.success) {
-        setSuggestions([])
-        setSuggestError(r?.error || 'AI 建议生成失败')
-        return
-      }
-      const list = parseSuggestions(r.response || '')
-      if (!list.length) {
-        setSuggestions([])
-        setSuggestError('AI 未返回有效建议')
-        return
-      }
-      setSuggestions(list)
-      setSuggestSessionId(sid)
-      if (autoOpen && !contextOpenRef.current) {
-        const rect = wrapperRef.current?.getBoundingClientRect()
-        setKeypadItems(loadKeypadItems())
-        setAiBubbleOpen(false)
-        setPopupAbove(!!rect && rect.top > window.innerHeight - rect.bottom)
-        setPopupOpen(true)
-      }
-    } catch (e: any) {
-      if (req === suggestReqRef.current) setSuggestError(e?.message || 'AI 建议生成失败')
-    } finally {
-      if (req === suggestReqRef.current) setSuggestLoading(false)
-    }
-  }, [activeSessionId, activeKind, ai.ready, ai.busy, ai.backend, ai.hasMessages])
-
-  // 自动模式：当前会话 AI busy→idle 后预测下一条输入
-  useEffect(() => {
-    const prev = prevAiBusyRef.current
-    prevAiBusyRef.current = { sid: activeSessionId, busy: aiBusy }
-    if (!autoSuggest || !activeSessionId || !getPetVisible()) return
-    if (prev.sid !== activeSessionId || !prev.busy || aiBusy) return
-    void predictSuggestions(true)
-  }, [aiBusy, activeSessionId, autoSuggest, predictSuggestions])
-
-  // 切换会话时清空上一会话的建议
-  useEffect(() => {
-    suggestReqRef.current++
-    setSuggestions([])
-    setSuggestError(null)
-    setSuggestSessionId(null)
-    setSuggestLoading(false)
-  }, [activeSessionId])
 
   const triggerTransient = useCallback((state: PetLogicalState) => {
     if (!TRANSIENT_LOGICAL_STATES.includes(state)) return
@@ -591,16 +490,6 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
     setContextOpen(false)
   }
 
-  const autoSuggestToggle = (
-    <button
-      className={`shrink-0 grid place-items-center w-5 h-5 rounded-md transition-colors ${autoSuggest ? 'text-ide-accent bg-ide-accent/15' : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'}`}
-      title={autoSuggest ? '自动预测已开启，点击关闭' : '开启自动预测'}
-      onClick={() => setPetAutoSuggest(!autoSuggest)}
-    >
-      <Zap size={12} fill={autoSuggest ? 'currentColor' : 'none'} />
-    </button>
-  )
-
   return (
     <div className="desktop-pet__wrapper" ref={wrapperRef} style={wrapperStyle}>
       {visible && (
@@ -615,83 +504,22 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
       )}
       {popupOpen && (
         <div className={`desktop-pet__bubbles${popupAbove ? ' desktop-pet__bubbles--above' : ' desktop-pet__bubbles--below'}${bubbleAlign !== 'default' ? ` desktop-pet__bubbles--align-${bubbleAlign}` : ''}`}>
-          {bubbleTab === 'suggest' ? (
-            <div key="suggest" className="flex flex-col gap-1.5 rounded-xl border border-ide-accent/40 bg-ide-sidebar shadow-md px-1.5 py-2">
-              {suggestions.length > 0 ? (
-                <div className="flex items-center gap-1.5">
-                  <Sparkles size={13} className="shrink-0 text-ide-accent" />
-                  <span className="flex-1 min-w-0 text-[13px] font-medium text-ide-text truncate">AI 给出的预测</span>
-                  {autoSuggestToggle}
-                  <button
-                    className="shrink-0 grid place-items-center w-5 h-5 rounded-md text-ide-text-muted hover:text-ide-accent hover:bg-ide-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                    disabled={suggestLoading || !canSuggest}
-                    title={!canSuggest ? suggestionHint : '重新预测'}
-                    onClick={() => { void predictSuggestions(false) }}
-                  >
-                    {suggestLoading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-                  </button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    className="flex items-center gap-1.5 flex-1 min-w-0 text-left px-1 py-0.5 rounded hover:bg-ide-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    disabled={suggestLoading || !canSuggest}
-                    title={!canSuggest ? suggestionHint : suggestError || '生成下一条输入建议'}
-                    onClick={() => { void predictSuggestions(false) }}
-                  >
-                    {suggestLoading
-                      ? <Loader2 size={13} className="shrink-0 text-ide-accent animate-spin" />
-                      : <Sparkles size={13} className="shrink-0 text-ide-accent" />}
-                    <span className="text-[13px] font-medium text-ide-text">
-                      {suggestLoading ? '正在生成建议…' : suggestError ? '生成失败，点击重试' : '生成输入建议'}
-                    </span>
-                  </button>
-                  {autoSuggestToggle}
-                </div>
-              )}
-              {suggestions.length > 0 && (
-                <div className="flex flex-col gap-1">
-                  {suggestions.map((s, i) => (
-                    <button
-                      key={`${i}-${s}`}
-                      className="group flex items-start gap-1.5 w-full text-left px-1.5 py-1.5 rounded border border-ide-border hover:border-ide-accent/50 hover:bg-ide-hover transition-colors"
-                      title={s}
-                      onClick={() => {
-                        bridge.sendLineTo(suggestSessionId ?? activeSessionId, s)
-                        setSuggestions([])
-                        setSuggestSessionId(null)
-                        setSuggestError(null)
-                        setPopupOpen(false)
-                        setContextOpen(false)
-                      }}
-                    >
-                      <span className="shrink-0 w-4 h-4 mt-px rounded-full border border-ide-border flex items-center justify-center text-[11px] font-medium leading-none text-ide-text-muted group-hover:border-ide-accent group-hover:text-ide-accent transition-colors">
-                        {String.fromCharCode(65 + i)}
-                      </span>
-                      <span className="flex-1 min-w-0 text-[13px] leading-snug text-ide-text break-words">{s}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+          {sections.map(sec => (
+            <div className="desktop-pet__bubble-section" key={sec.id}>
+              {sec.items.map(it => (
+                <button
+                  key={it.id}
+                  className={`desktop-pet__bubble${it.danger ? ' desktop-pet__bubble--danger' : ''}`}
+                  disabled={it.disabled}
+                  title={it.label}
+                  onClick={() => onItemClick(it)}
+                >
+                  {it.badge}
+                  <span className="desktop-pet__bubble-text">{it.label}</span>
+                </button>
+              ))}
             </div>
-          ) : (
-            sections.map(sec => (
-              <div className="desktop-pet__bubble-section" key={sec.id}>
-                {sec.items.map(it => (
-                  <button
-                    key={it.id}
-                    className={`desktop-pet__bubble${it.danger ? ' desktop-pet__bubble--danger' : ''}`}
-                    disabled={it.disabled}
-                    title={it.label}
-                    onClick={() => onItemClick(it)}
-                  >
-                    {it.badge}
-                    <span className="desktop-pet__bubble-text">{it.label}</span>
-                  </button>
-                ))}
-              </div>
-            ))
-          )}
+          ))}
           {interjectRecords.length > 0 && (
             <div key="history" className="desktop-pet__bubble-section desktop-pet__bubble-section--history">
               {interjectRecords.map(r => (
@@ -734,13 +562,6 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
                 placeholder="旁路提问，Enter 发送"
               />
             )}
-            <button
-              className="desktop-pet__context-gear"
-              onClick={() => setBubbleTab(bubbleTab === 'quick' ? 'suggest' : 'quick')}
-              title={bubbleTab === 'quick' ? '切换到预测模式' : '切换到速发模式'}
-            >
-              {bubbleTab === 'quick' ? <Sparkles size={14} /> : <Send size={14} className="-scale-x-100" />}
-            </button>
             <button
               className="desktop-pet__context-gear"
               onClick={() => { setConfigOpen(true); setPopupOpen(false); setContextOpen(false) }}

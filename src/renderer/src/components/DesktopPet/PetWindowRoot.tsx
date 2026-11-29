@@ -60,9 +60,6 @@ export function PetWindowRoot() {
     sendLine(text) {
       window.api.petWin.sendIntent({ id: nextIntentId.current++, type: 'sendLine', text })
     },
-    sendLineTo(sessionId, text) {
-      window.api.petWin.sendIntent({ id: nextIntentId.current++, type: 'sendLineTo', sessionId, text })
-    },
     getInput() {
       const id = nextIntentId.current++
       return new Promise<string>((resolve) => {
@@ -79,7 +76,6 @@ export function PetWindowRoot() {
       activeSessionId={state.activeSessionId}
       activeSessionCwd={state.activeSessionCwd}
       sessions={state.sessions}
-      ai={state.ai}
       aiConfigDir={state.aiConfigDir}
       bridge={bridge}
     />

@@ -1,5 +1,5 @@
 
-import React, { useState, useCallback, useMemo, lazy, Suspense, useRef, useEffect, useSyncExternalStore } from 'react'
+import React, { useState, useCallback, useMemo, lazy, Suspense, useRef, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { loadSessionWorkspace, saveSessionWorkspace, resolveDefaultIcon, defaultSessionName, sessionGroupKey, isDefaultSessionName, isSshSession, type Session, type SessionTab } from './sessionRestore'
 import { hasSchedTask } from './schedStore'
@@ -611,7 +611,6 @@ export default function App() {
   // ── Recently opened files (in-memory only, not persisted) ──
   // 按 cwd 分桶：切到另一个仓库会话时，最近文件列表不能串台（桶键用 cwdBucketKey）
   const [recentFilesByCwd, setRecentFilesByCwd] = useState<Record<string, RecentFileEntry[]>>({})
-  const [lastOpenedByCwd, setLastOpenedByCwd] = useState<Record<string, RecentFileEntry | null>>({})
   const recentFiles = recentFilesByCwd[cwdBucketKey(activeSessionCwd)] ?? EMPTY_RECENT
 
   // Line history payload — triggered by Monaco right-click "View Line History"
@@ -648,7 +647,6 @@ export default function App() {
       if (c && fp.startsWith(c + '/') && c.length > bestLen) { bucketKey = c; bestLen = c.length }
     }
     if (!bucketKey) bucketKey = cwdBucketKey(sessionsRef.current.find(s => s.id === activeSessionIdRef.current)?.cwd)
-    setLastOpenedByCwd(prev => (prev[bucketKey]?.path === entry.path && prev[bucketKey]?.line === entry.line && prev[bucketKey]?.endLine === entry.endLine) ? prev : { ...prev, [bucketKey]: entry })
     const norm = (p: string) => p.replace(/\\/g, '/')
     const target = norm(fullPath)
     setRecentFilesByCwd(prev => {
@@ -854,24 +852,18 @@ export default function App() {
     const h = window.api.petWin.onFocus(setPetFocused)
     return () => window.api.petWin.removeFocusListener(h)
   }, [])
-  const petAiKey = useSyncExternalStore(aiStore.subscribe, () => {
-    const s = aiStore.getSnapshot(activeSessionId)
-    return `${s.ready ? 1 : 0}|${s.backend}|${s.busy ? 1 : 0}|${s.messages.length > 0 ? 1 : 0}`
-  })
   useEffect(() => {
-    const [ready, backend, busy, has] = petAiKey.split('|')
     const state: PetWinState = {
       logicalState: petLogicalState,
       activeSessionId,
       activeSessionCwd,
       sessions: sessions.map(s => ({ id: s.id, cwd: s.cwd, kind: s.kind })),
-      ai: { ready: ready === '1', backend, busy: busy === '1', hasMessages: has === '1' },
       aiConfigDir: readAiCliConfig().configDir,
       themeId: currentThemeId,
       prefs: getPetPrefs()
     }
     window.api.petWin.pushState(state)
-  }, [petLogicalState, activeSessionId, activeSessionCwd, sessions, petAiKey, currentThemeId, petPrefsTick])
+  }, [petLogicalState, activeSessionId, activeSessionCwd, sessions, currentThemeId, petPrefsTick])
 
   const [aiPermissionModes, setAiPermissionModes] = useState<Record<string, AiPermissionMode>>({})
   // GitTab 手动导航打开的工作树浏览态（仅内存）；会话自身的 worktree 身份从 SessionTab 字段派生，
@@ -1572,10 +1564,6 @@ export default function App() {
     const h = window.api.petWin.onIntent((intent) => {
       if (intent.type === 'sendLine') {
         void sendDraftLine(activeSessionIdRef.current, intent.text || '')
-        return
-      }
-      if (intent.type === 'sendLineTo') {
-        void sendDraftLine(intent.sessionId ?? activeSessionIdRef.current, intent.text || '')
         return
       }
       if (intent.type === 'getInput') window.api.petWin.replyIntent(intent.id, (window as any).__vibeGetInput?.() ?? '')
@@ -4191,7 +4179,6 @@ export default function App() {
                         onGraphForkWorktree={(node: AiGraphNode) => handleGraphForkWorktree(session.id, node)}
                         onAgentStatusChange={handleAiAgentStatusChange}
                         brushActive={brushActive}
-                        lastOpenedFile={lastOpenedByCwd[cwdBucketKey(session.cwd)] ?? null}
                         branchRevision={branchRevision}
                         graphOpen={graphOpenFor === session.id}
                         graphDockedRight={graphOnRight}

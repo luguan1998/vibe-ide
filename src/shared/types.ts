@@ -379,19 +379,11 @@ export interface PetWinLayout {
   sprite: PetWinRect | null
 }
 
-export interface PetWinAiSnapshot {
-  ready: boolean
-  backend: string
-  busy: boolean
-  hasMessages: boolean
-}
-
 export interface PetWinPrefs {
   scale: number
   visible: boolean
   frameRate: number
   listenAi: boolean
-  autoSuggest: boolean
   logicalStates: Record<string, string>
   logicalFrames: Record<string, number>
 }
@@ -401,7 +393,6 @@ export interface PetWinState {
   activeSessionId: string | null
   activeSessionCwd: string | null
   sessions: { id: string; cwd: string; kind?: string }[]
-  ai: PetWinAiSnapshot
   aiConfigDir?: string
   themeId: string
   prefs: PetWinPrefs
@@ -413,13 +404,12 @@ export type PetWinEvent =
   | { type: 'outsideClick' }
   | { type: 'refreshCss' }
 
-export type PetWinIntentType = 'sendLine' | 'sendLineTo' | 'getInput'
+export type PetWinIntentType = 'sendLine' | 'getInput'
 
 export interface PetWinIntent {
   id: number
   type: PetWinIntentType
   text?: string
-  sessionId?: string | null
 }
 
 export interface PetWinPoint {

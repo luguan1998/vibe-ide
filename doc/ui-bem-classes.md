@@ -119,7 +119,7 @@
 
 ### 输入区
 
-`ai-tab__input-area` `ai-tab__input-pill` `ai-tab__input-zone` `ai-tab__textarea` `ai-tab__input-toolbar` `ai-tab__toolbar-left` `ai-tab__toolbar-right` `ai-tab__send-btn` `ai-tab__stop-btn` `ai-tab__last-file-btn`
+`ai-tab__input-area` `ai-tab__input-pill` `ai-tab__input-zone` `ai-tab__textarea` `ai-tab__input-toolbar` `ai-tab__toolbar-left` `ai-tab__toolbar-right` `ai-tab__send-btn` `ai-tab__stop-btn` `ai-tab__predict` `ai-tab__predict-panel` `ai-tab__predict-option`
 
 ### 选择器 / 菜单
 

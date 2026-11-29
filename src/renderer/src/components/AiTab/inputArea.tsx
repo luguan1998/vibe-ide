@@ -3,7 +3,8 @@ import type { AiPermissionMode, AiPiModelRow, AiSlashCommand } from '@shared/typ
 import { DEFAULT_AI_CONTEXT_WINDOW } from '@shared/types'
 import { FileIcon, FolderIcon } from '../FileIcons'
 import { aiStore } from '../../aiStore'
-import { Bot, Brain, ChevronDown, Check, Pencil, Plus, X } from 'lucide-react'
+import { useI18n } from '../../i18n'
+import { Bot, Brain, ChevronDown, Check, Pencil, Plus, X, Sparkles, RefreshCw, Loader2 } from 'lucide-react'
 const MODE_OPTIONS: { value: AiPermissionMode; label: string; icon: string }[] = [
   { value: 'plan', label: 'Plan', icon: '📋' },
   { value: 'acceptEdits', label: 'Edit', icon: '🖌️' },
@@ -781,6 +782,112 @@ export function MentionAutocomplete({
           <span className="truncate font-mono">{item.relativePath}</span>
         </button>
       ))}
+    </div>
+  )
+}
+
+// ── PredictionPanel ───────────────────────────────────────────────
+export const PREDICT_PROMPT = '只根据以上对话内容，预测用户接下来最可能输入的 3 条简短指令。要求：使用对话的主要语言；每条不超过 30 个汉字（或 60 个字符），动词开头，可直接作为下一条消息发送；只输出 3 行纯文本，每行一条，不要编号、不要引号、不要任何解释。'
+
+export function parsePredictions(raw: string): string[] {
+  const text = raw.replace(/\r/g, '').trim()
+  if (!text) return []
+  return text.split('\n')
+    .flatMap(line => line.split(/(?=\s*\d{1,2}\s*[.、)）](?!\d))/))
+    .map(s => s.trim()
+      .replace(/^\d+\s*[.、)）]\s*/, '')
+      .replace(/^[-*•·]\s+/, '')
+      .replace(/^["'`“”‘’「」]+|["'`“”‘’「」]+$/g, '')
+      .replace(/\*\*|__|`/g, '')
+      .trim())
+    .filter(s => s.length > 0 && s.length <= 160 && !/^(建议|suggestions?)[:：]?$/i.test(s))
+    .slice(0, 3)
+}
+
+const PREDICT_AUTO_KEY = 'vibe.ai.predictAuto'
+
+export function getPredictAuto(sessionId: string | null): boolean {
+  if (!sessionId) return false
+  try {
+    const p = JSON.parse(localStorage.getItem(PREDICT_AUTO_KEY) || '{}')
+    return p?.[sessionId] === true
+  } catch { return false }
+}
+
+export function setPredictAuto(sessionId: string | null, on: boolean) {
+  if (!sessionId) return
+  try {
+    const p = JSON.parse(localStorage.getItem(PREDICT_AUTO_KEY) || '{}')
+    const next = p && typeof p === 'object' ? p : {}
+    next[sessionId] = on
+    localStorage.setItem(PREDICT_AUTO_KEY, JSON.stringify(next))
+  } catch {}
+}
+
+const PREDICT_OPTION_CLS = 'ai-tab__predict-option group flex items-start gap-2 w-full text-left px-2.5 py-2 rounded border border-ide-border hover:border-ide-accent/50 hover:bg-ide-hover transition-colors'
+
+export function PredictionPanel({
+  suggestions,
+  loading,
+  error,
+  canPredict,
+  hint,
+  onPredict,
+  onPick,
+  onClose,
+}: {
+  suggestions: string[]
+  loading: boolean
+  error: string | null
+  canPredict: boolean
+  hint: string
+  onPredict: () => void
+  onPick: (text: string) => void
+  onClose: () => void
+}) {
+  const { t } = useI18n()
+  const iconBtnCls = 'shrink-0 grid place-items-center w-5 h-5 rounded-md text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
+
+  return (
+    <div className="ai-tab__predict-panel rounded-xl border border-ide-accent/40 bg-ide-sidebar shadow-md px-3 py-2.5 animate-fade-in">
+      <div className="flex items-center gap-1.5">
+        <Sparkles size={13} className="shrink-0 text-ide-accent" />
+        <span className="flex-1 min-w-0 text-[13px] font-medium text-ide-text truncate">{t('Predict next input')}</span>
+        <button
+          type="button"
+          onClick={onPredict}
+          disabled={loading || !canPredict}
+          className={iconBtnCls}
+          title={canPredict ? t('Refresh prediction') : hint}
+        >
+          {loading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+        </button>
+        <button type="button" onClick={onClose} className={iconBtnCls} title={t('Close')}>
+          <X size={12} />
+        </button>
+      </div>
+      {suggestions.length > 0 ? (
+        <div className="flex flex-col gap-1 mt-1.5">
+          {suggestions.map((s, i) => (
+            <button
+              type="button"
+              key={`${i}-${s}`}
+              className={PREDICT_OPTION_CLS}
+              title={t('Click to fill the input box')}
+              onClick={() => onPick(s)}
+            >
+              <span className="shrink-0 w-4 h-4 mt-px rounded-full border border-ide-border flex items-center justify-center text-[11px] font-medium leading-none text-ide-text-muted group-hover:border-ide-accent group-hover:text-ide-accent transition-colors">
+                {String.fromCharCode(65 + i)}
+              </span>
+              <span className="flex-1 min-w-0 text-[13px] leading-snug text-ide-text break-words">{s}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-1.5 px-1 text-[12px] text-ide-text-muted leading-snug">
+          {loading ? t('Predicting...') : error || (canPredict ? t('No predictions yet') : hint)}
+        </div>
+      )}
     </div>
   )
 }

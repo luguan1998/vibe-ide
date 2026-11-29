@@ -1,12 +1,12 @@
 export { ChatMarkdown, StreamingMarkdown } from './markdown'
 export { InlineAnnotationInput } from './permissions'
 import React, { useState, useCallback, useMemo, useRef, useEffect, forwardRef, useImperativeHandle } from 'react'
-import type { AiSessionState, AiPermissionMode, RecentFileEntry, AiGraphNode } from '@shared/types'
+import type { AiSessionState, AiPermissionMode, AiGraphNode } from '@shared/types'
 import { useI18n } from '../../i18n'
 import { loadFilterRules } from '../../utils/fileFilter'
 import { aiStore, useAiSession, EMPTY_SESSION, enrichSlashCommands, SLASH_COMMAND_DESCRIPTIONS, readAiCliConfig, takePendingSend } from '../../aiStore'
 import { EXAMPLE_PROMPTS } from '../examplePrompts'
-import { SquareArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles } from 'lucide-react'
+import { SquareArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2 } from 'lucide-react'
 import { formatConversationMarkdown, buildSessionDigest } from '../../utils/aiConversationFormatter'
 import { toFileUrl } from '../../utils/filePathUtils'
 import { StreamingMarkdown } from './markdown'
@@ -14,7 +14,7 @@ import ConversationGraph from './ConversationGraph'
 import { ThinkingBlock, BusyStatus, TodoListPanel, deriveTodoList, findMessageIndexForUserMessage, countContentOccurrencesBefore, MessageList, isRealUserInput, deriveUserTurns, lastRealUserTurnStartAt, type RevertTurnRef } from './messages'
 import TurnRail from './turnRail'
 import { AiAskQuestionCard, AiPermissionCard, AiExitPlanModeCard, AiPermErrorBoundary } from './permissions'
-import { SlashCommandAutocomplete, MentionAutocomplete, ContextBar, ModelBadge, PiModelBadge, PiThinkingLevelSelector, ModeSelector } from './inputArea'
+import { SlashCommandAutocomplete, MentionAutocomplete, ContextBar, ModelBadge, PiModelBadge, PiThinkingLevelSelector, ModeSelector, PredictionPanel, PREDICT_PROMPT, parsePredictions, getPredictAuto, setPredictAuto } from './inputArea'
 import type { MentionItem } from './inputArea'
 import { ClaudeLogoIcon } from '../ClaudeLogoIcon'
 import { PiLogoIcon } from '../PiLogoIcon'
@@ -53,7 +53,6 @@ interface AiTabProps {
   onAgentStatusChange?: (sessionId: string, status: 'running' | 'idle') => void
   resumeSessionId?: string
   brushActive?: boolean
-  lastOpenedFile?: RecentFileEntry | null
   // worktree 是会话属性而非本组件状态：enableWorktree=意图，worktreePath=已落地的那棵树
   initialWorktreeEnabled?: boolean
   worktreePath?: string
@@ -79,7 +78,7 @@ export interface AiTabHandle {
   revealTurnIndex: (turnIdx: number) => void
 }
 const EDGE_HOVER_PX = 48
-const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, lastOpenedFile, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
+const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
   const isActiveRef = useRef(isActive)
@@ -318,6 +317,152 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   const [mentionResults, setMentionResults] = useState<MentionItem[]>([])
   const mentionTriggerStartRef = useRef(0)
   const mentionReqIdRef = useRef(0)
+
+  // 预测下一条输入：sideQuestion 生成，点选只填入输入框；自动模式按会话单独开启
+  const [predictOpen, setPredictOpen] = useState(false)
+  const [predictions, setPredictions] = useState<string[]>([])
+  const [predictLoading, setPredictLoading] = useState(false)
+  const [predictError, setPredictError] = useState<string | null>(null)
+  const [predictAuto, setPredictAutoState] = useState(() => getPredictAuto(activeSessionId))
+  const predictReqRef = useRef(0)
+  const predictAutoRef = useRef(predictAuto)
+  predictAutoRef.current = predictAuto
+  const busyRef = useRef(state.busy)
+  busyRef.current = state.busy
+
+  const canPredict = !!activeSessionId && state.ready && !state.busy && !isPi && state.messages.length > 0
+  const canPredictRef = useRef(canPredict)
+  canPredictRef.current = canPredict
+  const predictHint = isPi
+    ? t('Prediction is not available on the pi backend')
+    : !state.ready
+      ? t('AI is not ready')
+      : state.busy
+        ? t('AI is replying')
+        : state.messages.length === 0
+          ? t('Send a message first')
+          : ''
+
+  const predictSuggestions = useCallback(async (autoOpen: boolean) => {
+    const sid = activeSessionIdRef.current
+    if (!sid || !canPredictRef.current) return
+    const req = ++predictReqRef.current
+    setPredictLoading(true)
+    setPredictError(null)
+    setPredictions([])
+    if (!autoOpen) setPredictOpen(true)
+    try {
+      const r = await window.api.ai.sideQuestion(sid, PREDICT_PROMPT)
+      if (req !== predictReqRef.current || activeSessionIdRef.current !== sid) return
+      if (busyRef.current) return
+      if (!r?.success) {
+        setPredictions([])
+        setPredictError(r?.error || t('Prediction failed'))
+        return
+      }
+      const list = parsePredictions(r.response || '')
+      if (!list.length) {
+        setPredictions([])
+        setPredictError(t('No predictions yet'))
+        return
+      }
+      setPredictions(list)
+      setPredictOpen(true)
+    } catch (e: any) {
+      if (req === predictReqRef.current) setPredictError(e?.message || t('Prediction failed'))
+    } finally {
+      if (req === predictReqRef.current) setPredictLoading(false)
+    }
+  }, [t])
+
+  const pickPrediction = useCallback((text: string) => {
+    predictReqRef.current++
+    setInputValue(text)
+    setPredictLoading(false)
+    setPredictOpen(false)
+    requestAnimationFrame(() => {
+      const el = inputRef.current
+      if (!el) return
+      el.focus({ preventScroll: true })
+      el.selectionStart = el.selectionEnd = el.value.length
+    })
+  }, [setInputValue])
+
+  const closePredictions = useCallback(() => {
+    predictReqRef.current++
+    setPredictLoading(false)
+    setPredictOpen(false)
+  }, [])
+
+  const togglePredictAuto = useCallback(() => {
+    const sid = activeSessionIdRef.current
+    if (!sid) return
+    const next = !predictAutoRef.current
+    predictAutoRef.current = next
+    setPredictAutoState(next)
+    setPredictAuto(sid, next)
+    if (next) void predictSuggestions(false)
+    else closePredictions()
+  }, [predictSuggestions, closePredictions])
+
+  const prevPredictBusyRef = useRef(state.busy)
+  useEffect(() => {
+    const wasBusy = prevPredictBusyRef.current
+    prevPredictBusyRef.current = state.busy
+    if (!wasBusy || state.busy || !predictAutoRef.current || !isActiveRef.current) return
+    // busy 可能因中断/排队短暂闪 false，等一拍再确认仍是空闲
+    const timer = setTimeout(() => {
+      if (busyRef.current || !predictAutoRef.current || !isActiveRef.current) return
+      void predictSuggestions(true)
+    }, 800)
+    return () => clearTimeout(timer)
+  }, [state.busy, predictSuggestions])
+
+  useEffect(() => {
+    predictReqRef.current++
+    setPredictOpen(false)
+    setPredictions([])
+    setPredictError(null)
+    setPredictLoading(false)
+    setPredictAutoState(getPredictAuto(activeSessionId))
+  }, [activeSessionId])
+
+  useEffect(() => {
+    if (!isActive) setPredictOpen(false)
+  }, [isActive])
+
+  useEffect(() => {
+    if (!state.busy) return
+    setPredictOpen(false)
+    setPredictions([])
+  }, [state.busy])
+
+  useEffect(() => {
+    if (slashMenuOpen || mentionMenuOpen) setPredictOpen(false)
+  }, [slashMenuOpen, mentionMenuOpen])
+
+  useEffect(() => {
+    if (!predictOpen) return
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      closePredictions()
+    }
+    window.addEventListener('keydown', handler, true)
+    return () => window.removeEventListener('keydown', handler, true)
+  }, [predictOpen, closePredictions])
+
+  const predictRootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!predictOpen) return
+    const handler = (e: MouseEvent) => {
+      if (predictRootRef.current?.contains(e.target as Node)) return
+      closePredictions()
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [predictOpen, closePredictions])
 
   const closeMention = useCallback(() => {
     setMentionMenuOpen(false)
@@ -917,8 +1062,10 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     if (!sid || !message) return
     setInputValue('')
     clearAttachments()
+    closePredictions()
+    setPredictions([])
     await dispatchMessage(message)
-  }, [activeSessionId, inputValue, setInputValue, clearAttachments, composeDraft, dispatchMessage])
+  }, [activeSessionId, inputValue, setInputValue, clearAttachments, composeDraft, dispatchMessage, closePredictions])
 
   // ── Send handler (immediate, idle only) ──
   const handleSend = useCallback(async () => {
@@ -1061,28 +1208,6 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   // ── Todo list ──
   const todoItems = useMemo(() => deriveTodoList(state.messages), [state.messages])
 
-  const lastFile = useMemo(() => {
-    if (!lastOpenedFile) return null
-    const f = lastOpenedFile
-    let relPath = f.path
-    if (workspacePath && relPath.startsWith(workspacePath)) {
-      relPath = relPath.slice(workspacePath.length).replace(/^[\\\/]+/, '')
-    }
-    relPath = relPath.replace(/\\/g, '/')
-    const fileName = relPath.split('/').pop() || relPath
-    let label = fileName
-    let ref = relPath
-    if (f.line) {
-      label += `:${f.line}`
-      if (f.endLine && f.endLine !== f.line) {
-        label += `:${f.endLine}`
-      }
-      const range = f.endLine && f.endLine !== f.line ? `${f.line}-${f.endLine}` : `${f.line}`
-      ref += `:${range} I accessed nearby`
-    }
-    return { label, ref }
-  }, [lastOpenedFile, workspacePath])
-
   // 分支/恢复会话的首屏：历史还没读回来时别渲染空态（大图标+居中输入），
   // 否则新开的分支会话会先闪一帧空页面再跳到对话
   const awaitingHistory = !state.ready && !!resumeSessionId && state.messages.length === 0
@@ -1110,7 +1235,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
         >
           <span className="w-0.5 h-8 rounded-full bg-ide-accent/60 opacity-0 group-hover:opacity-100 transition-opacity" />
         </div>
-        <div className="relative">
+        <div className="relative" ref={predictRootRef}>
           {slashMenuOpen && (
             <div className="absolute bottom-full left-0 right-0 mb-1 z-20">
               <SlashCommandAutocomplete
@@ -1138,6 +1263,20 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                 items={mentionResults}
                 selectedIndex={mentionSelectedIndex}
                 onSelect={selectMention}
+              />
+            </div>
+          )}
+          {predictOpen && (
+            <div className="absolute bottom-full left-0 right-0 mb-1 z-20">
+              <PredictionPanel
+                suggestions={predictions}
+                loading={predictLoading}
+                error={predictError}
+                canPredict={canPredict}
+                hint={predictHint}
+                onPredict={() => { void predictSuggestions(false) }}
+                onPick={pickPrediction}
+                onClose={closePredictions}
               />
             </div>
           )}
@@ -1235,6 +1374,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                 value={inputValue}
                 onChange={(e) => {
                   const val = e.target.value
+                  if (predictOpen) closePredictions()
                   setInputValue(val)
                   const isSlash = val.startsWith('/')
                   const slashMatch = /^\/([^\s]*)$/.exec(val)
@@ -1354,7 +1494,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
             {/* Bottom toolbar */}
             <div className="ai-tab__input-toolbar flex items-center gap-2 px-2 pt-0 pb-1.5
                             border-t border-ide-border/30">
-              {/* LEFT: plus + mode selector + last file */}
+              {/* LEFT: plus + mode selector + predict */}
               <div className="ai-tab__toolbar-left flex items-center gap-2 min-w-0">
                 <div className="ai-tab__toolbar-controls flex items-center gap-0 min-w-0">
                   <button
@@ -1397,23 +1537,22 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                     />
                   )}
                 </div>
-                {lastFile && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const atRef = `@${lastFile.ref} `
-                      setInputValue(inputValue ? inputValue + ' ' + atRef : atRef)
-                      inputRef.current?.focus({ preventScroll: true })
-                    }}
-                    className="ai-tab__last-file-btn flex items-center gap-1 h-7 px-2 rounded-lg
-                               bg-ide-accent/10 hover:bg-ide-accent/20 text-ide-accent
-                               transition-colors text-[11px] min-w-0 max-w-[180px]"
-                    title={lastFile.ref}
-                  >
-                    <Plug size={12} strokeWidth={2} className="shrink-0" />
-                    <span className="truncate">{lastFile.label}</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={togglePredictAuto}
+                  className={`ai-tab__predict flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] shrink-0
+                             transition-colors ${
+                               predictAuto
+                                 ? 'ai-tab__predict--on text-ide-accent bg-ide-accent/15'
+                                 : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'
+                             }`}
+                  title={predictAuto ? t('Auto predict on, click to turn off') : t('Turn on auto predict after each reply')}
+                >
+                  {predictLoading
+                    ? <Loader2 size={12} className="shrink-0 animate-spin" />
+                    : <Sparkles size={12} strokeWidth={2} fill={predictAuto ? 'currentColor' : 'none'} className="shrink-0" />}
+                  <span className="ai-tab__predict-label">{t('Predict')}</span>
+                </button>
               </div>
 
               {/* CENTER: flex spacer */}

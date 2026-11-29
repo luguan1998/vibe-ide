@@ -713,14 +713,18 @@
 body.panel-dragging webview { pointer-events: none; }
 body.panel-dragging { user-select: none; cursor: col-resize; }
 
-/* ── AiTab input toolbar container query: 空间不足时先隐藏最近文件，模型名按 flex 实际剩余空间截断 ── */
+/* ── AiTab input toolbar container query: 空间不足时先隐藏预测文案，模型名按 flex 实际剩余空间截断 ── */
 .ai-tab__input-toolbar {
   container-type: inline-size;
   container-name: ai-tab-toolbar;
 }
 .ai-tab__model-label { max-width: 260px; }
+/* 预测开关默认不占位，hover 工具栏或已开启时才显示 */
+.ai-tab__predict { display: none; }
+.ai-tab__input-toolbar:hover .ai-tab__predict,
+.ai-tab__predict--on { display: flex; }
 @container ai-tab-toolbar (max-width: 640px) {
-  .ai-tab__last-file-btn { display: none; }
+  .ai-tab__predict-label { display: none; }
 }
 /* button 宽度不会自动跟随收缩的父级（shrink-to-fit），必须显式限宽并裁剪，否则文字会压到相邻控件上 */
 .ai-tab__model-btn,

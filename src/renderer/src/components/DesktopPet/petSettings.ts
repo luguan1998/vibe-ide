@@ -116,14 +116,6 @@ export function setPetListenAi(v: boolean) {
   emit()
 }
 
-const AUTO_SUGGEST_KEY = 'vibe-ide-pet-auto-suggest'
-
-export function getPetAutoSuggest(): boolean { return readBool(AUTO_SUGGEST_KEY, false) }
-export function setPetAutoSuggest(v: boolean) {
-  try { localStorage.setItem(AUTO_SUGGEST_KEY, String(v)) } catch {}
-  emit()
-}
-
 export function onPetPrefsChanged(cb: () => void): () => void {
   const h = () => cb()
   window.addEventListener(EVENT, h)
@@ -146,7 +138,6 @@ export function getPetPrefs(): PetWinPrefs {
     visible: getPetVisible(),
     frameRate: getPetFrameRate(),
     listenAi: getPetListenAi(),
-    autoSuggest: getPetAutoSuggest(),
     logicalStates: readRecord(LOGICAL_STATE_KEY),
     logicalFrames: readRecord(LOGICAL_FRAMES_KEY),
   }
@@ -158,7 +149,6 @@ export function applyPetPrefs(p: PetWinPrefs) {
     localStorage.setItem(VISIBLE_KEY, String(p.visible))
     localStorage.setItem(FRAME_RATE_KEY, String(p.frameRate))
     localStorage.setItem(LISTEN_AI_KEY, String(p.listenAi))
-    localStorage.setItem(AUTO_SUGGEST_KEY, String(p.autoSuggest))
     localStorage.setItem(LOGICAL_STATE_KEY, JSON.stringify(p.logicalStates))
     localStorage.setItem(LOGICAL_FRAMES_KEY, JSON.stringify(p.logicalFrames))
   } catch {}
