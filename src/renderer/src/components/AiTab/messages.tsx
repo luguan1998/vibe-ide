@@ -176,7 +176,7 @@ function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, is
       {...(userMessageIndex >= 0 ? { 'data-user-turn': userMessageIndex } : undefined)}
     >
       <div className="ai-tab__message-wrap max-w-[85%] relative">
-        <div className="ai-tab__user-bubble px-4 py-2.5 rounded-2xl bg-ide-text/10 text-ide-text whitespace-pre-wrap break-words">
+        <div className="ai-tab__user-bubble px-4 py-2.5 rounded-2xl text-ide-text whitespace-pre-wrap break-words">
           {cleanedContent}
         </div>
 

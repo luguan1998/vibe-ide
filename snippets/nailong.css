@@ -184,6 +184,12 @@ body .ai-tab__input-pill textarea::placeholder {
   color: rgb(var(--ide-text-muted)) !important;
 }
 
+/* 用户气泡：全局 7% 文字蒙层透出底图后几乎看不见，改用输入框同档实底并描边定形 */
+body .ai-tab__user-bubble {
+  background-color: rgb(var(--ide-sidebar) / var(--app-bg-text-alpha)) !important;
+  border: 1px solid rgb(var(--ide-border)) !important;
+}
+
 /* 空状态的胶囊按钮本身透明、灰字：补实底并提回正常文字色（激活态 text-ide-accent 不动） */
 body .ai-tab__empty-gui button:not(.text-ide-accent),
 body .ai-tab__example-btn {
