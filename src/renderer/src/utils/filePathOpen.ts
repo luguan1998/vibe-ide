@@ -17,6 +17,13 @@ export async function resolveAndOpenFile(
   const parsed = parseFilePath(rawText, cwd)
   if (!parsed) return false
 
+  if (/^~[\\/]/.test(parsed.fullPath)) {
+    const home = await window.api.appHome(cwd)
+    if (!home) return false
+    const sep = home.includes('\\') ? '\\' : '/'
+    parsed.fullPath = home.replace(/[\\/]+$/, '') + sep + parsed.fullPath.slice(2).replace(/[\\/]/g, sep)
+  }
+
   // 尝试直接读文件验证路径存在
   try {
     const result = await window.api.file.read(parsed.fullPath)

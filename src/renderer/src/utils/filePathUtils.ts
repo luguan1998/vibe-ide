@@ -25,13 +25,14 @@ export function isLocalAbsPath(p: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(p)
 }
 const UNIX_ABS_PATH = /\/[^\s:*?"<>|\r\n]+\.[a-zA-Z0-9]+/
+const TILDE_PATH = /~[\\\/][^\s:*?"<>|\r\n]+\.[a-zA-Z0-9]+/
 const RELATIVE_PATH = /(?:\.{1,2}[\\\/]|[a-zA-Z0-9_])[a-zA-Z0-9_\-.\\\/]*[a-zA-Z0-9_\-.]+/
 const QUOTED_PATH = /['"]([^'"\r\n]+?)['"]/
 const LINE_NUMBER = /:\d+(?::\d+)?/
 
 // 组合正则：匹配路径（可选带行号列号）
 export const FILE_PATH_REGEX = new RegExp(
-  `(?:${QUOTED_PATH.source}|${WINDOWS_ABS_PATH.source}|${UNIX_ABS_PATH.source}|${RELATIVE_PATH.source})(${LINE_NUMBER.source})?`,
+  `(?:${QUOTED_PATH.source}|${WINDOWS_ABS_PATH.source}|${TILDE_PATH.source}|${UNIX_ABS_PATH.source}|${RELATIVE_PATH.source})(${LINE_NUMBER.source})?`,
   'g'
 )
 
@@ -71,7 +72,9 @@ export function parseFilePath(pathText: string, cwd: string): { fullPath: string
   const isUnixAbsolute = /^\//.test(pathPart)
 
   let fullPath: string
-  if (isWinAbsolute) {
+  if (/^~[\\\/]/.test(pathPart)) {
+    fullPath = pathPart
+  } else if (isWinAbsolute) {
     fullPath = pathPart.replace(/\//g, '\\')
   } else if (isUnixAbsolute) {
     // SSH 远端 POSIX 路径保持正斜杠，远端根只认 / 开头

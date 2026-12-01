@@ -5,7 +5,8 @@ import { createHash } from 'crypto'
 import { exec } from 'child_process'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { registerPtyHandlers, cleanupTerminals, setPtyMainWindow } from './pty'
-import { registerSshHandlers, cleanupSsh } from './remote/ssh'
+import { registerSshHandlers, cleanupSsh, getSshRelay } from './remote/ssh'
+import { resolveRemoteConnection } from './remote/roots'
 import { registerAiHandlers, cleanupAiSessions, setAiMainWindow, resolveConfigDir, resolveProjectDir } from './ai'
 import { registerPlanExecuteHandlers } from './ai-plan-execute'
 import { registerRevertHandlers } from './ai-revert'
@@ -310,7 +311,10 @@ app.whenReady().then(() => {
 
   // App version
   ipcMain.handle(IPC_CHANNELS.APP_VERSION, () => app.getVersion())
-  ipcMain.handle(IPC_CHANNELS.APP_HOME, () => app.getPath('home'))
+  ipcMain.handle(IPC_CHANNELS.APP_HOME, async (_e, cwd?: string) => {
+    const relay = cwd ? getSshRelay(resolveRemoteConnection(cwd) || '') : undefined
+    try { return relay ? await relay.request('fs.home') : app.getPath('home') } catch { return app.getPath('home') }
+  })
 
   // Claude 配置目录：renderer 无 homedir，由 main 返回路径后用 file 读写 settings.json / 配置组文件。
   // 与 ai.ts 共用 resolveConfigDir：未显式配置时按 ~/.claude → ~/.openclaude → ~/.opencc 探测
