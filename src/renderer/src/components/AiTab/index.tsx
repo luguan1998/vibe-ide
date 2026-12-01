@@ -19,7 +19,7 @@ import type { MentionItem } from './inputArea'
 import { ClaudeLogoIcon } from '../ClaudeLogoIcon'
 import { PiLogoIcon } from '../PiLogoIcon'
 import type { AiBackend } from '@shared/types'
-import { CONTENT_MAX_W, PANEL_MAX_W, SIDE_GAP_RATIO_DEFAULT, SIDE_GAP_RATIO_MIN, SIDE_GAP_RATIO_MAX, SIDE_GAP_MIN_PX, CONTENT_MIN_W, CONTENT_W_FALLBACK, MSG_GAP } from './layout'
+import { CONTENT_MAX_W, PANEL_MAX_W, SIDE_GAP_RATIO_DEFAULT, SIDE_GAP_RATIO_MIN, SIDE_GAP_RATIO_MAX, SIDE_GAP_MIN_PX, CONTENT_W_FALLBACK, MSG_GAP } from './layout'
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i
 const isImageFile = (f: File) => f.type.startsWith('image/') || IMAGE_EXT_RE.test(f.name)
 
@@ -898,9 +898,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const effectiveGap = panelW > 0
-    ? Math.min(panelW * sideGapRatio, Math.max(SIDE_GAP_MIN_PX, (panelW - CONTENT_MIN_W - 16) / 2))
-    : 0
+  const effectiveGap = panelW > 0 ? Math.max(SIDE_GAP_MIN_PX, panelW * sideGapRatio) : 0
   const contentW = panelW > 0 ? Math.max(0, panelW - effectiveGap * 2 - 16) : CONTENT_W_FALLBACK
   const startContentResize = useCallback((e: React.PointerEvent, side: 1 | -1) => {
     e.preventDefault()
@@ -908,12 +906,9 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     const startX = e.clientX
     const startRatio = sideGapRatioRef.current
     const panelWidth = containerRef.current?.clientWidth ?? 0
-    const maxRatio = panelWidth > 0
-      ? Math.min(SIDE_GAP_RATIO_MAX, Math.max(SIDE_GAP_RATIO_MIN, (panelWidth - CONTENT_MIN_W - 16) / 2 / panelWidth))
-      : SIDE_GAP_RATIO_MAX
     let latest = startRatio
     const onMove = (ev: PointerEvent) => {
-      const next = Math.max(SIDE_GAP_RATIO_MIN, Math.min(maxRatio, startRatio - (ev.clientX - startX) * side / (panelWidth || 1)))
+      const next = Math.max(SIDE_GAP_RATIO_MIN, Math.min(SIDE_GAP_RATIO_MAX, startRatio - (ev.clientX - startX) * side / (panelWidth || 1)))
       if (next === latest) return
       latest = next
       setSideGapRatio(next)
