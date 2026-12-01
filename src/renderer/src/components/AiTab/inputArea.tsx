@@ -34,7 +34,7 @@ export function ContextBar({ percent, sessionId }: { percent: number | null; ses
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
-  const [info, setInfo] = useState<{ usedTokens: number | null; contextWindow: number | null; contextPercent: number | null } | null>(null)
+  const [info, setInfo] = useState<{ usedTokens: number | null; contextWindow: number | null; contextPercent: number | null; avgTokensPerSec?: number | null } | null>(null)
   const ref = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
@@ -86,7 +86,7 @@ export function ContextBar({ percent, sessionId }: { percent: number | null; ses
       if (res?.success && nextPercent != null) {
         aiStore.updateSession(sessionId, s => ({ ...s, contextPercent: Math.round(nextPercent) }))
       }
-      setInfo(prev => ({ usedTokens: prev?.usedTokens ?? null, contextWindow: tokens, contextPercent: prev?.contextPercent ?? null }))
+      setInfo(prev => ({ usedTokens: prev?.usedTokens ?? null, contextWindow: tokens, contextPercent: prev?.contextPercent ?? null, avgTokensPerSec: prev?.avgTokensPerSec ?? null }))
     } catch {}
     setEditing(false)
   }, [sessionId, draft])
@@ -144,17 +144,27 @@ export function ContextBar({ percent, sessionId }: { percent: number | null; ses
               />
             </div>
           ) : (
-            <div className="ai-tab__context-view flex items-center gap-1.5 h-5 text-[11px] leading-none whitespace-nowrap">
-              <span className={`${ringColorClass} tabular-nums font-medium`}>{pct}%</span>
-              <span className="ai-tab__context-figures text-ide-text-muted tabular-nums">{usedLabel} / {maxLabel}</span>
-              <button
-                type="button"
-                onClick={startEdit}
-                title="Edit max context"
-                className="ai-tab__context-edit-btn text-ide-text-muted hover:text-ide-text transition-colors"
-              >
-                <Pencil size={10} strokeWidth={2} />
-              </button>
+            <div className="ai-tab__context-view flex flex-col gap-1 text-[11px] leading-none whitespace-nowrap">
+              <div className="flex items-center gap-1.5 h-5">
+                <span className={`${ringColorClass} tabular-nums font-medium`}>{pct}%</span>
+                <span className="ai-tab__context-figures text-ide-text-muted tabular-nums">{usedLabel} / {maxLabel}</span>
+                <button
+                  type="button"
+                  onClick={startEdit}
+                  title="Edit max context"
+                  className="ai-tab__context-edit-btn text-ide-text-muted hover:text-ide-text transition-colors"
+                >
+                  <Pencil size={10} strokeWidth={2} />
+                </button>
+              </div>
+              <span className="ai-tab__context-speed flex items-center gap-1.5 text-ide-text-muted tabular-nums">
+                <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden className="shrink-0 opacity-70">
+                  <path d="M2.75 11.75a5.25 5.25 0 0 1 10.5 0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  <path d="M8 11.75 10.9 8.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  <circle cx="8" cy="11.75" r="0.9" fill="currentColor" />
+                </svg>
+                {info?.avgTokensPerSec != null ? `${info.avgTokensPerSec} tok/s` : '– tok/s'}
+              </span>
             </div>
           )}
         </div>

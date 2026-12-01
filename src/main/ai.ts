@@ -28,6 +28,10 @@ export interface ManagedAiSession {
   claudeSessionId?: string
   contextWindow?: number
   lastUsage?: Record<string, number>
+  // 纯生成速度累积：每条 API 请求的 output_tokens / (首个 delta→message_delta)，
+  // 不含预填充与首 token 等待，空闲后 cache 失效不会把速度拉低
+  apiFirstTokenAt?: number
+  speedStats?: { tokens: number; ms: number }
   permissionMode?: AiPermissionMode
   model?: string
   configDir?: string
@@ -652,6 +656,10 @@ function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
     case 'stream_event': {
       const innerEvent = msg.event?.type
       if (innerEvent === 'content_block_delta') {
+        const s = aiSessions.get(sessionId)
+        if (s && s.apiFirstTokenAt == null && !msg.parent_tool_use_id && !msg.message?.parent_tool_use_id) {
+          s.apiFirstTokenAt = Date.now()
+        }
         const delta = msg.event.delta
         const deltaType = delta?.type
         if (deltaType === 'text_delta' && delta.text) {
@@ -668,13 +676,29 @@ function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
         }
         // Skip signature_delta, input_json_delta — not for live display
       }
+      if (innerEvent === 'message_start') {
+        if (!msg.parent_tool_use_id && !msg.message?.parent_tool_use_id) {
+          const s = aiSessions.get(sessionId)
+          // 新请求开始：首 token 时刻等第一个 delta 到来再记
+          if (s) s.apiFirstTokenAt = undefined
+        }
+      }
       if (innerEvent === 'message_delta') {
         // --include-partial-messages 下每条 API 调用的最终 usage 在此（真值，与 transcript/
         // /context 同源）；assistant block 事件带的 input-only 快照是冻结假值，不可信。
         const du = msg.event?.usage
         if (du && !msg.parent_tool_use_id && !msg.message?.parent_tool_use_id && isRealUsage(du)) {
           const s = aiSessions.get(sessionId)
-          if (s) s.lastUsage = du
+          if (s) {
+            s.lastUsage = du
+            const tokens = du.output_tokens || 0
+            if (s.apiFirstTokenAt != null && tokens > 0) {
+              const stat = s.speedStats || (s.speedStats = { tokens: 0, ms: 0 })
+              stat.tokens += tokens
+              stat.ms += Date.now() - s.apiFirstTokenAt
+            }
+            s.apiFirstTokenAt = undefined
+          }
         }
       }
       break
@@ -2133,7 +2157,9 @@ export function registerAiHandlers(): void {
     if (!session) return null
     const usage = session.lastUsage
     const usedTokens = usage ? usedContextTokens(usage) : null
-    return { usedTokens, contextWindow: session.contextWindow ?? null, contextPercent: calcContextPercent(usage, session.contextWindow) ?? null }
+    const speed = session.speedStats
+    const avgTokensPerSec = speed && speed.ms > 0 ? Math.round(speed.tokens * 1000 / speed.ms) : null
+    return { usedTokens, contextWindow: session.contextWindow ?? null, contextPercent: calcContextPercent(usage, session.contextWindow) ?? null, avgTokensPerSec }
   })
 
   // Cancel current operation — send interrupt via stdin (CLI handles it gracefully)
