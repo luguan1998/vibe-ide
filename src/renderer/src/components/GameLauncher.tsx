@@ -59,7 +59,7 @@ export default function GameLauncher({ workspacePath, panelWide, onOpenFileFromE
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden outline-none focus:outline-none">
-      <div className="h-9 pl-5 pr-4 flex items-center border-b border-ide-border shrink-0 gap-2 acrylic-titlebar-clean">
+      <div className="h-9 pl-5 pr-4 flex items-center border-b border-ide-border shrink-0 gap-2 acrylic-titlebar-clean game-launcher__header">
         <span className="text-sm text-ide-text font-medium truncate">{t('NGA')}</span>
       </div>
       <div className={`flex-1 overflow-y-auto p-3 ${panelWide ? 'flex flex-col' : ''}`}>

@@ -100,7 +100,7 @@ export function ContextBar({ percent, sessionId }: { percent: number | null; ses
   const maxLabel = info?.contextWindow != null ? fmtTokens(info.contextWindow) : fmtTokens(DEFAULT_AI_CONTEXT_WINDOW)
 
   return (
-    <span ref={ref} className="ai-tab__context relative shrink-0">
+    <span ref={ref} className="ai-tab__context relative shrink-0 -ml-2">
       <button
         type="button"
         onClick={toggleOpen}

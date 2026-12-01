@@ -123,7 +123,7 @@
 }
 
 /* ── 文件树 — 源列表：8px 圆角项 + 淡 wash + 蓝 tint 选中 ── */
-.file-tab__header { border-bottom: 1px solid var(--cream-border) !important; }
+.file-tab__header { border-bottom: 1px solid var(--cream-border) !important; background: rgb(var(--ide-panel)) !important; }
 .file-tree-item {
   border: none !important;
   border-radius: var(--cream-r-chip) !important;
@@ -149,8 +149,11 @@
   color: rgb(var(--ide-text-muted)) !important;
 }
 
+/* ── 游戏面板 — 标题行随面板色 ── */
+.game-launcher__header { border-bottom: 1px solid var(--cream-border) !important; background: rgb(var(--ide-panel)) !important; }
+
 /* ── Git 面板 ── */
-.git-tab__header { border-bottom: 1px solid var(--cream-border) !important; }
+.git-tab__header { border-bottom: 1px solid var(--cream-border) !important; background: rgb(var(--ide-panel)) !important; }
 .git-tab__branch-name { color: rgb(var(--ide-accent)) !important; font-weight: 600 !important; }
 .git-tab__section { border-bottom: 1px solid var(--cream-border) !important; }
 .git-tab__section-header {
@@ -220,8 +223,10 @@
   box-shadow: inset 0 0 0 1px rgba(65 118 230 / 0.12) !important;
 }
 
-/* ── AiTab — 发送圆钮/气泡/卡片（输入框本身不覆写，保留组件原样）── */
-.ai-tab__header { border-bottom: 1px solid var(--cream-border) !important; }
+/* ── AiTab — 发送圆钮/气泡/卡片 ── */
+.ai-tab__header { border-bottom: 1px solid var(--cream-border) !important; background: rgb(var(--ide-panel)) !important; }
+/* 输入卡 — 纯白底（对齐 codex 白卡）*/
+.ai-tab__input-pill { background: rgb(255 255 255) !important; }
 .ai-tab__send-btn {
   background: rgb(var(--ide-accent)) !important;
   color: #fff !important;

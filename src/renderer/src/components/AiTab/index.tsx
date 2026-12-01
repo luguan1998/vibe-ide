@@ -1313,7 +1313,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
 
           {/* Pill container */}
           <div
-            className={`ai-tab__input-pill rounded-2xl border bg-ide-sidebar shadow-sm
+            className={`ai-tab__input-pill rounded-2xl border bg-white/10 shadow-sm
                         transition-colors duration-200 ${
                           dragOverInput
                             ? 'border-ide-accent'
