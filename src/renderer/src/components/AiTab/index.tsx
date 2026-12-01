@@ -1,6 +1,6 @@
 export { ChatMarkdown, StreamingMarkdown } from './markdown'
 export { InlineAnnotationInput } from './permissions'
-import React, { useState, useCallback, useMemo, useRef, useEffect, forwardRef, useImperativeHandle } from 'react'
+import React, { useState, useCallback, useMemo, useRef, useEffect, useLayoutEffect, forwardRef, useImperativeHandle } from 'react'
 import type { AiSessionState, AiPermissionMode, AiGraphNode } from '@shared/types'
 import { useI18n } from '../../i18n'
 import { loadFilterRules } from '../../utils/fileFilter'
@@ -19,7 +19,7 @@ import type { MentionItem } from './inputArea'
 import { ClaudeLogoIcon } from '../ClaudeLogoIcon'
 import { PiLogoIcon } from '../PiLogoIcon'
 import type { AiBackend } from '@shared/types'
-import { CONTENT_MAX_W, PANEL_MAX_W, CONTENT_W_MIN, CONTENT_W_MAX, CONTENT_W_DEFAULT, MSG_GAP } from './layout'
+import { CONTENT_MAX_W, PANEL_MAX_W, SIDE_GAP_RATIO_DEFAULT, SIDE_GAP_RATIO_MIN, SIDE_GAP_RATIO_MAX, SIDE_GAP_MIN_PX, CONTENT_MIN_W, CONTENT_W_FALLBACK, MSG_GAP } from './layout'
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i
 const isImageFile = (f: File) => f.type.startsWith('image/') || IMAGE_EXT_RE.test(f.name)
 
@@ -878,34 +878,50 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     return () => ro.disconnect()
   }, [scrollEl, state.messages.length, state.streaming])
 
-  // ── 内容列宽度:输入区两侧 hover 可拖拽缩放,--ai-content-w 挂在根上全链生效 ──
-  const CONTENT_W_KEY = 'vibe-ide-ai-content-w'
-  const [contentW, setContentW] = useState(() => {
+  // ── 内容列宽度:左右留白按面板宽等比(默认 10%),留白由输入区两侧 hover 拖拽微调,存在 localStorage ──
+  const SIDE_GAP_KEY = 'vibe-ide-ai-side-gap-ratio'
+  const [sideGapRatio, setSideGapRatio] = useState(() => {
     try {
-      const v = Number(localStorage.getItem(CONTENT_W_KEY))
-      return v >= CONTENT_W_MIN && v <= CONTENT_W_MAX ? v : CONTENT_W_DEFAULT
-    } catch { return CONTENT_W_DEFAULT }
+      const v = Number(localStorage.getItem(SIDE_GAP_KEY))
+      return v >= SIDE_GAP_RATIO_MIN && v <= SIDE_GAP_RATIO_MAX ? v : SIDE_GAP_RATIO_DEFAULT
+    } catch { return SIDE_GAP_RATIO_DEFAULT }
   })
-  const contentWRef = useRef(contentW)
-  contentWRef.current = contentW
+  const sideGapRatioRef = useRef(sideGapRatio)
+  sideGapRatioRef.current = sideGapRatio
+  // 面板宽度随拖动右侧栏/窗口缩放变化;layoutEffect 首帧测一次,避免按 0 宽渲染
+  const [panelW, setPanelW] = useState(0)
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    setPanelW(el.clientWidth)
+    const ro = new ResizeObserver(() => setPanelW(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const effectiveGap = panelW > 0
+    ? Math.min(panelW * sideGapRatio, Math.max(SIDE_GAP_MIN_PX, (panelW - CONTENT_MIN_W - 16) / 2))
+    : 0
+  const contentW = panelW > 0 ? Math.max(0, panelW - effectiveGap * 2 - 16) : CONTENT_W_FALLBACK
   const startContentResize = useCallback((e: React.PointerEvent, side: 1 | -1) => {
     e.preventDefault()
     e.stopPropagation()
     const startX = e.clientX
-    const startW = contentWRef.current
-    let latest = startW
+    const startRatio = sideGapRatioRef.current
+    const panelWidth = containerRef.current?.clientWidth ?? 0
+    const maxRatio = panelWidth > 0
+      ? Math.min(SIDE_GAP_RATIO_MAX, Math.max(SIDE_GAP_RATIO_MIN, (panelWidth - CONTENT_MIN_W - 16) / 2 / panelWidth))
+      : SIDE_GAP_RATIO_MAX
+    let latest = startRatio
     const onMove = (ev: PointerEvent) => {
-      const el = containerRef.current
-      const maxW = Math.min(CONTENT_W_MAX, (el ? el.clientWidth - 24 : CONTENT_W_MAX))
-      const next = Math.max(CONTENT_W_MIN, Math.min(maxW, startW + (ev.clientX - startX) * side * 2))
+      const next = Math.max(SIDE_GAP_RATIO_MIN, Math.min(maxRatio, startRatio - (ev.clientX - startX) * side / (panelWidth || 1)))
       if (next === latest) return
       latest = next
-      setContentW(next)
+      setSideGapRatio(next)
     }
     const onUp = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
-      try { localStorage.setItem(CONTENT_W_KEY, String(latest)) } catch {}
+      try { localStorage.setItem(SIDE_GAP_KEY, String(latest)) } catch {}
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
