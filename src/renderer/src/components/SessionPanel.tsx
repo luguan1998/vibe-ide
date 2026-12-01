@@ -2393,17 +2393,6 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         >
           <button
             className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
-            title={t('Sort by latest reply (newest first) and clean sessions still using default names')}
-            onClick={() => {
-              onTidyAllSessions?.()
-              setEmptyAreaMenu(null)
-            }}
-          >
-            {tidyIcon}
-            {t('Tidy Up')}
-          </button>
-          <button
-            className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
             onClick={() => {
               if (activeSession && onNewSessionHere) onNewSessionHere(activeSession.cwd, 'term', activeSession.sshConnectionId)
               else onCreateSession(termType)
@@ -2412,16 +2401,6 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
           >
             {renderModeIcon('term')}
             {t('New Terminal')}
-          </button>
-          <button
-            className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
-            onClick={() => {
-              onCreateSession(termType)
-              setEmptyAreaMenu(null)
-            }}
-          >
-            <FolderPlus size={14} className="text-ide-text-muted" />
-            {t('New Workspace')}
           </button>
           <button
             className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
