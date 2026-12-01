@@ -5,10 +5,10 @@ import { FileIcon, FolderIcon } from '../FileIcons'
 import { aiStore } from '../../aiStore'
 import { useI18n } from '../../i18n'
 import { Bot, Brain, Check, Pencil, Plus, X, Sparkles, RefreshCw, Loader2 } from 'lucide-react'
-const MODE_OPTIONS: { value: AiPermissionMode; label: string; icon: string }[] = [
-  { value: 'plan', label: 'Plan', icon: '📋' },
-  { value: 'acceptEdits', label: 'Edit', icon: '🖌️' },
-  { value: 'bypassPermissions', label: 'Bypass', icon: '🔓' },
+const MODE_OPTIONS: { value: AiPermissionMode; label: string; icon: string; desc: string }[] = [
+  { value: 'plan', label: 'Plan', icon: '📋', desc: 'Plan mode — read-only: analyzes and proposes a plan, no file changes' },
+  { value: 'acceptEdits', label: 'Edit', icon: '🖌️', desc: 'Edit mode — auto-approves file edits; other actions still ask' },
+  { value: 'bypassPermissions', label: 'Bypass', icon: '🔓', desc: 'Bypass mode — full permissions; all actions run without asking' },
 ]
 
 // ── ContextBar ──────────────────────────────────────────────────────
@@ -629,6 +629,7 @@ export function ModeSelector({
   value: AiPermissionMode
   onChange: (mode: AiPermissionMode) => void
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const current = MODE_OPTIONS.find(o => o.value === value)
@@ -658,7 +659,7 @@ export function ModeSelector({
         className="ai-tab__mode-btn flex items-center gap-1 px-2 py-1.5 text-xs rounded-lg
                    text-ide-text-muted hover:text-ide-text hover:bg-ide-hover
                    transition-colors"
-        title={`${current?.label} mode`}
+        title={t(current?.desc ?? '')}
       >
         <span className="text-sm shrink-0">{current?.icon}</span>
         <span className="ai-tab__mode-label max-w-[60px] truncate">{current?.label}</span>
@@ -672,6 +673,7 @@ export function ModeSelector({
               key={opt.value}
               type="button"
               onClick={() => { onChange(opt.value); setOpen(false) }}
+              title={t(opt.desc)}
               className={`ai-tab__mode-option w-full flex items-center gap-2 px-2.5 py-1.5 text-[11px] transition-colors ${
                 opt.value === value
                   ? 'ai-tab__mode-option--selected bg-ide-accent/15 text-ide-accent'

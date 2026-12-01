@@ -732,6 +732,9 @@ const ZH_MAP: Record<string, string> = {
   'Plan': '计划',
   'Edit': '编辑',
   'Bypass': '绕过',
+  'Plan mode — read-only: analyzes and proposes a plan, no file changes': '计划模式 —— 只读分析并给出计划，不修改文件、不执行操作',
+  'Edit mode — auto-approves file edits; other actions still ask': '编辑模式 —— 自动通过文件编辑，其他操作仍会询问',
+  'Bypass mode — full permissions; all actions run without asking': '绕过（Bypass）模式 —— 完全权限：所有操作直接执行，不再询问',
   'Copy install command': '复制安装命令',
   // AI Result status
   'Aborted': '已中止',
