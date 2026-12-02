@@ -3913,7 +3913,7 @@ export default function App() {
           {!isWelcome && leftPanelCollapsed && (
             <>
               <button
-                className="no-drag w-6 h-6 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors shrink-0"
+                className="no-drag w-6 h-6 -ml-1.5 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors shrink-0"
                 onClick={handleToggleLeftPanel}
                 title={t('Restore Sessions')}
               >
