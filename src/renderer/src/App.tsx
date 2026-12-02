@@ -80,7 +80,7 @@ declare global {
         branches: () => Promise<any>
         checkout: (branch: string) => Promise<any>
         applyBranch: (branch: string) => Promise<any>
-        discard: (filePath: string) => Promise<any>
+        discard: (filePath: string, fromHead?: boolean) => Promise<any>
         stashList: () => Promise<any>
         stashPush: (message?: string, filePath?: string) => Promise<any>
         stashPop: () => Promise<any>

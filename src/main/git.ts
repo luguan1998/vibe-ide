@@ -466,10 +466,11 @@ export function registerGitHandlers(): void {
   })
 
   // Git discard (checkout file to discard changes)
-  ipcMain.handle(IPC_CHANNELS.GIT_DISCARD, async (_event, filePath: string) => {
+  ipcMain.handle(IPC_CHANNELS.GIT_DISCARD, async (_event, filePath: string, fromHead = false) => {
     try {
       const git = getGit()
-      await gitOp(() => git.checkout(['--', filePath]))
+      if (fromHead) await gitOp(() => git.raw(['restore', '--worktree', '--source=HEAD', '--', filePath]))
+      else await gitOp(() => git.checkout(['--', filePath]))
       return { success: true }
     } catch (err: any) {
       return { error: err.message }

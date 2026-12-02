@@ -367,6 +367,7 @@ const ZH_MAP: Record<string, string> = {
 
   // GitTab - Confirm dialog
   'Discard changes to {fileName}? This cannot be undone.': '确定撤销对 {fileName} 的修改？此操作不可恢复。',
+  'Reverts the working tree to HEAD; staged changes are kept and unstaged changes are lost. Untracked files are deleted from disk and cannot be restored by git.': '撤销会将工作区恢复到 HEAD 版本：已暂存的改动保留，未暂存的改动丢失；未跟踪的新文件会直接从磁盘删除，git 无法恢复。',
   'Discard all {count} changes? This cannot be undone.': '确定撤销全部 {count} 个文件的修改？此操作不可恢复。',
   'Delete all {count} untracked files?': '确定删除全部 {count} 个未跟踪文件？',
   'Stash File': 'stash当前文件',
@@ -758,6 +759,7 @@ const ZH_MAP: Record<string, string> = {
   'Feedback for revision (optional)': '修改建议（可选）',
   // AI Todo list
   'Tasks': '任务列表',
+  'Edited files': '已编辑文件',
   // AI Revert/Fork popover
   'Revert conversation & code': '回退对话和代码',
   'Revert conversation only': '仅回退对话',

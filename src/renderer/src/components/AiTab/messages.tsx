@@ -5,6 +5,7 @@ import { useI18n } from '../../i18n'
 import { cleanMessageContent } from '../../utils/aiConversationFormatter'
 import { ChevronDown, ChevronRight, Check, Undo2, MessageSquare, GitBranch, Copy, Circle, Loader2, ListTodo } from 'lucide-react'
 import { ToolIcon, AiToolCallCard, CompactToolSummary, isPureToolMessage, getToolCategory } from './tools'
+import { AiEditedFilesCard, editedFilePath, useGitFileStats, type EditedFileStat } from './editedFiles'
 import { ChatMarkdown } from './markdown'
 import { CONTENT_MAX_W, PANEL_MAX_W, MSG_GAP } from './layout'
 import { isRealUserInput, mapRealUserTurns, type RevertTurnRef } from './revertTurns'
@@ -84,6 +85,7 @@ interface TurnStats {
   // 该回合是否存在被收进摘要行的过程内容（工具/thinking/非末段正文）
   hasProcess: boolean
   contentCount: number
+  editedFiles: string[]
   // 该回合有会渲染 meta 栏的 result 行：末条正文不再重复承载 copy/fork/时间
   metaResult?: boolean
 }
@@ -462,7 +464,7 @@ function CollapsibleAgentGroup({ messages, workspacePath, onOpenFile, thinkingMo
     </div>
   )
 }
-function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, forkIdx, onFork, contentOnly, thinkingMode }: {
+function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, forkIdx, onFork, contentOnly, thinkingMode, editedFiles, fileStats }: {
   message: AiMessage
   workspacePath: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
@@ -471,6 +473,8 @@ function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, fork
   onFork: (idx: number) => void
   contentOnly?: boolean
   thinkingMode?: 'recent' | 'collapsed'
+  editedFiles?: string[]
+  fileStats?: Record<string, EditedFileStat>
 }) {
   const { t } = useI18n()
   // result 行只有 CLI 汇总字段；历史会话的回合末条 assistant（无 result）只承载按钮，无耗时
@@ -515,6 +519,9 @@ function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, fork
               : <CompactToolSummary tools={message.toolUse} workspacePath={workspacePath} onOpenFile={onOpenFile} />
           )}
         </div>
+      )}
+      {editedFiles && editedFiles.length > 0 && (
+        <AiEditedFilesCard files={editedFiles} workspacePath={workspacePath} stats={fileStats} onOpenFile={onOpenFile} />
       )}
       {showMeta && (
         // 耗时摘要挂在回合摘要行；此处 hover 时出 复制 + fork + 时间
@@ -614,7 +621,7 @@ export function TodoListPanel({ items }: { items: TodoItem[] }) {
   )
 }
 
-const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspacePath, onOpenFile, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnSummary, thinkingMode, contentOnly, copyText, forkIdx, turnExpandable, turnExpanded, turnIdx, onToggleTurn }: {
+const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspacePath, onOpenFile, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnSummary, thinkingMode, contentOnly, copyText, forkIdx, turnExpandable, turnExpanded, turnIdx, onToggleTurn, editedFiles, fileStats }: {
   message: AiMessage
   workspacePath: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
@@ -636,6 +643,8 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   turnExpanded?: boolean
   turnIdx?: number
   onToggleTurn?: (turnIdx: number) => void
+  editedFiles?: string[]
+  fileStats?: Record<string, EditedFileStat>
 }) {
   let inner: React.ReactNode
   if (message.error) {
@@ -653,7 +662,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
     // success 且无 meta → 重复消息，不渲染
     return null
   } else {
-    inner = <AiAssistantMessage message={message} workspacePath={workspacePath} onOpenFile={onOpenFile} copyText={copyText} forkIdx={forkIdx ?? -1} onFork={onFork} contentOnly={contentOnly} thinkingMode={thinkingMode} />
+    inner = <AiAssistantMessage message={message} workspacePath={workspacePath} onOpenFile={onOpenFile} copyText={copyText} forkIdx={forkIdx ?? -1} onFork={onFork} contentOnly={contentOnly} thinkingMode={thinkingMode} editedFiles={editedFiles} fileStats={fileStats} />
   }
 
   return <>{inner}</>
@@ -661,7 +670,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
 
 // 回合视图：busy 时过程内容按时间顺序全部展开（think 块停笔 2s 后各自收起）；
 // 回合结束后过程内容整体收进用户气泡下的 cooked 摘要行，点击可展开。
-export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnIndexFallback = false }: {
+export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnIndexFallback = false, isActive = true }: {
   messages: AiMessage[]
   userTurns: UserTurn[]
   busy: boolean
@@ -675,6 +684,7 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
   allowRevertCode?: boolean
   // pi 无 userTurns：允许用渲染层顺序下标兜底；claude 不允许（配不上就不显示入口）
   turnIndexFallback?: boolean
+  isActive?: boolean
 }) {
   // busy 不等于回合进行中（等权限批准时 aiStore.onPermission 会把 busy 置回 false），两者合一才是"回合未完"
   const turnOngoing = busy || pendingPermission
@@ -704,7 +714,7 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
     const m = messages[i]
     if (isRealUserInput(messages, i)) {
       curTurn++
-      turnStats.push({ toolCount: 0, aborted: false, hasProcess: false, contentCount: 0, startAt: m.timestamp })
+      turnStats.push({ toolCount: 0, aborted: false, hasProcess: false, contentCount: 0, startAt: m.timestamp, editedFiles: [] })
     }
     turnOf[i] = curTurn
     const s = turnStats[curTurn]
@@ -713,6 +723,11 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
     if (!m.parentToolUseId && m.timestamp != null) s.endAt = Math.max(s.endAt ?? 0, m.timestamp)
     if (m.toolUse?.length) {
       s.toolCount += m.toolUse.length
+      for (const tool of m.toolUse) {
+        if (!tool.result || tool.result.isError) continue
+        const path = editedFilePath(tool)
+        if (path && !s.editedFiles.includes(path)) s.editedFiles.push(path)
+      }
       // AskUserQuestion 卡常显，不算"被折叠的过程内容"
       if (m.toolUse.some(t => getToolCategory(t.name) !== 'question')) s.hasProcess = true
     }
@@ -739,6 +754,7 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
       return next
     })
   }, [])
+  const fileStats = useGitFileStats(turnStats.flatMap(s => s.editedFiles), workspacePath, isActive && !turnOngoing)
 
   const groups: Array<
     | { type: 'agent'; messages: AiMessage[]; parentId: string; startIndex: number }
@@ -892,6 +908,18 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
     if (s.contentCount > (answerCountByTurn.get(t) ?? 0)) s.hasProcess = true
   })
 
+  // 回合最后一条渲染 meta 栏的消息：文件卡挂在它上面，保证卡片位于 hover 条之上
+  const metaOwnerByTurn = new Map<number, number>()
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i]
+    const t = turnOf[i]
+    if (t < 0) continue
+    const resultMeta = m.type === 'result' && !m.parentToolUseId
+      && (m.costUsd != null || m.numTurns != null || m.isAborted === true
+        || m.subtype === 'error_max_tokens' || m.subtype === 'error_during_execution')
+    if (resultMeta || selfMetaIdx.has(i)) metaOwnerByTurn.set(t, i)
+  }
+
   return <>{groups.map((item) => {
     const turnIdx = turnOf['index' in item ? item.index : item.startIndex]
     const ongoing = turnOngoing && turnIdx === turnStats.length - 1
@@ -951,6 +979,8 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
         contentOnly={isAnswer && !showProcess}
         copyText={copyText}
         forkIdx={forkIdx}
+        editedFiles={!ongoing && metaOwnerByTurn.get(turnIdx) === item.index ? turnStats[turnIdx]?.editedFiles : undefined}
+        fileStats={!ongoing && metaOwnerByTurn.get(turnIdx) === item.index ? fileStats : undefined}
         turnExpandable={isUser && !!stats?.hasProcess}
         turnExpanded={isUser && expanded}
         turnIdx={isUser ? turnIdx : undefined}

@@ -7,7 +7,7 @@ import GitGraph from './GitGraph'
 import PrProvidersModal from './PrProvidersModal'
 import CreatePrModal from './CreatePrModal'
 import { ContextMenuItem } from './FileTab'
-import { ADD_ANNOTATION_EVENT, toRelPath } from './vibeEvents'
+import { ADD_ANNOTATION_EVENT, GIT_REFRESH_EVENT, toRelPath } from './vibeEvents'
 import { FolderOpen, Route, Check, FileText, GitPullRequest, Archive } from 'lucide-react'
 import { FolderIcon } from './FileIcons'
 import { PanelGitIcon } from '../panelIcons'
@@ -1025,6 +1025,18 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
     window.addEventListener('vibe-agent-idle', handler)
     return () => window.removeEventListener('vibe-agent-idle', handler)
   }, [refreshAll, workspacePath])
+
+  useEffect(() => {
+    const handler = () => {
+      if (!isActiveRef.current) {
+        gitMetaDirtyRef.current = true
+        return
+      }
+      refreshAll()
+    }
+    window.addEventListener(GIT_REFRESH_EVENT, handler)
+    return () => window.removeEventListener(GIT_REFRESH_EVENT, handler)
+  }, [refreshAll])
 
   // 非活动面板攒下的变更，切回时补刷：换过路径 → 整套切换，meta 脏 → 全套，否则仅 status
   useEffect(() => {

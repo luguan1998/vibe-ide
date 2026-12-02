@@ -1960,6 +1960,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
           onFork={handleFork}
           allowRevertCode={!isPi}
           turnIndexFallback={isPi}
+          isActive={isActive}
         />
         {!state.ready && state.messages.length > 0 && (
           <div className={`ai-tab__resume flex items-center gap-2 w-full ${CONTENT_MAX_W} mx-auto px-3 py-2 rounded-lg bg-ide-sidebar border border-ide-border/50 text-xs text-ide-text-muted animate-fade-in`}>
