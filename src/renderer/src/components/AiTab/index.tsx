@@ -19,7 +19,7 @@ import type { MentionItem } from './inputArea'
 import { ClaudeLogoIcon } from '../ClaudeLogoIcon'
 import { PiLogoIcon } from '../PiLogoIcon'
 import type { AiBackend } from '@shared/types'
-import { CONTENT_MAX_W, PANEL_MAX_W, SIDE_GAP_RATIO_DEFAULT, SIDE_GAP_RATIO_MIN, SIDE_GAP_RATIO_MAX, SIDE_GAP_MIN_PX, CONTENT_W_FALLBACK, MSG_GAP } from './layout'
+import { CONTENT_MAX_W, PANEL_MAX_W, SIDE_GAP_RATIO_DEFAULT, SIDE_GAP_RATIO_MIN, SIDE_GAP_RATIO_MAX, SIDE_GAP_MIN_PX, CONTENT_MIN_W, CONTENT_W_FALLBACK, MSG_GAP } from './layout'
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i
 const isImageFile = (f: File) => f.type.startsWith('image/') || IMAGE_EXT_RE.test(f.name)
 
@@ -878,7 +878,8 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     return () => ro.disconnect()
   }, [scrollEl, state.messages.length, state.streaming])
 
-  // ── 内容列宽度:左右留白按面板宽等比(默认 10%),留白由输入区两侧 hover 拖拽微调,存在 localStorage ──
+  // ── 内容列宽度:左右留白按面板宽等比(默认 10%),留白由输入区两侧 hover 拖拽微调,存在 localStorage;
+  //    面板窄时等比留白让位给内容列(保底 CONTENT_MIN_W),只留 SIDE_GAP_MIN_PX 的微小空隙 ──
   const SIDE_GAP_KEY = 'vibe-ide-ai-side-gap-ratio'
   const [sideGapRatio, setSideGapRatio] = useState(() => {
     try {
@@ -898,7 +899,9 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const effectiveGap = panelW > 0 ? Math.max(SIDE_GAP_MIN_PX, panelW * sideGapRatio) : 0
+  const effectiveGap = panelW > 0
+    ? Math.max(SIDE_GAP_MIN_PX, Math.min(panelW * sideGapRatio, (panelW - 16 - CONTENT_MIN_W) / 2))
+    : 0
   const contentW = panelW > 0 ? Math.max(0, panelW - effectiveGap * 2 - 16) : CONTENT_W_FALLBACK
   const startContentResize = useCallback((e: React.PointerEvent, side: 1 | -1) => {
     e.preventDefault()
