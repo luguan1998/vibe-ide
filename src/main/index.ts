@@ -113,8 +113,8 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: winWidth,
     height: winHeight,
-    minWidth: Math.min(900, workArea.width),
-    minHeight: Math.min(600, workArea.height),
+    minWidth: Math.min(400, workArea.width),
+    minHeight: Math.min(300, workArea.height),
     show: false,
     frame: false,
     titleBarStyle: 'hidden',

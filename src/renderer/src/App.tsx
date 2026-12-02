@@ -463,6 +463,36 @@ export default function App() {
   const [leftPanelWidth, setLeftPanelWidth] = useState(240)
   const [leftPanelCollapsed, setLeftPanelCollapsed] = useState(false)
   const handleToggleLeftPanel = useCallback(() => setLeftPanelCollapsed(v => !v), [])
+  // ── 窄窗口只留中栏（Codex 式）：窗口宽度低于阈值时自动收起左右栏，变宽后只恢复自动收起的那几个 ──
+  const NARROW_PANEL_W = 900
+  const [narrowMode, setNarrowMode] = useState(() => window.innerWidth < NARROW_PANEL_W)
+  useEffect(() => {
+    const onResize = () => setNarrowMode(window.innerWidth < NARROW_PANEL_W)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const autoCollapsedRef = useRef({ left: false, right: false })
+  useEffect(() => {
+    if (narrowMode) {
+      if (!leftPanelCollapsed) {
+        autoCollapsedRef.current.left = true
+        setLeftPanelCollapsed(true)
+      }
+      if (!rightPanelCollapsed) {
+        autoCollapsedRef.current.right = true
+        setRightPanelCollapsed(true)
+      }
+    } else {
+      if (autoCollapsedRef.current.left) {
+        autoCollapsedRef.current.left = false
+        setLeftPanelCollapsed(false)
+      }
+      if (autoCollapsedRef.current.right) {
+        autoCollapsedRef.current.right = false
+        setRightPanelCollapsed(false)
+      }
+    }
+  }, [narrowMode])
   const [isDragging, setIsDragging] = useState(false)
   const [isDragOverEdit, setIsDragOverEdit] = useState(false)
   const [centerView, setCenterView] = useState<CenterView>('terminal')
@@ -3858,8 +3888,10 @@ export default function App() {
   const rightPanelShown = !isWelcome && !rightPanelCollapsed
   // 右面板宽栏时收紧中间卡片与右面板的间隙（原始宽度保持对称），并去掉中间栏边框使两栏融合
   // 右栏收起时中间栏就是最后一栏，右侧不再留缝（否则卡片右边空出 4px + 边框 + 圆角，贴窗口缘看着像缺口）
+  // 左栏收起时中间栏是第一栏，左侧同样不留缝，否则卡片左缘的竖线与窗口左缘对不齐
   // 左栏可见时中间栏整体左移压住会话栏右缘（圆角缺口由会话栏底色补齐，见 globals.css .center-panel--flush-left）
-  const centerGapX = panelWide || !rightPanelShown ? 'ml-1 mr-0' : 'mx-1'
+  const centerFirst = !isWelcome && leftPanelCollapsed
+  const centerGapX = `${centerFirst ? '' : 'ml-1'} ${panelWide || !rightPanelShown ? 'mr-0' : 'mr-1'}`
   // 中间栏所有内容块同一套卡片：终端 / AiTab / 浏览器 / 文件（diff·md·图片）/ 看板
   const centerCardCls = `flex-1 ${centerGapX} border-2 border-ide-border rounded-lg overflow-hidden flex flex-col center-card`
   const callGraphDock = callGraphEl && !callGraphDockedRight ? (
@@ -3877,19 +3909,23 @@ export default function App() {
           与 overlay 等高会把 .app__main 顶边那条分隔线正好盖掉（最大化无边框故正常）。
           pb-0.5 让内部内容盒仍是 32px，图标/按钮继续与原生窗控按钮居中对齐 */}
       <div className="titlebar-drag h-[34px] pb-0.5 bg-ide-sidebar flex items-center px-4 select-none shrink-0">
-        {!isWelcome && leftPanelCollapsed && (
-        <button
-          className="no-drag w-6 h-6 -ml-1 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors shrink-0"
-          onClick={handleToggleLeftPanel}
-          title={t('Restore Sessions')}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" className="size-4">
-            <rect x="2.75" y="4.5" width="18.5" height="15" rx="4" />
-            <line x1="9.75" y1="4.5" x2="9.75" y2="19.5" />
-          </svg>
-        </button>
-        )}
-        <div className={`flex items-center -space-x-0.5 shrink-0 ${leftPanelCollapsed ? 'ml-2' : '-ml-1'}`}>
+        <div className="flex items-center shrink-0 -ml-1">
+          {!isWelcome && leftPanelCollapsed && (
+            <>
+              <button
+                className="no-drag w-6 h-6 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors shrink-0"
+                onClick={handleToggleLeftPanel}
+                title={t('Restore Sessions')}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" className="size-4">
+                  <rect x="2.75" y="4.5" width="18.5" height="15" rx="4" />
+                  <line x1="9.75" y1="4.5" x2="9.75" y2="19.5" />
+                </svg>
+              </button>
+              <span className="w-px h-3.5 bg-ide-border shrink-0" />
+            </>
+          )}
+          <div className="flex items-center -space-x-0.5 shrink-0">
           {/* 三个图标按 ink 视觉权重归一：16px 盒 + 各自 scale，实测面积 25/36/28、高度 13/13/12（圆的留大） */}
           <button
             className="no-drag w-6 h-6 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors shrink-0"
@@ -3933,6 +3969,7 @@ export default function App() {
               </g>
             </svg>
           </button>
+          </div>
         </div>
         <div className="flex-1" />
         {/* 右侧三个同左侧规格：17px 盒 + 各自 scale 归一墨量 */}
@@ -4093,7 +4130,7 @@ export default function App() {
         )}
 
         {/* Center Panel: Terminal or Diff — all three blocks always mounted, toggled via display */}
-        <div className={`center-panel${leftPanelShown ? ' center-panel--flush-left' : ''}${rightPanelShown ? '' : ' center-panel--last'} flex-1 flex flex-col overflow-hidden focus-frame relative${panelWide && rightPanelShown ? ' center-no-border' : ''}`}
+        <div className={`center-panel${leftPanelShown ? ' center-panel--flush-left' : ''}${centerFirst ? ' center-panel--first' : ''}${rightPanelShown ? '' : ' center-panel--last'} flex-1 flex flex-col overflow-hidden focus-frame relative${panelWide && rightPanelShown ? ' center-no-border' : ''}`}
           ref={centerPanelRef}
           data-focused={focusedPanel === 'term' ? 'true' : undefined}
           onFocus={handleCenterFocus}

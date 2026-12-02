@@ -437,6 +437,11 @@
   border-right-width: 3px;
 }
 
+/* 左栏收起时中栏是第一栏（.center-panel--first）：与 --last 对称，左侧竖线贴窗口缘并加粗一档 */
+.center-panel--first:not(.center-no-border) .center-card {
+  border-left-width: 3px;
+}
+
 /* 会话栏圆角缺口 — 中间栏左侧往左「长」出 8px，正好压在会话栏右缘上：
    卡片圆角外露出的就是会话栏自己的底色（--ide-sidebar / 主题玻璃），即会话栏填了圆角位。
    只挪这一下，不动会话栏的内边距与宽度 */
@@ -445,9 +450,13 @@
 }
 
 /* 焦点框跟卡片左缘对齐：卡片左留 4px 间隙（ml-1），inset:0 会把这条缝也框进去。
-   --flush-left 只是面板自身左移 8px，卡片到面板左缘仍是 4px，所以两种情况同为 4 */
+   --flush-left 只是面板自身左移 8px，卡片到面板左缘仍是 4px，所以两种情况同为 4；
+   --first（无会话栏）卡片贴窗口缘，归零 */
 .center-panel.focus-frame::before {
   left: 4px;
+}
+.center-panel--first.focus-frame::before {
+  left: 0;
 }
 
 /* 焦点框跟卡片右缘对齐：右栏可见且非宽栏时卡片右侧留 4px 间隙（mx-1），
