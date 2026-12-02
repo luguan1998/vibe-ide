@@ -71,7 +71,7 @@ declare global {
       }
       git: {
         setWorkspace: (path: string) => Promise<any>
-        status: () => Promise<any>
+        status: (paths?: string[]) => Promise<any>
         log: (opts?: { count?: number; skip?: number }) => Promise<any>
         add: (files: string | string[]) => Promise<any>
         reset: (files: string | string[]) => Promise<any>

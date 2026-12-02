@@ -49,6 +49,20 @@ function matchesGitPath(absPath: string, relPath: string): boolean {
   return abs === rel || abs.endsWith('/' + rel)
 }
 
+const STATUS_CHUNK = 100
+
+type ScopedStatusFile = { path: string; status: string; staged?: boolean; additions?: number; deletions?: number }
+
+async function loadScopedStatus(absPaths: string[]): Promise<{ files: ScopedStatusFile[] } | { error: string }> {
+  const unique = [...new Set(absPaths)]
+  const chunks: string[][] = []
+  for (let i = 0; i < unique.length; i += STATUS_CHUNK) chunks.push(unique.slice(i, i + STATUS_CHUNK))
+  const results = await Promise.all(chunks.map(chunk => window.api.git.status(chunk)))
+  const failed = results.find(result => result?.error)
+  if (failed) return { error: failed.error }
+  return { files: results.flatMap(result => Array.isArray(result?.files) ? result.files : []) }
+}
+
 export function useGitFileStats(paths: string[], workspacePath: string | null, active: boolean) {
   const [stats, setStats] = useState<Record<string, EditedFileStat>>({})
   const pathsKey = paths.join('\u0000')
@@ -57,13 +71,13 @@ export function useGitFileStats(paths: string[], workspacePath: string | null, a
     let cancelled = false
     void (async () => {
       await window.api.git.setWorkspace(workspacePath)
-      const status = await window.api.git.status()
+      const status = await loadScopedStatus(paths.map(path => resolveAbsPath(path, workspacePath)))
       if (cancelled) return
-      if (status?.error) {
+      if ('error' in status) {
         setStats({})
         return
       }
-      const statusFiles: Array<{ path: string; status: string; additions?: number; deletions?: number }> = status?.files ?? []
+      const statusFiles = status.files
       const next: Record<string, EditedFileStat> = {}
       for (const path of paths) {
         const absPath = resolveAbsPath(path, workspacePath)
@@ -102,14 +116,15 @@ export function AiEditedFilesCard({ files, workspacePath, stats, onOpenFile }: {
     setReverting(true)
     setRevertError(null)
     try {
-      const status = await window.api.git.status()
-      if (status?.error) {
+      const absByPath = new Map(paths.map(path => [path, resolveAbsPath(path, workspacePath ?? undefined)]))
+      const status = await loadScopedStatus([...absByPath.values()])
+      if ('error' in status) {
         setRevertError(status.error)
         return
       }
-      const statusFiles: Array<{ path: string; status: string; staged?: boolean }> = status?.files ?? []
+      const statusFiles = status.files
       for (const path of paths) {
-        const absPath = resolveAbsPath(path, workspacePath ?? undefined)
+        const absPath = absByPath.get(path)!
         const matched = statusFiles.filter(f => matchesGitPath(absPath, f.path))
         const untracked = matched.some(f => f.status === 'untracked')
         const staged = matched.some(f => f.staged)

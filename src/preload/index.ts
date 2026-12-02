@@ -40,7 +40,7 @@ const api = {
   // Git operations
   git: {
     setWorkspace: (path: string) => ipcRenderer.invoke(IPC_CHANNELS.GIT_SET_WORKSPACE, path),
-    status: () => ipcRenderer.invoke(IPC_CHANNELS.GIT_STATUS),
+    status: (paths?: string[]) => ipcRenderer.invoke(IPC_CHANNELS.GIT_STATUS, paths),
     log: (opts?: { count?: number; skip?: number }) => ipcRenderer.invoke(IPC_CHANNELS.GIT_LOG, opts),
     add: (files: string | string[]) => ipcRenderer.invoke(IPC_CHANNELS.GIT_ADD, files),
     reset: (files: string | string[]) => ipcRenderer.invoke(IPC_CHANNELS.GIT_RESET, files),

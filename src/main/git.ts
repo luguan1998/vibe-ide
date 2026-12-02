@@ -194,12 +194,13 @@ export function registerGitHandlers(): void {
   })
 
   // Get git status
-  ipcMain.handle(IPC_CHANNELS.GIT_STATUS, async () => {
+  ipcMain.handle(IPC_CHANNELS.GIT_STATUS, async (_event, paths?: string[]) => {
     try {
       const git = getGit()
+      const pathArgs = Array.isArray(paths) && paths.length > 0 ? ['--', ...paths] : []
 
       // porcelain v2: 一次拿全 分支/upstream/ahead-behind/条目/冲突；--no-optional-locks 必须在子命令前(全局选项)，且防刷新自写 index 触发 meta 回环
-      const rawStatus = await git.raw(['--no-optional-locks', 'status', '--porcelain=v2', '--branch'])
+      const rawStatus = await git.raw(['--no-optional-locks', 'status', '--porcelain=v2', '--branch', ...pathArgs])
       const statusShort = parsePorcelainV2(rawStatus)
 
       // 检查是否有非 untracked 的变更，无则跳过两次 diff --numstat
@@ -224,8 +225,8 @@ export function registerGitHandlers(): void {
           }
         }
         const [diffNumstat, stagedNumstat] = await Promise.all([
-          git.raw(['--no-optional-locks', 'diff', '--numstat']).catch(() => ''),
-          git.raw(['--no-optional-locks', 'diff', '--cached', '--numstat']).catch(() => '')
+          git.raw(['--no-optional-locks', 'diff', '--numstat', ...pathArgs]).catch(() => ''),
+          git.raw(['--no-optional-locks', 'diff', '--cached', '--numstat', ...pathArgs]).catch(() => '')
         ])
         parseNumstat(diffNumstat, diffStat)
         parseNumstat(stagedNumstat, stagedDiffStat)
@@ -282,7 +283,7 @@ export function registerGitHandlers(): void {
           const checkOutput = await git.raw([
             '--no-optional-locks',
             '-c', 'core.whitespace=-trailing-space,-space-before-tab,-blank-at-eol,-blank-at-eof,-indent-with-non-tab,-tab-in-indent',
-            'diff', '--cached', '--check', '--no-ext-diff'
+            'diff', '--cached', '--check', '--no-ext-diff', ...pathArgs
           ])
           const conflictPaths = parseConflictPathsFromCheck(checkOutput)
           for (const f of stagedFiles) {
