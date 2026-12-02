@@ -320,6 +320,13 @@ html, body, #root {
   clip-path: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px)) !important;
 }
 
+/* 带文字胶囊 tab（排除图标模式）— 收紧内边距，四个 tab 在窄栏里不再撑满整条 */
+.right-panel__tab:has(> span:not(.scale-100)) {
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+  gap: 4px !important;
+}
+
 /* tab 1 — NES 蓝（白字） */
 .right-panel__tab:nth-child(1) {
   background: rgb(var(--ide-accent)) !important;
@@ -363,19 +370,13 @@ html, body, #root {
 .right-panel__tab:hover { filter: brightness(1.08) !important; }
 .right-panel__tab + .right-panel__tab { border-left: 1px solid rgb(var(--ide-border)) !important; }
 
-/* 内容卡片 — 圆角像素风：粗黑边 + 圆角 + 硬投影 + 内嵌 3D */
+/* 内容卡片 — 圆角像素风：粗黑边 + 圆角 + 内嵌 3D（无外投影，避免窄栏右缘漏灰边） */
 .right-panel__content {
-  border: 2px solid rgb(var(--ide-border)) !important;
-  border-radius: 12px !important;
-  box-shadow: 4px 4px 0 rgba(33, 37, 41, 0.35), inset -2px -2px 0 #adafbc, inset 2px 2px 0 #fff !important;
-}
-
-/* 中间栏卡片（终端/Diff/Browser/Board）— 与右侧内容卡片同款圆角像素风（无外投影） */
-.center-card {
   border: 2px solid rgb(var(--ide-border)) !important;
   border-radius: 12px !important;
   box-shadow: inset -2px -2px 0 #adafbc, inset 2px 2px 0 #fff !important;
 }
+
 
 
 /* ════════════════════════════════════════════════════
@@ -404,11 +405,11 @@ html, body, #root {
   border-radius: 12px !important;
 }
 
-/* AI 输入框 — 圆角像素风：粗黑边 + 圆角 + 凹陷内嵌 3D + 硬投影 */
+/* AI 输入框 — 圆角像素风：粗黑边 + 圆角 + 凹陷内嵌 3D（无外投影） */
 .ai-tab__input-pill {
   border: 2px solid rgb(var(--ide-border)) !important;
   border-radius: 12px !important;
-  box-shadow: 4px 4px 0 rgba(33, 37, 41, 0.35), inset 2px 2px 0 #adafbc, inset -2px -2px 0 #fff !important;
+  box-shadow: inset 2px 2px 0 #adafbc, inset -2px -2px 0 #fff !important;
 }
 
 /* 内部 textarea — 随输入框圆角，去掉像素缺角 */
