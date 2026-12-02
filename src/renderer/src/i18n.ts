@@ -231,6 +231,7 @@ const ZH_MAP: Record<string, string> = {
   'File Filter Rules': '文件夹过滤',
   'Skip directories matching these names. One per line.': '跳过匹配这些名称的目录。每行一个。',
   'Expand All': '全部展开',
+  'Show remaining files ({count})': '展开剩余文件（{count}）',
   'Collapse All': '全部收缩',
   'Expand Panel': '展开面板',
   'Collapse Panel': '收缩面板',

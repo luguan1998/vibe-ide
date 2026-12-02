@@ -194,7 +194,7 @@ export function AiEditedFilesCard({ files, workspacePath, stats, onOpenFile }: {
             onClick={() => setExpanded(v => !v)}
             className="ai-tab__edited-files-toggle flex items-center gap-1 px-2.5 py-1 text-left text-[12px] leading-none text-ide-text-muted hover:bg-ide-hover hover:text-ide-text transition-colors"
           >
-            <span>{expanded ? t('Collapse') : `${t('Expand All')} (${files.length})`}</span>
+            <span>{expanded ? t('Collapse') : t('Show remaining files ({count})').replace('{count}', String(files.length - COLLAPSED_ROWS))}</span>
             <ChevronDown size={10} className={`shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
           </button>
         )}
