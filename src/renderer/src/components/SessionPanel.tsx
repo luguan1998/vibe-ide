@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useImperativeHandle } from 'react'
+import React, { useState, useRef, useEffect, useMemo, useImperativeHandle, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { type SessionTab, type DefaultSessionIcon, ICON_NONE, DEFAULT_SESSION_EMOJIS, sessionGroupKey, getDefaultSessionIcon, persistDefaultSessionIcon, emojiForDefaultIcon, isSshSession } from '../sessionRestore'
 import { PIXEL_MASCOTS, PIXEL_MASCOT_FIXED_COLORS, PIXEL_MASCOT_THEME_COLORS, mascotColorValue, pixelMascot } from '../pixelMascots'
@@ -608,6 +608,25 @@ function HoverTurnRows({ sessionId, commandsRef, onPick }: {
   )
 }
 
+function useHoverPreviewPos(open: boolean, left: number, anchorTop: number, anchorBottom: number) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [style, setStyle] = useState<React.CSSProperties>({ left, top: anchorTop })
+  useLayoutEffect(() => {
+    if (!open || !ref.current) return
+    const el = ref.current
+    const h = el.offsetHeight
+    const w = el.offsetWidth
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    let l = left
+    let top = anchorTop
+    if (l + w > vw - 4) l = Math.max(4, vw - w - 4)
+    if (top + h > vh - 4) top = Math.max(4, Math.min(anchorBottom - h, vh - h - 4))
+    setStyle({ left: l, top })
+  }, [open, left, anchorTop, anchorBottom])
+  return { ref, style }
+}
+
 // 会话闲置时长短英文：<60s 显示 now，否则 Nm / Nh / Nd
 function formatIdleDuration(durMs: number): string {
   if (durMs < 60_000) return 'now'
@@ -1019,7 +1038,8 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
     window.addEventListener('keydown', handler, true)
     return () => window.removeEventListener('keydown', handler, true)
   }, [showSchedModal, showSchedExamples])
-  const [hoverPreview, setHoverPreview] = useState<{ sessionId: string; left: number; top: number } | null>(null)
+  const [hoverPreview, setHoverPreview] = useState<{ sessionId: string; left: number; top: number; bottom: number } | null>(null)
+  const hoverPreviewPos = useHoverPreviewPos(!!hoverPreview, hoverPreview?.left ?? 0, hoverPreview?.top ?? 0, hoverPreview?.bottom ?? 0)
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastMouseMoveAtRef = useRef(0)
   const cwdHoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1451,7 +1471,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
           if (lastMouseMoveAtRef.current < enterAt - 300) return
           const el = document.elementFromPoint(mx, my)
           if (el && itemEl.contains(el)) {
-            setHoverPreview({ sessionId: session.id, left: rect.right + 2, top: rect.top })
+            setHoverPreview({ sessionId: session.id, left: rect.right + 2, top: rect.top, bottom: rect.bottom })
           }
         }, 500)
       }}
@@ -2484,8 +2504,9 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         const hoverSess = sessions.find(s => s.id === hoverPreview.sessionId)
         return (
           <div
+            ref={hoverPreviewPos.ref}
             className="fixed z-50 bg-ide-bg rounded-lg overflow-hidden shadow-2xl w-80 max-h-64 flex flex-col border border-ide-border"
-            style={{ left: hoverPreview.left, top: hoverPreview.top }}
+            style={{ left: hoverPreviewPos.style.left, top: hoverPreviewPos.style.top }}
             onMouseEnter={() => { clearTimer(hoverTimerRef) }}
             onMouseLeave={() => {
               clearTimer(hoverTimerRef)
