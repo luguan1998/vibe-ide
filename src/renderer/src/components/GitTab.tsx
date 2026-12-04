@@ -1188,7 +1188,7 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
         <span className={`font-bold ${getStatusColor(file)} w-3.5 text-center shrink-0`}>
           {getStatusIcon(file)}
         </span>
-        <span className="shrink-0 git-fname">{name}</span>
+        <span className="min-w-0 truncate git-fname">{name}</span>
         <span className="flex-1" />
         {section === 'staged' && (
           <>
@@ -1261,7 +1261,7 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
           >
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className={`w-3 h-3 text-ide-text-muted transition-transform ${collapsed ? '-rotate-90' : 'rotate-0'}`}><path d="M4 6l4 4 4-4" /></svg>
             <FolderIcon expanded={!collapsed} className="w-3.5 h-3.5 text-ide-accent" />
-            <span className="shrink-0 git-fname">{node.name}</span>
+            <span className="min-w-0 truncate git-fname">{node.name}</span>
             {(node.leafCount ?? 0) > 1 && <span className="text-[11px] text-ide-text-muted">({node.leafCount})</span>}
             <span className="flex-1" />
             {section === 'staged' && (
@@ -1511,8 +1511,8 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
                     <span className={`font-bold ${getStatusColor(file)} w-3.5 text-center shrink-0`}>
                       {getStatusIcon(file)}
                     </span>
-                    <span className="shrink-0 git-fname">{name}</span>
-                    {dir && <span className="truncate text-ide-text-muted git-fdir min-w-0">{dir}</span>}
+                    <span className="min-w-0 truncate git-fname">{name}</span>
+                    {dir && <span className="truncate text-ide-text-muted git-fdir min-w-0 shrink-[1000]">{dir}</span>}
                     <span className="flex-1" />
                     <span className="shrink-0 w-5" />
                     <button
@@ -1594,8 +1594,8 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
                     <span className={`font-bold ${getStatusColor(file)} w-3.5 text-center shrink-0`}>
                       {getStatusIcon(file)}
                     </span>
-                    <span className="shrink-0 git-fname">{name}</span>
-                    {dir && <span className="truncate text-ide-text-muted git-fdir min-w-0">{dir}</span>}
+                    <span className="min-w-0 truncate git-fname">{name}</span>
+                    {dir && <span className="truncate text-ide-text-muted git-fdir min-w-0 shrink-[1000]">{dir}</span>}
                     <span className="flex-1" />
                     <button
                       onClick={(e) => { e.stopPropagation(); handleStage(file.path) }}
@@ -1679,8 +1679,8 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
                     }}
                   >
                     <span className="font-bold text-ide-text-muted w-3.5 text-center shrink-0">U</span>
-                    <span className="shrink-0 git-fname">{name}</span>
-                    {dir && <span className="truncate text-ide-text-muted git-fdir min-w-0">{dir}</span>}
+                    <span className="min-w-0 truncate git-fname">{name}</span>
+                    {dir && <span className="truncate text-ide-text-muted git-fdir min-w-0 shrink-[1000]">{dir}</span>}
                     <span className="flex-1" />
                     <button
                       onClick={(e) => { e.stopPropagation(); handleStage(file.path) }}
@@ -1797,8 +1797,8 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
                                 }`}>
                                   {file.status === 'added' ? 'A' : file.status === 'deleted' ? 'D' : file.status === 'renamed' ? 'R' : 'M'}
                                 </span>
-                                <span className="shrink-0 git-fname">{name}</span>
-                                {dir && <span className="truncate text-ide-text-muted git-fdir min-w-0">{dir}</span>}
+                                <span className="min-w-0 truncate git-fname">{name}</span>
+                                {dir && <span className="truncate text-ide-text-muted git-fdir min-w-0 shrink-[1000]">{dir}</span>}
                                 <span className="shrink-0 ml-auto flex items-center gap-1 text-[11px]">
                                   {file.additions > 0 && <span className="text-ide-success font-mono">+{file.additions}</span>}
                                   {file.deletions > 0 && <span className="text-ide-danger font-mono">-{file.deletions}</span>}
@@ -1890,8 +1890,8 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
                           }`}>
                             {file.status === 'added' ? 'A' : file.status === 'deleted' ? 'D' : file.status === 'renamed' ? 'R' : 'M'}
                           </span>
-                          <span className="shrink-0 git-fname">{name}</span>
-                          {dir && <span className="truncate text-ide-text-muted git-fdir min-w-0">{dir}</span>}
+                          <span className="min-w-0 truncate git-fname">{name}</span>
+                          {dir && <span className="truncate text-ide-text-muted git-fdir min-w-0 shrink-[1000]">{dir}</span>}
                           <span className="shrink-0 ml-auto flex items-center gap-1 text-[11px]">
                             {file.additions > 0 && <span className="text-ide-success font-mono">+{file.additions}</span>}
                             {file.deletions > 0 && <span className="text-ide-danger font-mono">-{file.deletions}</span>}
