@@ -714,6 +714,10 @@
 .file-tree-item:focus-within .row-action,
 [data-recent-idx]:hover .row-action { display: flex; }
 
+/* h-5(20px) 操作按钮高于 13px 文字行盒(19.5px)，hover 显隐会让该行 +0.5px、下方整列位移；
+   只锁最小高度不写死 line-height，字号/主题放大时行高仍自适应 */
+.file-tree-item { min-height: calc(1.25rem + 0.25rem); }
+
 /* 目录标题栏 hover 才显示的操作 — display 切换，不占位，避免挤掉目录名 */
 .file-tab__header .header-action { display: none; }
 .file-tab__header:hover .header-action,
