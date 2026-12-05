@@ -545,7 +545,7 @@
 
 /* Markdown preview prose styles — all colors via theme CSS variables */
 .md-preview,
-.ai-tab__user-bubble { color: rgb(var(--ide-text)); line-height: 1.7; font-size: var(--md-font-size, 15px); font-family: var(--md-font-family, var(--ide-font-family)), 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', monospace, sans-serif; }
+.ai-tab__user-bubble { color: rgb(var(--ide-text)); line-height: 1.7; font-size: var(--md-font-size, 14px); font-family: var(--md-font-family, var(--ide-font-family)), 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', monospace, sans-serif; }
 .ai-tab__user-bubble { background: rgb(var(--ide-text) / 0.07); }
 .md-preview h1,.md-preview h2,.md-preview h3,.md-preview h4,.md-preview h5,.md-preview h6 {
   color: rgb(var(--ide-accent)); font-weight: 600; margin-top: 1.5em; margin-bottom: 0.5em; line-height: 1.3;
