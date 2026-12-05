@@ -280,15 +280,24 @@ export default function HistoryView({ workspacePath, onResumeClaudeHistory, onRe
     })
   }, [])
 
+  const [resumedId, setResumedId] = useState<string | null>(null)
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current)
+  }, [])
+
   const resume = useCallback((s: Summary) => {
     const cwd = s.cwd || (s.inCurrentProject && workspacePath ? workspacePath : s.projectDir)
     if (!cwd) return
     const name = s.name && s.name !== s.session_id ? s.name : ''
     if (mode === 'pi') {
       onResumePiHistory?.(s.session_id, cwd, name)
-      return
+    } else {
+      onResumeClaudeHistory(s.session_id, cwd, name, mode as 'tui' | 'gui')
     }
-    onResumeClaudeHistory(s.session_id, cwd, name, mode as 'tui' | 'gui')
+    setResumedId(s.session_id)
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current)
+    resumeTimerRef.current = setTimeout(() => setResumedId(null), 1500)
   }, [workspacePath, mode, onResumeClaudeHistory, onResumePiHistory])
 
   const groups = useMemo(() => {
@@ -353,10 +362,10 @@ export default function HistoryView({ workspacePath, onResumeClaudeHistory, onRe
           {canResume && (
             <button
               onClick={(e) => { e.stopPropagation(); resume(s) }}
-              className="shrink-0 px-2 py-0.5 text-[10px] rounded bg-ide-accent/15 text-ide-accent hover:bg-ide-accent/25 transition-colors"
+              className={`shrink-0 min-w-7 px-2 py-0.5 text-[10px] rounded transition-colors flex items-center justify-center ${resumedId === s.session_id ? 'bg-ide-success/15 text-ide-success' : 'bg-ide-accent/15 text-ide-accent hover:bg-ide-accent/25'}`}
               title={t('Resume')}
             >
-              {t('Resume')}
+              {resumedId === s.session_id ? <Check size={11} /> : t('Resume')}
             </button>
           )}
           <button
