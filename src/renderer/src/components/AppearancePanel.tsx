@@ -235,7 +235,7 @@ const AppearancePanel = function AppearancePanel({
     try { return localStorage.getItem('vibe-ide-md-font') || '' } catch { return '' }
   })
   const [mdFontSize, setMdFontSize] = useState(() => {
-    try { return parseInt(localStorage.getItem('vibe-ide-md-font-size') || '14', 10) } catch { return 14 }
+    try { return parseInt(localStorage.getItem('vibe-ide-md-font-size') || '15', 10) } catch { return 15 }
   })
   useEffect(() => {
     if (mdFontFamily) document.documentElement.style.setProperty('--md-font-family', mdFontFamily)
@@ -433,7 +433,7 @@ const AppearancePanel = function AppearancePanel({
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={() => {
                   onResetUiStyle?.()
-                  setMdFontFamily(''); setMdFontSize(14)
+                  setMdFontFamily(''); setMdFontSize(15)
                   setTerminalFontWeight(null)
                   try { localStorage.removeItem('vibe-ide-terminal-font-weight') } catch {}
                 }}
