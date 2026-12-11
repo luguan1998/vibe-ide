@@ -5,7 +5,8 @@ import { useI18n } from '../../i18n'
 import { cleanMessageContent } from '../../utils/aiConversationFormatter'
 import { ChevronDown, ChevronRight, Check, Undo2, MessageSquare, GitBranch, Copy, Circle, Loader2, ListTodo } from 'lucide-react'
 import { ToolIcon, AiToolCallCard, CompactToolSummary, isPureToolMessage, getToolCategory } from './tools'
-import { AiEditedFilesCard, editedFilePath, useGitFileStats, type EditedFileStat } from './editedFiles'
+import { AiEditedFilesCard, editedFilePath, useExistingFiles, useGitFileStats, type EditedFileStat } from './editedFiles'
+import { resolveAbsPath } from '../../utils/filePathUtils'
 import { ChatMarkdown } from './markdown'
 import { CONTENT_MAX_W, PANEL_MAX_W, MSG_GAP } from './layout'
 import { isRealUserInput, mapRealUserTurns, type RevertTurnRef } from './revertTurns'
@@ -754,7 +755,9 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
       return next
     })
   }, [])
-  const fileStats = useGitFileStats(turnStats.flatMap(s => s.editedFiles), workspacePath, isActive && !turnOngoing)
+  const allEditedFiles = turnStats.flatMap(s => s.editedFiles)
+  const existingFiles = useExistingFiles(allEditedFiles, workspacePath, isActive && !turnOngoing)
+  const fileStats = useGitFileStats(allEditedFiles, workspacePath, isActive && !turnOngoing)
 
   const groups: Array<
     | { type: 'agent'; messages: AiMessage[]; parentId: string; startIndex: number }
@@ -979,7 +982,9 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
         contentOnly={isAnswer && !showProcess}
         copyText={copyText}
         forkIdx={forkIdx}
-        editedFiles={!ongoing && metaOwnerByTurn.get(turnIdx) === item.index ? turnStats[turnIdx]?.editedFiles : undefined}
+        editedFiles={!ongoing && metaOwnerByTurn.get(turnIdx) === item.index
+          ? turnStats[turnIdx]?.editedFiles.filter(path => existingFiles[resolveAbsPath(path, workspacePath ?? undefined)] !== false || !!fileStats[path])
+          : undefined}
         fileStats={!ongoing && metaOwnerByTurn.get(turnIdx) === item.index ? fileStats : undefined}
         turnExpandable={isUser && !!stats?.hasProcess}
         turnExpanded={isUser && expanded}

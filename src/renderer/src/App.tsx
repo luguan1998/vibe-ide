@@ -118,6 +118,7 @@ declare global {
         readBinary: (filePath: string) => Promise<{ data?: Uint8Array; error?: string }>
         writeWithEncoding: (filePath: string, content: string, encoding?: string, bom?: boolean) => Promise<{ success: boolean; error?: string }>
         list: (dirPath: string) => Promise<any>
+        exists: (paths: string[]) => Promise<Record<string, boolean>>
         getDrives: () => Promise<string[]>
         getPathForFile: (file: File) => string
         tree: (dirPath: string, depth?: number, skipPatterns?: string[]) => Promise<any>

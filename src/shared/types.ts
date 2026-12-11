@@ -71,6 +71,7 @@ export const IPC_CHANNELS = {
   FILE_READ_BINARY: 'file:readBinary',
   FILE_WRITE_ENCODING: 'file:writeEncoding',
   FILE_LIST: 'file:list',
+  FILE_EXISTS: 'file:exists',
   FILE_TREE: 'file:tree',
   FILE_DELETE: 'file:delete',
   FILE_RENAME: 'file:rename',

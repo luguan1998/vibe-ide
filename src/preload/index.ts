@@ -106,6 +106,7 @@ const api = {
     readBinary: (filePath: string) => ipcRenderer.invoke(IPC_CHANNELS.FILE_READ_BINARY, filePath),
     writeWithEncoding: (filePath: string, content: string, encoding?: string, bom?: boolean) => ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE_ENCODING, filePath, content, encoding, bom),
     list: (dirPath: string) => ipcRenderer.invoke(IPC_CHANNELS.FILE_LIST, dirPath),
+    exists: (paths: string[]) => ipcRenderer.invoke(IPC_CHANNELS.FILE_EXISTS, paths),
     getDrives: () => ipcRenderer.invoke(IPC_CHANNELS.FILE_GET_DRIVES),
     getPathForFile: (file: File) => webUtils.getPathForFile(file),
     tree: (dirPath: string, depth?: number, skipPatterns?: string[]) => ipcRenderer.invoke(IPC_CHANNELS.FILE_TREE, dirPath, depth, skipPatterns),

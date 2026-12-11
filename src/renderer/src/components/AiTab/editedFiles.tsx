@@ -96,6 +96,22 @@ export function useGitFileStats(paths: string[], workspacePath: string | null, a
   return stats
 }
 
+export function useExistingFiles(paths: string[], workspacePath: string | null, active: boolean) {
+  const [existing, setExisting] = useState<Record<string, boolean>>({})
+  const pathsKey = paths.join('\u0000')
+  useEffect(() => {
+    if (!active || !workspacePath || !pathsKey) return
+    let cancelled = false
+    void (async () => {
+      const absPaths = [...new Set(paths.map(path => resolveAbsPath(path, workspacePath)))]
+      const result = await window.api.file.exists(absPaths)
+      if (!cancelled && result) setExisting(prev => ({ ...prev, ...result }))
+    })()
+    return () => { cancelled = true }
+  }, [active, workspacePath, pathsKey])
+  return existing
+}
+
 type ConfirmAction = { paths: string[] }
 
 export function AiEditedFilesCard({ files, workspacePath, stats, onOpenFile }: {

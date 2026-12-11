@@ -404,6 +404,12 @@ export function registerFileHandlers(): void {
     }
   })
 
+  ipcMain.handle(IPC_CHANNELS.FILE_EXISTS, async (_event, paths: string[]) => {
+    const result: Record<string, boolean> = {}
+    for (const p of new Set(paths)) result[p] = existsSync(p)
+    return result
+  })
+
   // Delete file or directory
   ipcMain.handle(IPC_CHANNELS.FILE_DELETE, async (_event, filePath: string) => {
     try {
