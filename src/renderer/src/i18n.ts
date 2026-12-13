@@ -577,6 +577,7 @@ const ZH_MAP: Record<string, string> = {
   'Click to fill the input box': '点击填入输入框',
   'Refresh prediction': '重新预测',
   'Generate title from conversation': '根据对话自动生成标题',
+  'Title generation is not available on the pi backend': 'pi 后端暂不支持生成标题',
   'Title generation failed': '标题生成失败',
   'No title generated': '未生成有效标题',
 

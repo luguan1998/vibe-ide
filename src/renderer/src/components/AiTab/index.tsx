@@ -335,6 +335,16 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   const canPredict = !!activeSessionId && state.ready && !state.busy && !isPi && state.messages.length > 0
   const canPredictRef = useRef(canPredict)
   canPredictRef.current = canPredict
+  const canGenerateTitle = !!activeSessionId && state.ready && !isPi && state.messages.length > 0
+  const canGenerateTitleRef = useRef(canGenerateTitle)
+  canGenerateTitleRef.current = canGenerateTitle
+  const titleHint = isPi
+    ? t('Title generation is not available on the pi backend')
+    : !state.ready
+      ? t('AI is not ready')
+      : state.messages.length === 0
+        ? t('Send a message first')
+        : ''
   const predictHint = isPi
     ? t('Prediction is not available on the pi backend')
     : !state.ready
@@ -409,7 +419,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
 
   const generateTitle = useCallback(async () => {
     const sid = activeSessionIdRef.current
-    if (!sid || !canPredictRef.current) return
+    if (!sid || !canGenerateTitleRef.current) return
     setTitleLoading(true)
     setTitleError(null)
     try {
@@ -1600,14 +1610,14 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                 <button
                   type="button"
                   onClick={() => { void generateTitle() }}
-                  disabled={!canPredict || titleLoading}
+                  disabled={!canGenerateTitle || titleLoading}
                   className={`ai-tab__title-btn flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] shrink-0
                              transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                                titleError
                                  ? 'text-ide-danger'
                                  : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'
                              }`}
-                  title={titleError || (canPredict ? t('Generate title from conversation') : predictHint)}
+                  title={titleError || (canGenerateTitle ? t('Generate title from conversation') : titleHint)}
                 >
                   {titleLoading
                     ? <Loader2 size={12} className="shrink-0 animate-spin" />
