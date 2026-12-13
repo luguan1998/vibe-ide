@@ -573,9 +573,9 @@ export function registerPtyHandlers(): void {
 
 // Clean up all terminals on app quit
 export function cleanupTerminals(): void {
-  for (const [_, managed] of terminals) {
-    managed.pty.kill()
-  }
+  // 退出前不要 kill：pty.kill() 会唤醒 node-pty 的 exit 线程，其 ThreadSafeFunction 回调
+  // 若落进 Node 拆除期，node-addon-api 会在自己的 catch 里再抛 Napi::Error，主进程直接 abort
+  // (0xc0000409)。app.exit() 关掉 ConPTY 句柄后 shell 会自行退出，实测无残留进程。
   terminals.clear()
   for (const [_, managed] of sshTerminals) {
     try { managed.stream.close() } catch {}
