@@ -5,6 +5,7 @@ import { createHash } from 'crypto'
 import { exec } from 'child_process'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { registerPtyHandlers, cleanupTerminals, setPtyMainWindow } from './pty'
+import { initLifecycleLog, logWindowLifecycle, lifecycleLog } from './lifecycle-log'
 import { registerSshHandlers, cleanupSsh, getSshRelay } from './remote/ssh'
 import { resolveRemoteConnection } from './remote/roots'
 import { registerAiHandlers, cleanupAiSessions, setAiMainWindow, resolveConfigDir, resolveProjectDir, setBotConfigProvider } from './ai'
@@ -66,6 +67,8 @@ const gotTheLock = app.requestSingleInstanceLock()
 if (!gotTheLock) {
   app.quit()
 }
+
+initLifecycleLog()
 
 // Parse user-provided path from command line arguments
 function parseStartupPath(argv: string[]): string | null {
@@ -142,6 +145,7 @@ function createWindow(): void {
 
   setPtyMainWindow(mainWindow)
   setAiMainWindow(mainWindow)
+  logWindowLifecycle(mainWindow, 'main')
 
   // Center window within the work area (excludes taskbar) on first launch
   const x = Math.round(workArea.x + (workArea.width - winWidth) / 2)

@@ -3,6 +3,7 @@ import { join } from 'path'
 import { IPC_CHANNELS, type PetWinLayout, type PetWinRect, type PetWinState, type PetWinPoint, type PetWinDragResult, type PetWinEvent } from '../shared/types'
 import { is } from '@electron-toolkit/utils'
 import { setAiPetWindow } from './ai-shared'
+import { logWindowLifecycle } from './lifecycle-log'
 
 // 独立宠物窗口：尺寸 = 精灵 + 固定余量（气泡/菜单空间），随精灵平移并在屏幕内 clamp。
 // 精灵位置用「全局屏幕 DIP」做主进程唯一真源；渲染层只渲染窗口内的局部坐标。
@@ -277,6 +278,8 @@ function createPetWindow(): BrowserWindow {
 
   // 构造参数里的尺寸按主屏 DPI 解释，副屏创建时会被缩错；显式 setBounds 一次校正
   win.setBounds({ x: wa.x, y: wa.y + wa.height - h, width: w, height: h })
+
+  logWindowLifecycle(win, 'pet')
 
   currentDisplayId = display.id
   spriteScreen = null
