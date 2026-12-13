@@ -1,0 +1,90 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, Loader2 } from 'lucide-react'
+import type { Bot } from '../../bots/types'
+import { botsStore } from '../../botsStore'
+import { useAiSession } from '../../aiStore'
+import { useI18n } from '../../i18n'
+import AiTab from '../AiTab'
+
+const KIND_LABEL: Record<Bot['kind'], string> = {
+  dispatch: 'Dispatcher',
+  appearance: 'Appearance',
+  codegraph: 'Code Graph',
+  browser: 'Browser Control',
+  custom: 'Custom',
+}
+
+export function BotChat({ bot, isActive, preferredCwd, onExit, onOpenFile }: {
+  bot: Bot
+  isActive: boolean
+  preferredCwd?: string | null
+  onExit: () => void
+  onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
+}) {
+  const { t } = useI18n()
+  const [cwd, setCwd] = useState(bot.cwd)
+  const state = useAiSession(bot.id)
+
+  useEffect(() => {
+    if (bot.cwd) { setCwd(bot.cwd); return }
+    let cancelled = false
+    const fallback = bot.kind === 'codegraph' ? preferredCwd || undefined : undefined
+    const resolve = fallback ? Promise.resolve(fallback) : window.api.appHome()
+    resolve.then(home => {
+      if (cancelled || !home) return
+      setCwd(home)
+      botsStore.setCwdIfEmpty(bot.id, home)
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [bot.id, bot.cwd, bot.kind, preferredCwd])
+
+  const header = useMemo(() => (
+    <div className="ai-tab__header flex items-center justify-between px-2 py-1 border-b border-ide-border shrink-0 acrylic-titlebar-clean">
+      <div className="flex items-center gap-1.5 min-w-0">
+        <button
+          onClick={onExit}
+          className="w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+          title={t('Back to sessions')}
+        >
+          <ChevronLeft size={14} />
+        </button>
+        <span className="w-6 h-6 rounded-md bg-ide-accent/15 flex items-center justify-center text-sm shrink-0">{bot.avatar || '🤖'}</span>
+        <span className="text-xs font-medium text-ide-text truncate">{bot.name}</span>
+        <span className="text-[10px] text-ide-text-muted/60 shrink-0">{t(KIND_LABEL[bot.kind])}</span>
+      </div>
+      <div className="flex items-center gap-1.5 text-[10px] text-ide-text-muted/60">
+        {state.busy && <Loader2 size={12} className="animate-spin text-ide-accent" />}
+      </div>
+    </div>
+  ), [bot.avatar, bot.kind, bot.name, onExit, state.busy, t])
+
+  if (!cwd) {
+    return (
+      <div className="flex-1 flex items-center justify-center gap-2 text-xs text-ide-text-muted">
+        <Loader2 size={14} className="animate-spin" />
+        <span>{t('Loading...')}</span>
+      </div>
+    )
+  }
+
+  return (
+    <AiTab
+      activeSessionId={bot.id}
+      workspacePath={cwd}
+      isActive={isActive}
+      autoApprove
+      permissionMode="bypassPermissions"
+      onPermissionModeChange={() => {}}
+      backend="claude"
+      onViewAi={() => {}}
+      onRenameSession={() => {}}
+      onOpenFile={onOpenFile}
+      resumeSessionId={bot.resumeSessionId}
+      variant="bot"
+      bot={{ id: bot.id, kind: bot.kind, soul: bot.soul }}
+      botHeader={header}
+      botAvatar={bot.avatar}
+      brushActive={false}
+    />
+  )
+}

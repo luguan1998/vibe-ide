@@ -1,19 +1,3 @@
-/* reply popover: scrollbar 仅 hover 显示（含内层 markdown 代码块等横向滚动条） */
-#root .board-reply-scroll::-webkit-scrollbar,
-#root .board-reply-scroll *::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-#root .board-reply-scroll::-webkit-scrollbar-thumb,
-#root .board-reply-scroll *::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 3px;
-}
-#root .board-reply-scroll:hover::-webkit-scrollbar-thumb,
-#root .board-reply-scroll:hover *::-webkit-scrollbar-thumb {
-  background: rgb(var(--scrollbar-thumb));
-}
-
 /* Dir 文件树 / Session 列表 / AI tab 消息区: scrollbar 仅 hover 显示（thumb 透明，!important 防 snippets 覆盖） */
 #root .file-tab__tree::-webkit-scrollbar-thumb,
 #root .file-tab__section::-webkit-scrollbar-thumb,
@@ -547,6 +531,10 @@
 .md-preview,
 .ai-tab__user-bubble { color: rgb(var(--ide-text)); line-height: 1.7; font-size: var(--md-font-size, 15px); font-family: var(--md-font-family, var(--ide-font-family)), 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', monospace, sans-serif; }
 .ai-tab__user-bubble { background: rgb(var(--ide-text) / 0.07); }
+.ai-tab__user-bubble--automation {
+  background: rgb(var(--ide-accent) / 0.09);
+  box-shadow: inset 0 0 0 1px rgb(var(--ide-accent) / 0.22);
+}
 .md-preview h1,.md-preview h2,.md-preview h3,.md-preview h4,.md-preview h5,.md-preview h6 {
   color: rgb(var(--ide-accent)); font-weight: 600; margin-top: 1.5em; margin-bottom: 0.5em; line-height: 1.3;
 }
@@ -636,13 +624,6 @@
 /* 块级增量渲染包了一层 .md-block，首尾边距规则穿透到块内元素 */
 .ai-tab__markdown--streaming > .md-block:first-child > :first-child { margin-top: 0; }
 .ai-tab__markdown--streaming > .md-block:last-child > :last-child { margin-bottom: 0; }
-/* Board 回复:term 输出为字符打印,单换行不得折叠(soft break 保留),仅作用 term 类回复容器 */
-.board-reply-md :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, th, td) { white-space: pre-wrap; }
-/* Board 回复:term 超宽内容截断,不显示横向滚动条 */
-#root .board-reply-md pre,
-#root .board-reply-md .md-code-block { overflow-x: hidden; }
-
-
 /* ── Frontmatter card ── */
 .md-frontmatter {
   background-color: rgb(var(--ide-sidebar));

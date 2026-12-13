@@ -44,6 +44,36 @@ interface ManagedSshPty {
 }
 
 const sshTerminals = new Map<string, ManagedSshPty>()
+const tails = new Map<string, string>()
+const TAIL_MAX = 64 * 1024
+
+function appendTail(id: string, data: string): void {
+  const next = (tails.get(id) || '') + data
+  tails.set(id, next.length > TAIL_MAX ? next.slice(-TAIL_MAX) : next)
+}
+
+function stripAnsi(s: string): string {
+  return s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '')
+}
+
+export function readTerminalTail(id: string, maxLines = 80): string[] {
+  const raw = tails.get(id)
+  if (!raw) return []
+  return stripAnsi(raw).split(/\r?\n/).slice(-Math.max(1, maxLines))
+}
+
+export function writeTerminalSession(id: string, text: string): boolean {
+  const term = terminals.get(id)
+  if (term) {
+    try { term.pty.write(text); return true } catch { return false }
+  }
+  const ssh = sshTerminals.get(id)
+  if (ssh) {
+    try { ssh.stream.write(text); return true } catch { return false }
+  }
+  return false
+}
+
 let mainWindow: BrowserWindow | null = null
 
 // 窗口可能在运行期重建（macOS activate 等），快照引用会失效，
@@ -186,6 +216,7 @@ function spawnPty(id: string, cwd: string, shellType: string | undefined, cols =
       }
       return
     }
+    appendTail(id, data)
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(IPC_CHANNELS.PTY_DATA, { id, data })
     }
@@ -328,11 +359,15 @@ async function createSshTerminalSession(options: CreateTerminalOptions): Promise
 
   stream.on('data', (data: Buffer) => {
     if (!startupDone) return
-    send(data.toString('utf8'))
+    const text = data.toString('utf8')
+    appendTail(id, text)
+    send(text)
   })
   stream.stderr.on('data', (data: Buffer) => {
     if (!startupDone) return
-    send(data.toString('utf8'))
+    const text = data.toString('utf8')
+    appendTail(id, text)
+    send(text)
   })
   stream.on('close', () => {
     sshTerminals.delete(id)

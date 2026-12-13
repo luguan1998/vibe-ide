@@ -52,6 +52,7 @@ export const IPC_CHANNELS = {
   GIT_LINE_LOG: 'git:lineLog',
   GIT_GRAPH: 'git:graph',
   GIT_SUBMODULES: 'git:submodules',
+  GIT_SUMMARY_BATCH: 'git:summaryBatch',
 
   // Git PR (multi-host: github / gitlab / intranet codehub)
   GIT_PR_PROVIDERS: 'git:prProviders',
@@ -207,20 +208,21 @@ export const IPC_CHANNELS = {
   AI_MODEL_CHANGED: 'ai:modelChanged',   // push: model switched via setModel
   AI_ERROR: 'ai:error',                   // push: process error or crash
 
+  BOT_CONTROL: 'bot:control',             // push: main → renderer control request
+  BOT_CONTROL_REPLY: 'bot:controlReply',  // push: renderer → main control result
+  BOT_EVENTS: 'bot:events',               // invoke: buffered session activity events
+  BOT_EVENT: 'bot:event',                 // push: live session activity event
+  BOT_EXTERNAL_EVENT: 'bot:externalEvent', // push: local webhook event
+  BOT_MAILBOX_INFO: 'bot:mailboxInfo',     // invoke: webhook endpoint info
+
   // App
   APP_VERSION: 'app:version',
   APP_HOME: 'app:home',
   SNIPPETS_LOAD: 'app:snippetsLoad',
   SNIPPETS_TOGGLE: 'app:snippetsToggle',
+  SNIPPETS_CHANGED: 'app:snippetsChanged',
   BROWSER_OPEN: 'browser:open',           // push: 浏览器操控无 webview 时请求前端打开右栏浏览器
 
-  // Board (session kanban)
-  BOARD_RECORDS: 'board:records',
-  BOARD_CREATE: 'board:create',
-  BOARD_FINISH: 'board:finish',
-  BOARD_CLEAR: 'board:clear',
-  BOARD_MERGE: 'board:merge',
-  BOARD_MERGE_ABORT: 'board:mergeAbort',
 
   // Pet (codex-style webp sprite sheet)
   PET_LIST: 'pet:list',
@@ -441,49 +443,6 @@ export interface AuxTerminalTab {
   launchCommand?: string
 }
 
-// Board (session kanban) types
-export interface WorktreeRecord {
-  id: string              // = 创建时的 pty 会话 id
-  title: string
-  slug: string
-  launchCommand?: string
-  worktreePath: string    // {repoRoot}/.vibe/worktrees/{slug}
-  branchName: string      // worktree- 开头，与目录/标题同 slug
-  baseBranch: string
-  repoRoot: string
-  createdAt: number
-}
-
-export interface WorktreeRecordView extends WorktreeRecord {
-  orphan: boolean         // 目录已不存在(手动删除/清理失败)
-}
-
-export interface BoardCreateOptions {
-  workspacePath: string   // 入口目录,主进程解析到仓库 toplevel
-  title?: string          // 留空则自动生成 task-MMDD-HHmmss
-  launchCommand?: string
-}
-
-export interface BoardRecordsResult {
-  repoRoot: string | null // null = 非 git 工作区
-  records: WorktreeRecordView[]
-}
-
-export interface BoardOpResult {
-  ok?: boolean
-  record?: WorktreeRecord
-  error?: string
-}
-
-export interface BoardMergeResult {
-  ok?: boolean          // 合并成功
-  conflict?: boolean    // 合并冲突(merge 状态保留在主仓库,worktree/分支保留待解决)
-  error?: string
-  message?: string      // 冲突详情 / 成功提示
-  branch?: string       // 冲突涉及的合并分支名
-  target?: string       // 目标分支(baseBranch)
-}
-
 export interface RenameTerminalResult {
   success: boolean
   session?: TerminalSession
@@ -607,6 +566,48 @@ export interface GitStatusResult {
   clean: boolean
   truncated: boolean
   totalFiles: number
+}
+
+export interface GitSummaryFile {
+  path: string
+  additions: number
+  deletions: number
+  status: string
+}
+
+export interface GitWorkspaceSummary {
+  cwd: string
+  repoRoot: string
+  branch: string
+  files: GitSummaryFile[]
+  additions: number
+  deletions: number
+  filesCount: number
+  untrackedCount: number
+  error?: string
+}
+
+export type BotEventKind = 'turn_end' | 'permission_waiting' | 'ask_user' | 'process_exit'
+
+export interface BotActivityEvent {
+  kind: BotEventKind
+  sessionId: string
+  ts: number
+  data?: Record<string, any>
+}
+
+export interface BotExternalEvent {
+  id: string
+  event: string
+  title?: string
+  payload?: any
+  source: 'http'
+  receivedAt: number
+}
+
+export interface BotMailboxInfo {
+  url: string
+  token: string
 }
 
 export interface CommitOptions {
@@ -798,6 +799,10 @@ export interface AiMessage {
   // 由主进程 turnByLine(parseUserTurns 对齐)注入：resume 历史中轮间无 result 行时，
   // renderer 的 prev-assistant 启发式会误判真实输入为工具回填，此标记绕过启发式
   isRealUserTurn?: boolean
+  // 自动化触发消息的来源标记；仅本地乐观消息携带，历史回放不还原
+  sourceKind?: 'schedule' | 'once' | 'session' | 'wait' | 'mail' | 'external' | 'batch'
+  sourceLabel?: string
+  sourceDetail?: string
   timestamp: number
 }
 
@@ -1017,6 +1022,14 @@ export interface AiSessionState {
 
 export type AiPermissionMode = 'plan' | 'acceptEdits' | 'bypassPermissions'
 
+export type BotKind = 'dispatch' | 'appearance' | 'codegraph' | 'browser' | 'custom'
+
+export interface AiBotCreateOptions {
+  id: string
+  kind: BotKind
+  soul: string
+}
+
 export interface AiCreateOptions {
   sessionId: string
   cwd: string
@@ -1032,8 +1045,22 @@ export interface AiCreateOptions {
   worktreePath?: string
   computerUse?: boolean
   browserUse?: boolean
+  bot?: AiBotCreateOptions
   // pi revert 重建会话时用：renderer 已把消息乐观截断到回退点，重放历史会让两段叠加
   skipHistoryReplay?: boolean
+}
+
+export interface BotControlRequest {
+  id: string
+  op: string
+  args?: any
+}
+
+export interface BotControlReply {
+  id: string
+  ok: boolean
+  result?: any
+  error?: string
 }
 
 export interface AiSendPayload {

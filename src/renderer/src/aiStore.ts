@@ -1,5 +1,5 @@
 import { useSyncExternalStore, useCallback } from 'react'
-import type { AiBackend, AiMessage, AiSessionState, AiSlashCommand, AiPermissionMode, AiPermissionRequest, UserTurn } from '@shared/types'
+import type { AiBackend, AiMessage, AiSessionState, AiSlashCommand, AiPermissionMode, AiPermissionRequest, UserTurn, AiBotCreateOptions } from '@shared/types'
 
 // ── 纯函数 & 常量(从 AiTab.tsx 抽出,供 store 与组件共用)──
 
@@ -198,6 +198,7 @@ interface EnsureCreatedOpts {
   model?: string
   computerUse?: boolean
   browserUse?: boolean
+  bot?: AiBotCreateOptions
 }
 
 export function readAiCliConfig(): { cliCommand?: string; configDir?: string } {
@@ -330,6 +331,7 @@ export const aiStore = {
           ...(opts.model ? { model: opts.model } : {}),
           ...(computerUse !== undefined ? { computerUse } : {}),
           ...(browserUse !== undefined ? { browserUse } : {}),
+          ...(opts.bot ? { bot: opts.bot } : {}),
         })
         aiStore.updateSession(sid, (s) => ({
           ...EMPTY_SESSION,
@@ -450,6 +452,41 @@ export const aiStore = {
   ) {
     window.api.ai.respondPermission(sessionId, requestId, approved, tool, toolInput, feedback)
     aiStore.updateSession(sessionId, s => ({ ...s, pendingPermission: null, busy: true }))
+  },
+  async sendUserMessage(
+    sessionId: string,
+    message: string,
+    source?: { kind: NonNullable<AiMessage['sourceKind']>; label?: string; detail?: string },
+  ): Promise<boolean> {
+    if (!message.trim()) return false
+    const s = sessionStates[sessionId]
+    if (!s || !s.ready || s.busy || s.pendingPermission) return false
+    const userMsg: AiMessage = {
+      sessionId,
+      type: 'user',
+      role: 'user',
+      content: message,
+      timestamp: Date.now(),
+      isRealUserTurn: true,
+      ...(source ? { sourceKind: source.kind, sourceLabel: source.label, sourceDetail: source.detail } : {}),
+    }
+    aiStore.updateSession(sessionId, prev => ({
+      ...prev,
+      busy: true,
+      messages: [...prev.messages, userMsg],
+      pipedPrompt: '',
+      interjectingAt: undefined,
+    }))
+    const sent = await window.api.ai.send(sessionId, message)
+    if (!sent?.success) {
+      aiStore.updateSession(sessionId, prev => ({
+        ...prev,
+        busy: false,
+        messages: prev.messages.filter(m => m !== userMsg),
+      }))
+      return false
+    }
+    return true
   },
   handlePlanDeny(sessionId: string, requestId: string, feedback: string) {
     window.api.ai.respondPermission(sessionId, requestId, false, 'ExitPlanMode', undefined, feedback || undefined)
@@ -652,7 +689,10 @@ function initListeners() {
       const clearText = isAssistant && (!!msg.content || (isSameMessageId && !!lastMsg?.content))
 
       const isUserMsg = msg.type === 'user' && msg.role === 'user' && typeof msg.content === 'string' && msg.content.trim()
-      const newName = isUserMsg && !s0.name ? msg.content.trim().slice(0, 60) : s0.name
+      const firstLine = isUserMsg
+        ? (msg.content.split(/\r?\n/).map((l: string) => l.trim()).find(Boolean) || msg.content.trim())
+        : ''
+      const newName = isUserMsg && !s0.name ? firstLine.slice(0, 60) : s0.name
 
       let runningTools = s0.runningTools
       if (isMainResult) {

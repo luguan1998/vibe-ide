@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import simpleGit, { SimpleGit } from 'simple-git'
-import { IPC_CHANNELS, GitStatusResult, GitFileStatus, GitLogEntry, GitBranch, GitSubmodule, CommitOptions, AmendOptions, GitShowResult, GitCommitFile, GitLineLogEntry, GitGraphEntry } from '../shared/types'
+import { IPC_CHANNELS, GitStatusResult, GitFileStatus, GitLogEntry, GitBranch, GitSubmodule, CommitOptions, AmendOptions, GitShowResult, GitCommitFile, GitLineLogEntry, GitGraphEntry, GitWorkspaceSummary, GitSummaryFile } from '../shared/types'
 import { writeFile, unlink } from 'fs/promises'
 import { tmpdir } from 'os'
 import path, { isAbsolute, resolve as resolvePath } from 'path'
@@ -456,9 +456,9 @@ export function registerGitHandlers(): void {
   })
 
   // Git show file (get file content at a ref)
-  ipcMain.handle(IPC_CHANNELS.GIT_SHOW_FILE, async (_event, ref: string, filePath: string) => {
+  ipcMain.handle(IPC_CHANNELS.GIT_SHOW_FILE, async (_event, ref: string, filePath: string, gitRoot?: string) => {
     try {
-      const git = getGit()
+      const git = typeof gitRoot === 'string' && gitRoot ? newGit(gitRoot) : getGit()
       const result = await git.show([`${ref}:${filePath}`])
       return { content: result }
     } catch (err: any) {
@@ -750,6 +750,73 @@ export function registerGitHandlers(): void {
     if (typeof repoPath !== 'string' || !repoPath) return []
     if (isRemotePath(repoPath)) return []
     return querySubmodules(repoPath)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_SUMMARY_BATCH, async (_event, paths: string[]) => {
+    const unique = Array.from(new Set(
+      (Array.isArray(paths) ? paths : []).filter((p): p is string => typeof p === 'string' && !!p)
+    ))
+    return Promise.all(unique.map(async (cwd): Promise<GitWorkspaceSummary> => {
+      try {
+        const probe = newGit(cwd)
+        let repoRoot = cwd
+        try {
+          const root = (await probe.raw(['rev-parse', '--show-toplevel'])).trim()
+          if (root) repoRoot = root.replace(/\\/g, '/')
+        } catch {}
+        const git = repoRoot === cwd ? probe : newGit(repoRoot)
+        const [rawStatus, diffNumstat, stagedNumstat] = await Promise.all([
+          git.raw(['--no-optional-locks', 'status', '--porcelain=v2', '--branch']),
+          git.raw(['--no-optional-locks', 'diff', '--numstat']).catch(() => ''),
+          git.raw(['--no-optional-locks', 'diff', '--cached', '--numstat']).catch(() => '')
+        ])
+        const parsed = parsePorcelainV2(rawStatus)
+        const stats = new Map<string, { additions: number; deletions: number }>()
+        const addStats = (out: string) => {
+          for (const line of out.split('\n')) {
+            const parts = line.split('\t')
+            if (parts.length < 3) continue
+            const filePath = parts.slice(2).join('\t').trim()
+            if (!filePath) continue
+            const cur = stats.get(filePath) || { additions: 0, deletions: 0 }
+            cur.additions += parts[0] === '-' ? 0 : parseInt(parts[0], 10) || 0
+            cur.deletions += parts[1] === '-' ? 0 : parseInt(parts[1], 10) || 0
+            stats.set(filePath, cur)
+          }
+        }
+        addStats(diffNumstat)
+        addStats(stagedNumstat)
+        const allFiles: GitSummaryFile[] = parsed.files.map(f => {
+          const stat = stats.get(f.path)
+          return {
+            path: f.path,
+            additions: stat?.additions || 0,
+            deletions: stat?.deletions || 0,
+            status: f.conflicted
+              ? 'conflicted'
+              : (f.index === '?' && f.working_dir === '?')
+                ? 'untracked'
+                : f.index !== ' ' ? 'staged' : 'modified'
+          }
+        })
+        return {
+          cwd,
+          repoRoot,
+          branch: parsed.current || '',
+          files: allFiles.slice(0, 500),
+          additions: allFiles.reduce((n, f) => n + f.additions, 0),
+          deletions: allFiles.reduce((n, f) => n + f.deletions, 0),
+          filesCount: allFiles.length,
+          untrackedCount: allFiles.filter(f => f.status === 'untracked').length
+        }
+      } catch (err: any) {
+        return {
+          cwd, repoRoot: cwd, branch: '', files: [],
+          additions: 0, deletions: 0, filesCount: 0, untrackedCount: 0,
+          error: err?.message || 'git summary failed'
+        }
+      }
+    }))
   })
 
   // Git stash push

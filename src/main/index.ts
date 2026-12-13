@@ -7,16 +7,20 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { registerPtyHandlers, cleanupTerminals, setPtyMainWindow } from './pty'
 import { registerSshHandlers, cleanupSsh, getSshRelay } from './remote/ssh'
 import { resolveRemoteConnection } from './remote/roots'
-import { registerAiHandlers, cleanupAiSessions, setAiMainWindow, resolveConfigDir, resolveProjectDir } from './ai'
+import { registerAiHandlers, cleanupAiSessions, setAiMainWindow, resolveConfigDir, resolveProjectDir, setBotConfigProvider } from './ai'
 import { registerPlanExecuteHandlers } from './ai-plan-execute'
 import { registerRevertHandlers } from './ai-revert'
 import { registerTreeHandlers } from './ai-tree'
 import { registerWorktreeHandlers } from './ai-worktree'
 import { registerHistoryHandlers } from './ai-history'
+import { registerBotControl } from './bot-control'
+import { registerBotEvents } from './bot-events'
+import { registerBotMailbox, stopBotMailbox } from './bot-mailbox'
+import { writeBotConfig, removeBotConfig } from './bot-tools'
+import { buildSnippetsResult, toggleSnippet, notifySnippetsChanged } from './snippets'
 import { registerPiHistoryHandlers, registerPiConfigHandlers, resolvePiAgentDir } from './pi'
 import { registerGitHandlers } from './git'
 import { registerPrHandlers } from './pr'
-import { registerBoardHandlers } from './board'
 import { stopWatching } from './watcher'
 import { registerFileHandlers } from './file'
 import { registerSearchHandlers } from './search'
@@ -24,7 +28,7 @@ import { registerCodeGraphHandlers, closeCodeGraph } from './codegraph'
 import { registerLspHandlers, cleanupLsp } from './lsp'
 import { recognizeImage, terminateOcrWorker } from './ocr'
 import { registerPetWindowHandlers } from './pet-window'
-import { IPC_CHANNELS, SnippetInfo } from '../shared/types'
+import { IPC_CHANNELS } from '../shared/types'
 
 // Derive a path-specific instance lock so different exe copies run concurrently
 // while the same exe still behaves as a singleton.
@@ -246,9 +250,12 @@ app.whenReady().then(() => {
   // Register PTY handlers after window is created
   registerPtyHandlers()
   registerPetWindowHandlers(() => mainWindow)
-  registerBoardHandlers()
   registerSshHandlers()
+  setBotConfigProvider({ write: writeBotConfig, remove: removeBotConfig })
   registerAiHandlers()
+  registerBotControl()
+  registerBotEvents()
+  registerBotMailbox()
   registerPlanExecuteHandlers()
   registerRevertHandlers()
   registerTreeHandlers()
@@ -330,116 +337,17 @@ app.whenReady().then(() => {
   )
 
   // CSS snippets — dev 用项目根目录，打包后用 exe 同目录
-  const snippetsDir = app.isPackaged
-    ? join(dirname(exePath), 'snippets')
-    : join(app.getAppPath(), 'snippets')
-  const snippetsJsonPath = join(snippetsDir, 'snippets.json')
-
-  function loadSnippetsJson(): Record<string, unknown> {
-    try {
-      if (existsSync(snippetsJsonPath)) {
-        return JSON.parse(readFileSync(snippetsJsonPath, 'utf8'))
-      }
-    } catch {}
-    return {}
-  }
-
-  function saveSnippetsJson(state: Record<string, unknown>) {
-    try { writeFileSync(snippetsJsonPath, JSON.stringify(state, null, 2), 'utf8') } catch {}
-  }
-
-  function resolveCssUrls(css: string, baseDir: string): string {
-    return css.replace(/url\(['"]?([^'"()]+)['"]?\)/g, (match, url) => {
-      if (/^(data:|https?:|file:)/.test(url)) return match
-      const resolved = existsSync(url) ? url : join(baseDir, url)
-      const ext = (resolved.match(/\.(\w+)$/)?.[1] || '').toLowerCase()
-      const mimeMap: Record<string, string> = {
-        png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
-        gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp',
-        bmp: 'image/bmp', ico: 'image/x-icon',
-      }
-      if (!mimeMap[ext] || !existsSync(resolved)) return match
-      return `url('file:///${resolved.replace(/\\/g, '/')}')`
-    })
-  }
-
-  function readSnippetDesc(filePath: string): string | undefined {
-    try {
-      const line2 = readFileSync(filePath, 'utf8').split(/\r?\n/)[1]
-      const trimmed = line2?.trim()
-      return trimmed || undefined
-    } catch {
-      return undefined
-    }
-  }
-
-  function buildSnippetsResult() {
-    if (!existsSync(snippetsDir)) {
-      mkdirSync(snippetsDir, { recursive: true })
-      return { css: '', snippets: [], dir: snippetsDir }
-    }
-    const state = loadSnippetsJson()
-    const order: string[] = (state.__order__ as string[]) || []
-    delete state.__order__
-
-    const diskFiles = readdirSync(snippetsDir)
-      .filter(f => f.endsWith('.css'))
-      .sort()
-
-    const orderNum = new Map<string, number>()
-    let n = 0
-    for (const name of order) {
-      if (diskFiles.includes(name) && state[name]) {
-        n++
-        orderNum.set(name, n)
-      }
-    }
-    for (const name of diskFiles) {
-      if (!orderNum.has(name) && state[name]) {
-        n++
-        orderNum.set(name, n)
-      }
-    }
-
-    const snippets: SnippetInfo[] = diskFiles.map(name => ({
-      name,
-      enabled: state[name] !== undefined ? !!state[name] : false,
-      desc: readSnippetDesc(join(snippetsDir, name)),
-      order: orderNum.get(name) || 0,
-    }))
-
-    const css = snippets
-      .filter(s => s.enabled)
-      .sort((a, b) => a.order - b.order)
-      .map(s => {
-        const raw = readFileSync(join(snippetsDir, s.name), 'utf8')
-        return `/* ${s.name} */\n${resolveCssUrls(raw, snippetsDir)}`
-      })
-      .join('\n\n')
-
-    return { css, snippets, dir: snippetsDir }
-  }
-
   ipcMain.handle(IPC_CHANNELS.SNIPPETS_LOAD, () => {
-    try { return buildSnippetsResult() } catch { return { css: '', snippets: [] } }
+    try { return buildSnippetsResult() } catch { return { css: '', snippets: [], dir: '' } }
   })
 
   ipcMain.handle(IPC_CHANNELS.SNIPPETS_TOGGLE, (_event, filename: string, enabled: boolean) => {
     try {
-      const state = loadSnippetsJson()
-      state[filename] = enabled
-      const order: string[] = (state.__order__ as string[]) || []
-      if (enabled) {
-        if (!order.includes(filename)) order.push(filename)
-      } else {
-        const idx = order.indexOf(filename)
-        if (idx !== -1) order.splice(idx, 1)
-      }
-      state.__order__ = order
-      saveSnippetsJson(state)
-      return buildSnippetsResult()
+      const result = toggleSnippet(filename, enabled)
+      notifySnippetsChanged()
+      return result
     } catch {
-      return { css: '', snippets: [], dir: snippetsDir }
+      return buildSnippetsResult()
     }
   })
 
@@ -678,6 +586,7 @@ function cleanupAndExit(): void {
   cleanupTerminals()
   cleanupSsh()
   cleanupAiSessions()
+  stopBotMailbox()
   stopWatching()
   closeCodeGraph()
   cleanupLsp()

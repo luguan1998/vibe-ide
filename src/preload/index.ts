@@ -58,7 +58,8 @@ const api = {
     remoteBranches: () => ipcRenderer.invoke(IPC_CHANNELS.GIT_REMOTE_BRANCHES),
     init: () => ipcRenderer.invoke(IPC_CHANNELS.GIT_INIT),
     show: (hash: string) => ipcRenderer.invoke(IPC_CHANNELS.GIT_SHOW, hash),
-    showFile: (ref: string, filePath: string) => ipcRenderer.invoke(IPC_CHANNELS.GIT_SHOW_FILE, ref, filePath),
+    showFile: (ref: string, filePath: string, gitRoot?: string) => ipcRenderer.invoke(IPC_CHANNELS.GIT_SHOW_FILE, ref, filePath, gitRoot),
+    summaryBatch: (paths: string[]) => ipcRenderer.invoke(IPC_CHANNELS.GIT_SUMMARY_BATCH, paths) as Promise<import('../shared/types').GitWorkspaceSummary[]>,
     getWorktreePath: (branch: string) => ipcRenderer.invoke(IPC_CHANNELS.GIT_WORKTREE_PATH, branch),
     worktreeInfo: (cwd: string) => ipcRenderer.invoke(IPC_CHANNELS.GIT_WORKTREE_INFO, cwd),
     applyBranchRetry: (branch: string) => ipcRenderer.invoke(IPC_CHANNELS.GIT_APPLY_BRANCH_RETRY, branch),
@@ -239,7 +240,16 @@ const api = {
   // CSS snippets（exe 同目录 snippets/ 文件夹，snippets.json 控制启用/禁用）
   snippets: {
     load: () => ipcRenderer.invoke(IPC_CHANNELS.SNIPPETS_LOAD) as Promise<import('../shared/types').SnippetsLoadResult>,
-    toggle: (filename: string, enabled: boolean) => ipcRenderer.invoke(IPC_CHANNELS.SNIPPETS_TOGGLE, filename, enabled) as Promise<import('../shared/types').SnippetsLoadResult>
+    toggle: (filename: string, enabled: boolean) => ipcRenderer.invoke(IPC_CHANNELS.SNIPPETS_TOGGLE, filename, enabled) as Promise<import('../shared/types').SnippetsLoadResult>,
+    onChanged: (callback: () => void) => {
+      const handler = () => callback()
+      ipcRenderer.on(IPC_CHANNELS.SNIPPETS_CHANGED, handler)
+      return handler
+    },
+    removeChangedListener: (handler?: any) => {
+      if (handler) ipcRenderer.removeListener(IPC_CHANNELS.SNIPPETS_CHANGED, handler)
+      else ipcRenderer.removeAllListeners(IPC_CHANNELS.SNIPPETS_CHANGED)
+    }
   },
 
   // 独立宠物窗口桥（app 窗口 ⇄ main ⇄ pet 窗口）
@@ -571,20 +581,39 @@ const api = {
     },
   },
 
-  // Board (session kanban)
-  board: {
-    records: (workspacePath: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.BOARD_RECORDS, workspacePath) as Promise<import('../shared/types').BoardRecordsResult>,
-    create: (options: import('../shared/types').BoardCreateOptions) =>
-      ipcRenderer.invoke(IPC_CHANNELS.BOARD_CREATE, options) as Promise<import('../shared/types').BoardOpResult>,
-    finish: (workspacePath: string, recordId: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.BOARD_FINISH, workspacePath, recordId) as Promise<import('../shared/types').BoardOpResult>,
-    clear: (workspacePath: string, recordId: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.BOARD_CLEAR, workspacePath, recordId) as Promise<import('../shared/types').BoardOpResult>,
-    merge: (workspacePath: string, recordId: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.BOARD_MERGE, workspacePath, recordId) as Promise<import('../shared/types').BoardMergeResult>,
-    mergeAbort: (workspacePath: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.BOARD_MERGE_ABORT, workspacePath) as Promise<import('../shared/types').BoardOpResult>
+  bot: {
+    onControl: (callback: (req: import('../shared/types').BotControlRequest) => void) => {
+      const handler = (_event: any, req: any) => callback(req)
+      ipcRenderer.on(IPC_CHANNELS.BOT_CONTROL, handler)
+      return handler
+    },
+    removeControlListener: (handler?: any) => {
+      if (handler) ipcRenderer.removeListener(IPC_CHANNELS.BOT_CONTROL, handler)
+      else ipcRenderer.removeAllListeners(IPC_CHANNELS.BOT_CONTROL)
+    },
+    controlReply: (reply: import('../shared/types').BotControlReply) => {
+      ipcRenderer.send(IPC_CHANNELS.BOT_CONTROL_REPLY, reply)
+    },
+    listEvents: (since?: number) => ipcRenderer.invoke(IPC_CHANNELS.BOT_EVENTS, since) as Promise<import('../shared/types').BotActivityEvent[]>,
+    onEvent: (callback: (event: import('../shared/types').BotActivityEvent) => void) => {
+      const handler = (_event: any, ev: any) => callback(ev)
+      ipcRenderer.on(IPC_CHANNELS.BOT_EVENT, handler)
+      return handler
+    },
+    removeEventListener: (handler?: any) => {
+      if (handler) ipcRenderer.removeListener(IPC_CHANNELS.BOT_EVENT, handler)
+      else ipcRenderer.removeAllListeners(IPC_CHANNELS.BOT_EVENT)
+    },
+    mailboxInfo: () => ipcRenderer.invoke(IPC_CHANNELS.BOT_MAILBOX_INFO) as Promise<import('../shared/types').BotMailboxInfo | null>,
+    onExternalEvent: (callback: (event: import('../shared/types').BotExternalEvent) => void) => {
+      const handler = (_event: any, ev: any) => callback(ev)
+      ipcRenderer.on(IPC_CHANNELS.BOT_EXTERNAL_EVENT, handler)
+      return handler
+    },
+    removeExternalEventListener: (handler?: any) => {
+      if (handler) ipcRenderer.removeListener(IPC_CHANNELS.BOT_EXTERNAL_EVENT, handler)
+      else ipcRenderer.removeAllListeners(IPC_CHANNELS.BOT_EXTERNAL_EVENT)
+    },
   },
 
   // SSH

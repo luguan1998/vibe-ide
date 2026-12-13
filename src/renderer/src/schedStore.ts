@@ -1,7 +1,7 @@
 import { useSyncExternalStore, useCallback } from 'react'
 
 // ── 定时任务共享 store ──
-// 会话行首 ⏰ 状态（scheduled）由 SessionPanel 与 BoardView 共用。
+// 会话行首 ⏰ 状态（scheduled）由 SessionPanel 使用。
 // 任务按 session id 存 localStorage，随会话恢复接上；会话关闭后由 prune 清理。
 // 会话行首 emoji 已收进 SessionTab.emoji（见 sessionRestore.ts），不在此处。
 

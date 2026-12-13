@@ -220,6 +220,7 @@ export interface CallGraphRequest {
 interface DiffViewerProps {
   filePath: string          // 相对路径（用于 git 操作）
   fullPath: string          // 完整路径（用于 file read/write）
+  gitRoot?: string          // 指定仓库根（跨会话审阅 worktree 时用）
   isStaged: boolean
   commitHash?: string       // 查看历史 commit 时的 commit hash
   lineNumber?: number       // 跳转到指定行
@@ -379,7 +380,7 @@ type JumpRow =
   | { kind: 'group'; key: string; label: string; count: number }
   | { kind: 'item'; item: JumpItem }
 
-const DiffViewer = React.memo(function DiffViewer({ filePath, fullPath, isStaged, commitHash, lineNumber, fontSize = 14, wordWrap = false, scrollTrigger, hunkNavTrigger, revision, onDismiss, onOpenPreview, onSaved, defaultEdit, inlineDiff = false, diffSplitRatio = 0.3, cursorRef, visibleLineRef, onOpenCallGraph, onOpenCallHierarchy, onViewLineHistory, jumpCwd, lspLangs, lspMultiDef, onJumpToFile, compareOriginalContent, compareOriginalPath, onAnnotationTrigger, brushActive, onOutlineNavigate, headerLeading, isActive = true, tabId, jumpNonce, getSnapshot, onPushSnapshot, onRuntimeChange, onViewModeChange, viewMode: externalViewMode, onUnreadableChange }: DiffViewerProps) {
+const DiffViewer = React.memo(function DiffViewer({ filePath, fullPath, gitRoot, isStaged, commitHash, lineNumber, fontSize = 14, wordWrap = false, scrollTrigger, hunkNavTrigger, revision, onDismiss, onOpenPreview, onSaved, defaultEdit, inlineDiff = false, diffSplitRatio = 0.3, cursorRef, visibleLineRef, onOpenCallGraph, onOpenCallHierarchy, onViewLineHistory, jumpCwd, lspLangs, lspMultiDef, onJumpToFile, compareOriginalContent, compareOriginalPath, onAnnotationTrigger, brushActive, onOutlineNavigate, headerLeading, isActive = true, tabId, jumpNonce, getSnapshot, onPushSnapshot, onRuntimeChange, onViewModeChange, viewMode: externalViewMode, onUnreadableChange }: DiffViewerProps) {
   const { theme: currentTheme } = useTheme()
   const { t } = useI18n()
 
@@ -609,23 +610,23 @@ const DiffViewer = React.memo(function DiffViewer({ filePath, fullPath, isStaged
       } else if (commitHash) {
         // 查看历史 commit：左边是 parent 的文件内容，右边是 commit 时的文件内容
         const [parentResult, commitResult] = await Promise.all([
-          window.api.git.showFile(`${commitHash}^`, filePath),
-          window.api.git.showFile(commitHash, filePath)
+          window.api.git.showFile(`${commitHash}^`, filePath, gitRoot),
+          window.api.git.showFile(commitHash, filePath, gitRoot)
         ])
         original = parentResult.error ? '' : parentResult.content
         modified = commitResult.error ? '' : (commitResult.content || '')
       } else if (isStaged) {
         // Staged: HEAD vs INDEX (git show '' = index)
         const [headResult, indexResult] = await Promise.all([
-          window.api.git.showFile('HEAD', filePath),
-          window.api.git.showFile('', filePath)
+          window.api.git.showFile('HEAD', filePath, gitRoot),
+          window.api.git.showFile('', filePath, gitRoot)
         ])
         original = headResult.error ? '' : headResult.content
         modified = indexResult.error ? '' : (indexResult.content || '')
       } else {
         // Unstaged: INDEX vs WORKTREE (readWithEncoding = working tree)
         const [indexResult, worktreeResult] = await Promise.all([
-          window.api.git.showFile('', filePath),
+          window.api.git.showFile('', filePath, gitRoot),
           window.api.file.readWithEncoding(fullPath)
         ])
         original = indexResult.error ? '' : indexResult.content
@@ -676,7 +677,7 @@ const DiffViewer = React.memo(function DiffViewer({ filePath, fullPath, isStaged
     } finally {
       setDiffLoading(false)
     }
-  }, [filePath, fullPath, isStaged, commitHash, revision, compareOriginalContent])
+  }, [filePath, fullPath, gitRoot, isStaged, commitHash, revision, compareOriginalContent])
 
   useEffect(() => {
     // edit 模式内容由 loadForEdit 负责，切回 diff 时再重新拉取

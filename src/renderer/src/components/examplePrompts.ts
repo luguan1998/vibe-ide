@@ -13,3 +13,7 @@ export const EXAMPLE_PROMPTS: AiExamplePrompt[] = [
 
   { label: 'Diagnose Bug', prompt: 'Find the root cause before proposing any fix.\n\n1. Reproduce: capture the exact symptom and make it reliable. If you can\'t, stop and say what you tried — do not guess.\n2. Investigate: read the full error/stack trace, check recent changes (git diff/log), and trace the data flow backward to where the bad value or state first appears.\n3. Hypothesize: write 3–5 falsifiable hypotheses ranked by likelihood, each with the prediction it makes. Test one variable at a time.\n4. Fix at the source, not the symptom. Add a regression test that fails before the fix.\n5. Verify: re-run the original reproduction and the full test suite. List remaining unknowns.\n\nNo fix proposals until step 1 is complete.' },
 ]
+
+export const BOT_EXAMPLE_PROMPTS: AiExamplePrompt[] = [
+  { label: 'What can you do', prompt: 'What can you do' },
+]

@@ -161,8 +161,6 @@ interface AppearancePanelProps {
   onClose: () => void
   capsuleTabs?: boolean
   onToggleCapsuleTabs?: (v: boolean) => void
-  showSessionButtons?: boolean
-  onToggleShowSessionButtons?: (v: boolean) => void
   showAppInfo?: boolean
   onToggleShowAppInfo?: (v: boolean) => void
   inlineDiff?: boolean
@@ -202,7 +200,6 @@ interface AppearancePanelProps {
 const AppearancePanel = function AppearancePanel({
   open, onClose,
   capsuleTabs = true, onToggleCapsuleTabs,
-  showSessionButtons = true, onToggleShowSessionButtons,
   showAppInfo = true, onToggleShowAppInfo,
   inlineDiff = false, onToggleInlineDiff,
   wordWrap = false, onToggleWordWrap,
@@ -581,10 +578,6 @@ const AppearancePanel = function AppearancePanel({
                 {onToggleShowAppInfo && (
                   <ToggleRow labelKey="Show App Info Row" descKey="Show the Clown Code row at the top of the sidebar (app icon, name, and the version / language menu)."
                     checked={showAppInfo} onChange={onToggleShowAppInfo} zone="session" />
-                )}
-                {onToggleShowSessionButtons && (
-                  <ToggleRow labelKey="Show Default Buttons" descKey="Show the New Session, Session History and Task Board buttons in the sidebar. Turn off to hide all three; hover the sidebar's top edge to reveal them again."
-                    checked={showSessionButtons} onChange={onToggleShowSessionButtons} zone="session" />
                 )}
                 {onSetFontFamily && (
                   <FontRow labelKey="Session Font" value={fontFamily} recommended="Consolas" onChange={onSetFontFamily} zone="session" loadFonts={loadSystemFonts} renderOptions={renderFontOptions} />

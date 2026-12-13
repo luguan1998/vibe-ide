@@ -13,8 +13,9 @@ import {
   piThinkingLevels, setPiThinkingLevel, piSessionCwd,
 } from './pi'
 import { IPC_CHANNELS, DEFAULT_AI_CONTEXT_WINDOW, asToolArray } from '../shared/types'
+import { emitBotEvent } from './bot-events'
 import { guiToolKind } from '../shared/guiTools'
-import type { AiBackend, AiCreateOptions, AiToolUse, AiToolResult, AiMessage, AiSendPayload, AiPermissionResponsePayload, AiPermissionMode, AiSetPermissionModePayload, AiSetModelPayload, AiSideQuestionPayload, AiSetContextWindowPayload, AiSlashCommand, UserTurn, AiReply, AiSessionSummary } from '../shared/types'
+import type { AiBackend, AiCreateOptions, AiToolUse, AiToolResult, AiMessage, AiSendPayload, AiPermissionResponsePayload, AiPermissionMode, AiSetPermissionModePayload, AiSetModelPayload, AiSideQuestionPayload, AiSetContextWindowPayload, AiSlashCommand, UserTurn, AiReply, AiSessionSummary, BotKind } from '../shared/types'
 
 // 其余主进程模块（ai-plan-execute/ai-revert/index）仍从 './ai' 取这两个
 export { send, setAiMainWindow }
@@ -52,6 +53,12 @@ export interface ManagedAiSession {
   preWorktreeSnapshot?: Map<string, string>
   computerUse?: boolean
   browserUse?: boolean
+  bot?: {
+    id: string
+    kind: BotKind
+    soulPath: string
+    mcpConfigPath?: string
+  }
 }
 
 const LOCAL_CMD_TAG_RE = /<local-command-caveat>[\s\S]*?<\/local-command-caveat>|<command-name>[\s\S]*?<\/command-name>|<command-message>[\s\S]*?<\/command-message>|<command-args>[\s\S]*?<\/command-args>|<local-command-stdout>[\s\S]*?<\/local-command-stdout>|<system-reminder>[\s\S]*?<\/system-reminder>/g
@@ -168,6 +175,16 @@ export async function readUserTurnsCached(jsonlPath: string): Promise<UserTurn[]
 }
 
 export const aiSessions = new Map<string, ManagedAiSession>()
+
+type BotConfigProvider = {
+  write: (sessionId: string, botId: string, kind: BotKind) => string | undefined
+  remove: (sessionId: string) => void
+}
+let botConfigProvider: BotConfigProvider | null = null
+export function setBotConfigProvider(provider: BotConfigProvider): void {
+  botConfigProvider = provider
+}
+
 // Reverse map: CLI session ID (e.g. "claude-xxx") → renderer session ID ("term-xxxxx")
 // Used by loadSessionMessages to look up contextWindow from the correct aiSessions entry.
 const cliSessionToRenderer = new Map<string, string>()
@@ -258,6 +275,15 @@ function findBinary(customCommand?: string): BinaryResult {
 }
 
 
+function platformPrompt(cwd: string): string {
+  const platformDesc = process.platform === 'win32'
+    ? 'Windows (use paths like C:\\Users\\... with backslashes)'
+    : process.platform === 'darwin'
+      ? 'macOS (use paths like /Users/...)'
+      : 'Linux (use paths like /home/user/...)'
+  return `You are running on ${platformDesc}. The workspace directory is: ${cwd}`
+}
+
 // Build the standard Claude CLI arg list (stream-json + permission-prompt-tool stdio).
 // Explicit platform description is appended to --append-system-prompt as a safety net
 // in case env sanitization is incomplete.
@@ -271,13 +297,8 @@ function buildClaudeArgs(opts: {
   browserUse?: boolean
   mcpConfigPath?: string
   browserMcpConfigPath?: string
+  bot?: { soulPath: string; mcpConfigPath?: string }
 }): string[] {
-  const platformDesc = process.platform === 'win32'
-    ? 'Windows (use paths like C:\\Users\\... with backslashes)'
-    : process.platform === 'darwin'
-      ? 'macOS (use paths like /Users/...)'
-      : 'Linux (use paths like /home/user/...)'
-
   const args = [
     '-p',
     '--output-format', 'stream-json',
@@ -286,11 +307,16 @@ function buildClaudeArgs(opts: {
     '--verbose',
     '--include-partial-messages',
     '--permission-mode', opts.permissionMode,
-    '--append-system-prompt', [
-      `You are running on ${platformDesc}. The workspace directory is: ${opts.cwd}`,
-      mcpUsageHint(opts),
-    ].filter(Boolean).join(' — '),
   ]
+  if (opts.bot) {
+    args.push('--append-system-prompt-file', opts.bot.soulPath)
+    args.push('--system-prompt-snapshot', 'off')
+  } else {
+    args.push('--append-system-prompt', [
+      platformPrompt(opts.cwd),
+      mcpUsageHint(opts),
+    ].filter(Boolean).join(' — '))
+  }
   if (opts.resumeSessionId) {
     args.push('--resume', opts.resumeSessionId)
   }
@@ -305,6 +331,9 @@ function buildClaudeArgs(opts: {
   }
   if (opts.browserMcpConfigPath) {
     args.push('--mcp-config', opts.browserMcpConfigPath)
+  }
+  if (opts.bot?.mcpConfigPath) {
+    args.push('--mcp-config', opts.bot.mcpConfigPath)
   }
   return args
 }
@@ -453,6 +482,7 @@ export function spawnClaude(opts: {
   browserUse?: boolean
   mcpConfigPath?: string
   browserMcpConfigPath?: string
+  bot?: { soulPath: string; mcpConfigPath?: string }
 }): ChildProcess | SpawnError {
   const resolved = findBinary(opts.cliCommand)
   if ('error' in resolved) return resolved
@@ -777,6 +807,7 @@ function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
         command,
         toolInput,
       })
+      emitBotEvent(toolName === 'AskUserQuestion' ? 'ask_user' : 'permission_waiting', sessionId, { toolName, requestId })
       break
     }
 
@@ -830,6 +861,13 @@ function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
         contextPercent: parentToolUseId ? undefined : calcContextPercent(session?.lastUsage, session?.contextWindow),
         timestamp: Date.now(),
       })
+      if (!parentToolUseId) {
+        emitBotEvent('turn_end', sessionId, {
+          subtype,
+          isAborted: !!msg.is_aborted || wasCancelled,
+          durationMs: msg.duration_ms,
+        })
+      }
       break
     }
 
@@ -1676,7 +1714,7 @@ export function startBmForSession(sessionId: string, enabled: boolean | undefine
 // Attach all process event handlers (stdout/stderr/error/exit) to a spawned Claude CLI process.
 // Shared between initial AI_CREATE spawn and plan-execute restart — extracted so
 // the restart path reuses identical NDJSON parsing / error reporting / lifecycle logic.
-export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: string, model?: string, configDir?: string, cliCommand?: string, computerUse?: boolean, browserUse?: boolean, resumeSessionId?: string): void {
+export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: string, model?: string, configDir?: string, cliCommand?: string, computerUse?: boolean, browserUse?: boolean, resumeSessionId?: string, bot?: ManagedAiSession['bot']): void {
   const session: ManagedAiSession = {
     process: proc,
     sessionId,
@@ -1688,6 +1726,7 @@ export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: stri
     cliCommand,
     computerUse,
     browserUse,
+    bot,
     // spawn 侧已知 resume 目标时就预置 claudeSessionId:CLI 2.1.152 要收到首条用户消息
     // 才输出 system(init)(实测),若依赖 init 落位,revert/resume 后的新进程在用户下次
     // 发送前 claudeSessionId 为空,AI_REVERT/AI_LIST_USER_TURNS 会静默失败——
@@ -1759,6 +1798,7 @@ export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: stri
       // --resume 目标报文已不存在（被清理/fork 失联）：不展示死错误现场，
       // 通知渲染层按新对话清空，再免 resume 重开 CLI 完成恢复
       const resumeMissing = session.resumeTargetMissing === true || stderrMsg.includes('No conversation found with session ID')
+      if (!resumeMissing) emitBotEvent('process_exit', sessionId, { code })
       if (current.computerUse) { try { require('./computer-use').stopForSession(sessionId) } catch {} }
       if (current.browserUse) { try { require('./browser-use').stopForSession(sessionId) } catch {} }
       stopSidecarWatchersForSession(sessionId)
@@ -1777,6 +1817,7 @@ export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: stri
           browserUse: current.browserUse,
           mcpConfigPath,
           browserMcpConfigPath,
+          bot: current.bot,
         })
         if ('error' in result) {
           stopCuForSession(sessionId, current.computerUse)
@@ -1784,7 +1825,7 @@ export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: stri
           send(IPC_CHANNELS.AI_ERROR, { sessionId, error: result.error, installCmd: result.installCmd })
           return
         }
-        attachAiProcess(sessionId, result, current.cwd, current.model, current.configDir, current.cliCommand, current.computerUse, current.browserUse)
+        attachAiProcess(sessionId, result, current.cwd, current.model, current.configDir, current.cliCommand, current.computerUse, current.browserUse, undefined, current.bot)
         const fresh = aiSessions.get(sessionId)
         if (fresh) {
           fresh.permissionMode = current.permissionMode || 'bypassPermissions'
@@ -1924,9 +1965,19 @@ export function registerAiHandlers(): void {
 
   // Spawn claude/openclaude/opencc subprocess
   ipcMain.handle(IPC_CHANNELS.AI_CREATE, async (_event, options: AiCreateOptions) => {
-    const { sessionId, cwd, autoApprove, permissionMode, resumeSessionId, cliCommand, configDir, enableWorktree, worktreePath, computerUse, browserUse } = options
+    const { sessionId, cwd, autoApprove, permissionMode, resumeSessionId, cliCommand, configDir, enableWorktree, worktreePath, computerUse, bot } = options
+    const browserUse = options.browserUse || bot?.kind === 'browser'
 
     if (options.backend === 'pi') return createPiSession(options)
+
+    let botSpawn: ManagedAiSession['bot']
+    if (bot) {
+      const soulPath = join(app.getPath('temp'), `vibe-bot-soul-${sessionId}.txt`)
+      const soulText = [platformPrompt(cwd), mcpUsageHint({ computerUse, browserUse }), bot.soul].filter(Boolean).join('\n\n')
+      try { await writeFile(soulPath, soulText, 'utf8') } catch (e) { console.warn(`[ai:${sessionId}] bot soul write failed:`, e) }
+      const mcpConfigPath = botConfigProvider?.write(sessionId, bot.id, bot.kind)
+      botSpawn = { id: bot.id, kind: bot.kind, soulPath, mcpConfigPath }
+    }
 
     const existing = aiSessions.get(sessionId)
     if (existing) {
@@ -1943,7 +1994,7 @@ export function registerAiHandlers(): void {
     const mcpConfigPath = startCuForSession(sessionId, computerUse)
     const browserMcpConfigPath = startBmForSession(sessionId, browserUse)
 
-    const result = spawnClaude({ cwd, permissionMode: permMode, resumeSessionId, cliCommand, configDir, enableWorktree, computerUse, browserUse, mcpConfigPath, browserMcpConfigPath })
+    const result = spawnClaude({ cwd, permissionMode: permMode, resumeSessionId, cliCommand, configDir, enableWorktree, computerUse, browserUse, mcpConfigPath, browserMcpConfigPath, bot: botSpawn })
     if ('error' in result) {
       stopCuForSession(sessionId, computerUse)
       stopBmForSession(sessionId, browserUse)
@@ -1955,7 +2006,7 @@ export function registerAiHandlers(): void {
       return { success: false, error: result.error, installCmd: result.installCmd }
     }
 
-    attachAiProcess(sessionId, result, cwd, undefined, configDir, cliCommand, computerUse, browserUse, resumeSessionId)
+    attachAiProcess(sessionId, result, cwd, undefined, configDir, cliCommand, computerUse, browserUse, resumeSessionId, botSpawn)
 
     const created = aiSessions.get(sessionId)
     if (created) {
@@ -2195,7 +2246,7 @@ export function registerAiHandlers(): void {
 
     const mcpConfigPath = startCuForSession(sessionId, session.computerUse)
     const browserMcpConfigPath = startBmForSession(sessionId, session.browserUse)
-    const result = spawnClaude({ cwd, permissionMode, model: session.model, cliCommand: session.cliCommand, configDir: session.configDir, resumeSessionId: claudeSessionId, computerUse: session.computerUse, browserUse: session.browserUse, mcpConfigPath, browserMcpConfigPath })
+    const result = spawnClaude({ cwd, permissionMode, model: session.model, cliCommand: session.cliCommand, configDir: session.configDir, resumeSessionId: claudeSessionId, computerUse: session.computerUse, browserUse: session.browserUse, mcpConfigPath, browserMcpConfigPath, bot: session.bot })
     if ('error' in result) {
       stopCuForSession(sessionId, session.computerUse)
       stopBmForSession(sessionId, session.browserUse)
@@ -2207,7 +2258,7 @@ export function registerAiHandlers(): void {
       return { success: false, error: result.error, installCmd: result.installCmd }
     }
 
-    attachAiProcess(sessionId, result, cwd, session.model, session.configDir, session.cliCommand, session.computerUse, session.browserUse, claudeSessionId)
+    attachAiProcess(sessionId, result, cwd, session.model, session.configDir, session.cliCommand, session.computerUse, session.browserUse, claudeSessionId, session.bot)
 
     const newSession = aiSessions.get(sessionId)
     if (newSession) {
@@ -2232,6 +2283,10 @@ export function registerAiHandlers(): void {
     stopBmForSession(sessionId, session.browserUse)
     stopSidecarWatchersForSession(sessionId)
     aiSessions.delete(sessionId)
+    if (session.bot) {
+      botConfigProvider?.remove(sessionId)
+      rm(session.bot.soulPath, { force: true }).catch(() => {})
+    }
     for (const [cliId, rendererId] of cliSessionToRenderer) {
       if (rendererId === sessionId) { cliSessionToRenderer.delete(cliId); break }
     }

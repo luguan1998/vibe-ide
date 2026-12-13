@@ -68,6 +68,10 @@
         "to": "browser-mcp.js"
       },
       {
+        "from": "resources/bot-mcp.js",
+        "to": "bot-mcp.js"
+      },
+      {
         "from": "resources/pi-mcp-bridge.mjs",
         "to": "pi-mcp-bridge.mjs"
       },

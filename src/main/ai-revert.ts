@@ -177,6 +177,7 @@ export function registerRevertHandlers(): void {
       browserUse: prev?.browserUse,
       mcpConfigPath,
       browserMcpConfigPath,
+      bot: prev?.bot,
       ...(needsFreshWorktree ? { enableWorktree: true } : {}),
       ...(hasHistory ? { resumeSessionId: claudeSessionId } : {}),
     })
@@ -191,7 +192,7 @@ export function registerRevertHandlers(): void {
       return { success: false, error: spawnResult.error, installCmd: spawnResult.installCmd }
     }
 
-    attachAiProcess(sessionId, spawnResult, effectiveCwd, prev?.model, prev?.configDir, prev?.cliCommand, prev?.computerUse, prev?.browserUse, hasHistory ? claudeSessionId : undefined)
+    attachAiProcess(sessionId, spawnResult, effectiveCwd, prev?.model, prev?.configDir, prev?.cliCommand, prev?.computerUse, prev?.browserUse, hasHistory ? claudeSessionId : undefined, prev?.bot)
 
     if (prev) {
       const s = aiSessions.get(sessionId)

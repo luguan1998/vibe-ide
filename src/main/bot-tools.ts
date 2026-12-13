@@ -1,0 +1,356 @@
+import { app } from 'electron'
+import { createServer, type Server, type Socket } from 'net'
+import { randomBytes } from 'crypto'
+import { writeFileSync, unlinkSync } from 'fs'
+import { join } from 'path'
+import { open, stat } from 'fs/promises'
+import type { BotKind } from '../shared/types'
+import { aiSessions, readUserTurnsCached, resolveProjectDir } from './ai'
+import { hasPiSession, sendPiTurn, cancelPiTurn } from './pi'
+import { readTerminalTail, writeTerminalSession } from './pty'
+import { callRenderer } from './bot-control'
+import { getBotEvents } from './bot-events'
+import {
+  buildSnippetsResult, writeSnippet, toggleSnippet, deleteSnippet,
+  notifySnippetsChanged, captureAppWindow, APPEARANCE_GUIDE,
+} from './snippets'
+
+interface ToolResult { content: any[]; isError: boolean }
+
+const text = (value: any): ToolResult => ({
+  content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
+  isError: false,
+})
+const fail = (message: string): ToolResult => ({ content: [{ type: 'text', text: message }], isError: true })
+
+let pipeName = ''
+let token = ''
+let server: Server | null = null
+const outbox = new Map<string, string[]>()
+let flushTimer: NodeJS.Timeout | null = null
+
+function resolveMcpScriptPath(): string {
+  if (app.isPackaged) return join(process.resourcesPath, 'bot-mcp.js')
+  return join(app.getAppPath(), 'resources', 'bot-mcp.js')
+}
+
+function ensureServer(): void {
+  if (server) return
+  pipeName = `\\\\.\\pipe\\vibe-bot-${randomBytes(8).toString('hex')}`
+  token = randomBytes(16).toString('hex')
+  server = createServer((sock: Socket) => {
+    let buf = ''
+    sock.on('data', (chunk: Buffer) => {
+      buf += chunk.toString('utf-8')
+      const lines = buf.split('\n')
+      buf = lines.pop() || ''
+      for (const line of lines) {
+        const trimmed = line.trim()
+        if (!trimmed) continue
+        let msg: any
+        try { msg = JSON.parse(trimmed) } catch { continue }
+        handleClientMessage(sock, msg).catch(() => {})
+      }
+    })
+    sock.on('error', () => {})
+  })
+  server.on('error', (e: any) => {
+    console.error('[bot-tools] pipe listen error:', e.message)
+    try { server?.close() } catch {}
+    server = null
+  })
+  server.listen(pipeName)
+  flushTimer = setInterval(flushOutbox, 2000)
+  flushTimer.unref?.()
+}
+
+export function writeBotConfig(sessionId: string, botId: string, kind: BotKind): string | undefined {
+  try {
+    ensureServer()
+    if (!server) return undefined
+    const configPath = join(app.getPath('temp'), `vibe-bot-mcp-${sessionId}.json`)
+    writeFileSync(configPath, JSON.stringify({
+      mcpServers: {
+        'vibe-bot': {
+          command: process.execPath,
+          args: [resolveMcpScriptPath()],
+          env: {
+            ELECTRON_RUN_AS_NODE: '1',
+            VIBE_BOT_PIPE: pipeName,
+            VIBE_BOT_TOKEN: token,
+            VIBE_BOT_SESSION: sessionId,
+            VIBE_BOT_ID: botId,
+            VIBE_BOT_KIND: kind,
+          },
+        },
+      },
+    }))
+    return configPath
+  } catch (e) {
+    console.error(`[bot-tools:${sessionId}] config write failed:`, e)
+    return undefined
+  }
+}
+
+export function removeBotConfig(sessionId: string): void {
+  try { unlinkSync(join(app.getPath('temp'), `vibe-bot-mcp-${sessionId}.json`)) } catch {}
+}
+
+function writeToAiSession(sessionId: string, content: string): boolean {
+  const session = aiSessions.get(sessionId)
+  if (!session || !session.process.stdin?.writable) return false
+  session.process.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n')
+  return true
+}
+
+function deliverToSession(sessionId: string, content: string): ToolResult {
+  if (hasPiSession(sessionId)) {
+    const r = sendPiTurn(sessionId, content)
+    return r?.success === false ? fail(r.error || 'pi session not ready') : text(`queued to ${sessionId}`)
+  }
+  const session = aiSessions.get(sessionId)
+  if (session && session.ready && !session.awaitingUserInput) {
+    if (!writeToAiSession(sessionId, content)) return fail(`${sessionId} stdin is closed`)
+    return text(`sent to ${sessionId}`)
+  }
+  if (session) {
+    const list = outbox.get(sessionId) || []
+    list.push(content)
+    outbox.set(sessionId, list)
+    return text(`queued until ${sessionId} is ready`)
+  }
+  if (writeTerminalSession(sessionId, content + (content.endsWith('\n') ? '' : '\r'))) {
+    return text(`written to terminal ${sessionId}`)
+  }
+  return fail(`no live session: ${sessionId}`)
+}
+
+function flushOutbox(): void {
+  for (const [sessionId, items] of outbox) {
+    const session = aiSessions.get(sessionId)
+    if (!session || !session.ready || session.awaitingUserInput) continue
+    for (const item of items) writeToAiSession(sessionId, item)
+    outbox.delete(sessionId)
+  }
+}
+
+async function readTailAssistant(jsonlPath: string, maxBytes = 65536): Promise<string> {
+  const st = await stat(jsonlPath).catch(() => null)
+  if (!st) return ''
+  const start = Math.max(0, st.size - maxBytes)
+  const length = st.size - start
+  if (length <= 0) return ''
+  const buf = Buffer.alloc(length)
+  const fh = await open(jsonlPath, 'r').catch(() => null)
+  if (!fh) return ''
+  try { await fh.read(buf, 0, length, start) } finally { await fh.close() }
+  const lines = buf.toString('utf-8').split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].trim()) continue
+    try {
+      const msg = JSON.parse(lines[i])
+      if (msg.type !== 'assistant') continue
+      const content = msg.message?.content
+      if (typeof content === 'string') return content.slice(0, 4000)
+      if (Array.isArray(content)) {
+        const parts = content.filter((p: any) => p?.type === 'text' && typeof p.text === 'string')
+        if (parts.length) return parts.map((p: any) => p.text).join('\n').slice(0, 4000)
+      }
+    } catch { /* truncated first line */ }
+  }
+  return ''
+}
+
+async function digest(sessionId: string, lastN: number): Promise<ToolResult> {
+  if (hasPiSession(sessionId)) return fail('get_session_digest does not support Pi sessions yet')
+  const session = aiSessions.get(sessionId)
+  if (!session) return fail(`no live AI session: ${sessionId}`)
+  const projectDir = resolveProjectDir(session.cwd, session.configDir)
+  if (!projectDir || !session.claudeSessionId) return fail('session has no transcript yet')
+  const jsonlPath = join(projectDir, `${session.claudeSessionId}.jsonl`)
+  const turns = await readUserTurnsCached(jsonlPath)
+  const tail = await readTailAssistant(jsonlPath)
+  const picked = turns.slice(-lastN).map(turn => ({
+    content: turn.content.length > 1200 ? turn.content.slice(0, 1200) + '…' : turn.content,
+  }))
+  return text({ sessionId, turns: picked, lastAssistant: tail })
+}
+
+function idsOf(value: any): string[] {
+  return Array.isArray(value) ? value.filter((id: any) => typeof id === 'string' && id) : []
+}
+
+async function registerWait(botId: string, sessionId: string, opts: {
+  sessionName?: string
+  once?: boolean
+  origin?: 'action' | 'bot'
+} = {}): Promise<void> {
+  if (!botId || !sessionId) return
+  try {
+    await callRenderer('registerWait', { botId, sessionId, ...opts })
+  } catch (e: any) {
+    console.error('[bot-tools] registerWait failed:', e?.message || e)
+  }
+}
+
+async function handleCall(botSessionId: string, kind: BotKind, name: string, args: any): Promise<ToolResult> {
+  if (kind === 'appearance') {
+    switch (name) {
+      case 'snippet_context':
+        return text({ ...buildSnippetsResult(), guide: APPEARANCE_GUIDE })
+      case 'snippet_list':
+        return text(buildSnippetsResult().snippets)
+      case 'snippet_write': {
+        const result = writeSnippet(String(args?.name || ''), String(args?.css || ''), args?.enable !== false)
+        notifySnippetsChanged()
+        return text(result.snippets)
+      }
+      case 'snippet_toggle': {
+        const result = toggleSnippet(String(args?.name || ''), args?.enabled !== false)
+        notifySnippetsChanged()
+        return text(result.snippets)
+      }
+      case 'snippet_delete': {
+        const result = deleteSnippet(String(args?.name || ''))
+        notifySnippetsChanged()
+        return text(result.snippets)
+      }
+      case 'snippet_reload': {
+        const result = buildSnippetsResult()
+        notifySnippetsChanged()
+        return text({ reloaded: true, snippets: result.snippets })
+      }
+      case 'list_themes':
+        return text(await callRenderer('listThemes'))
+      case 'set_theme':
+        return text(await callRenderer('setTheme', { id: String(args?.id || '') }))
+      case 'app_capture':
+        return text({ path: await captureAppWindow() })
+      case 'app_guide':
+        return text(APPEARANCE_GUIDE)
+      default:
+        return fail(`unknown tool: ${name}`)
+    }
+  }
+  if (kind !== 'dispatch') {
+    return fail(`tool ${name} is not available for ${kind} bots`)
+  }
+  switch (name) {
+    case 'list_sessions': {
+      const snapshot = await callRenderer('snapshot')
+      return text(snapshot)
+    }
+    case 'get_session_digest': {
+      const lastN = Math.min(Math.max(Number(args?.lastN) || 5, 1), 20)
+      return digest(String(args?.sessionId || ''), lastN)
+    }
+    case 'get_terminal_tail': {
+      const lines = Math.min(Math.max(Number(args?.lines) || 80, 1), 500)
+      return text(readTerminalTail(String(args?.sessionId || ''), lines))
+    }
+    case 'list_history': {
+      const res = await callRenderer('listHistory', { cwd: args?.cwd, configDir: args?.configDir }, 30000)
+      return text(res)
+    }
+    case 'create_session': {
+      const created = await callRenderer('createSession', {
+        cwd: args?.cwd,
+        mode: args?.mode || 'claude',
+        name: args?.name || args?.title,
+        prompt: args?.prompt,
+        worktree: args?.worktree === true,
+        activate: false,
+        requestedBy: botSessionId,
+      }, 60000)
+      return text(created)
+    }
+    case 'send_to_session': {
+      const target = String(args?.sessionId || '')
+      if (!target) return fail('sessionId is required')
+      if (target === botSessionId) return fail('cannot send to itself')
+      await registerWait(botSessionId, target, { once: true, origin: 'action' })
+      return deliverToSession(target, String(args?.text || ''))
+    }
+    case 'interrupt_session': {
+      const target = String(args?.sessionId || '')
+      if (!target) return fail('sessionId is required')
+      if (hasPiSession(target)) return cancelPiTurn(target) ? text(`interrupted ${target}`) : fail(`no live pi session: ${target}`)
+      const session = aiSessions.get(target)
+      if (session?.process.stdin?.writable) {
+        session.cancelRequested = true
+        session.process.stdin.write(JSON.stringify({
+          type: 'control_request',
+          request_id: `bot-${Date.now()}`,
+          request: { subtype: 'interrupt' },
+        }) + '\n')
+        return text(`interrupted ${target}`)
+      }
+      if (writeTerminalSession(target, '\x03')) return text(`sent Ctrl+C to ${target}`)
+      return fail(`no live session: ${target}`)
+    }
+    case 'close_session': {
+      await callRenderer('closeSession', { sessionId: args?.sessionId }, 30000)
+      callRenderer('removeSessionWaits', { sessionId: args?.sessionId }).catch(() => {})
+      return text(`closed ${args?.sessionId}`)
+    }
+    case 'switch_session': {
+      await callRenderer('switchSession', { sessionId: args?.sessionId })
+      return text(`switched to ${args?.sessionId}`)
+    }
+    case 'resume_history': {
+      const res = await callRenderer('resumeHistory', {
+        historySessionId: args?.historySessionId,
+        cwd: args?.cwd,
+        mode: args?.mode || 'claude',
+        name: args?.name,
+        prompt: args?.prompt,
+        requestedBy: botSessionId,
+      }, 60000)
+      return text(res)
+    }
+    case 'watch_sessions': {
+      const ids = idsOf(args?.sessionIds)
+      if (ids.length === 0) return fail('sessionIds is required')
+      for (const id of ids) await registerWait(botSessionId, id, { once: false, origin: 'bot' })
+      return text(`watching ${ids.join(', ')}`)
+    }
+    case 'unwatch_sessions': {
+      const ids = idsOf(args?.sessionIds)
+      for (const id of ids) {
+        callRenderer('removeWait', { botId: botSessionId, sessionId: id }).catch(() => {})
+      }
+      return text(`stopped watching ${ids.join(', ')}`)
+    }
+    case 'get_events':
+      return text({ events: getBotEvents(Number(args?.since) || undefined) })
+    default:
+      return fail(`unknown tool: ${name}`)
+  }
+}
+
+async function handleClientMessage(sock: Socket, msg: any): Promise<void> {
+  if (msg.type !== 'call') return
+  if (msg.token !== token) {
+    sock.write(JSON.stringify({ id: msg.id, type: 'error', message: 'bad token' }) + '\n')
+    return
+  }
+  try {
+    const result = await handleCall(
+      String(msg.session || ''),
+      msg.kind as BotKind,
+      String(msg.name || ''),
+      msg.arguments || {},
+    )
+    sock.write(JSON.stringify({ id: msg.id, type: 'result', content: result.content, isError: result.isError }) + '\n')
+  } catch (e: any) {
+    sock.write(JSON.stringify({ id: msg.id, type: 'result', content: [{ type: 'text', text: `error: ${e.message}` }], isError: true }) + '\n')
+  }
+}
+
+export function stopBotTools(): void {
+  try { server?.close() } catch {}
+  server = null
+  if (flushTimer) clearInterval(flushTimer)
+  flushTimer = null
+  outbox.clear()
+}

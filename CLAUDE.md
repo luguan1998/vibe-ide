@@ -58,7 +58,10 @@ src/
 │   ├── ai-plan-execute.ts        # plan 模式执行
 │   ├── ai-revert.ts              # 消息回退（revert/fork，真实 user turns 为单真相源）
 │   ├── computer-use.ts           # computer-use MCP 服务
-│   ├── board.ts                  # 会话看板（kanban）记录
+│   ├── bot-tools.ts              # Bot MCP 工具（调度/外观）
+│   ├── bot-control.ts            # main → renderer 控制请求桥
+│   ├── bot-events.ts             # 会话事件缓冲与注入
+│   ├── snippets.ts               # CSS snippets 读写/广播/截图
 │   ├── ocr.ts                    # tesseract.js 图片 OCR
 │   └── …                          # 其余见 git history 命名即功能
 ├── preload/
@@ -68,6 +71,7 @@ src/
 │   ├── App.tsx                   # 三栏布局、会话管理、全局快捷键
 │   ├── shortcuts.ts              # 快捷键定义注册
 │   ├── aiStore.ts                # AI 会话全局状态（useSyncExternalStore 订阅）
+│   ├── botsStore.ts              # Bot 定义/soul/会话 id（localStorage）
 │   ├── sessionRestore.ts         # 会话恢复
 │   ├── i18n.ts                   # 中英文文案
 │   ├── styles/globals.css        # Tailwind + CSS 变量 + 自定义动画
@@ -85,7 +89,7 @@ src/
 │       ├── AiTab/                # AI 对话（messages/markdown/permissions/tools）
 │       ├── HistoryView.tsx / CustomCommands.tsx   # 会话历史 / 自定义命令
 │       ├── CallGraphOverlay.tsx / CodeGraphSearch.tsx / CodeGraphExploreResult.tsx  # CodeGraph 交互三件套
-│       ├── BoardView.tsx         # 会话看板
+│       ├── Bots/                 # Bot 左栏/聊天/右栏面板（dispatch/appearance/codegraph）
 │       ├── BrowserView.tsx       # AI 网页预览
 │       ├── DesktopPet/           # 桌宠（webp 精灵图 + AI 语音气泡）
 │       ├── GameLauncher.tsx + Game*  # 内置小游戏（2048/balatro/fruit-ninja/sandspiel/vampire）
@@ -100,14 +104,14 @@ src/
 
 ```
 
-**IPC 频道**（`src/shared/types.ts`，preload 暴露 15 命名空间：terminal/git/file/claudeConfig/workspace/search/theme/ocr/snippets/pet/perf/system/code/ai/board）：
+**IPC 频道**（`src/shared/types.ts`，preload 暴露 16 命名空间：terminal/git/file/claudeConfig/workspace/search/theme/ocr/snippets/pet/perf/system/code/ai/bot）：
 - **pty**：create/write/resize/rename/close/getShells/refreshEnv/data/exit
 - **git**：setWorkspace/status/log/lineLog/graph/diff/add/reset/commit/amend/branches/checkout/applyBranch/stash/push/init/show/showFile/diffCommitFile/worktree/deleteBranch/setFilterRules/discard
 - **file**：read/write/readEncoding/writeEncoding/list/tree/delete/rename/createDir/openExplorer/copy/move/getDrives/find/searchByName + `fs:changed` 推送
 - **workspace**：open/current/pickDir；**search**：grep/replace
 - **code**：setWorkspace/init/searchNodes/getCallers/getCallees/isIndexing/progress/cancelInit/getStats/installMcp/findRelevantContext/explore/setEnabled/checkAvailable
 - **ai**：create/send/cancel/forceStop/destroy/checkAvailable/会话管理（list/load/delete/search，按 dir 与按 session 两套）/permissionResponse/planExecute/setPermissionMode/setModel/setContextWindow/resolveConfigDir/revert/fork/reply（init/stop/read/reply 桌宠气泡）+ 推送 streamToken/message/progress/permission/ready/modelChanged/error/fileChange
-- **board**：records/create/finish/clear/merge/mergeAbort
+- **bot**：control/controlReply（main → renderer 创建/续聊/关闭会话）；snippets:changed 推送
 - **pet**：list/setActive/delete/changed；杂项：claudeConfig:dir、titlebar:update、font:adjust/list、focus:settings、startup:openPath、perf:snapshot、ocr:recognize、app:version、snippets:load/toggle
 
 **关键依赖：** `node-pty`（external from Rollup）、`@xterm/xterm`、`@monaco-editor/react`、`simple-git`、`tesseract.js`（OCR，语言数据随 `@tesseract.js-data/*` 走 asarUnpack）、`iconv-lite`/`jschardet`（编码）、`pyright`/`typescript`/`typescript-language-server`（LSP，按路径解析）。搜索用系统 `rg`（PATH），无则回落 Node.js 实现；pi 后端走全局安装的 `pi` CLI，无本地依赖
@@ -139,6 +143,19 @@ Each terminal session owns its RightPanel/GitTab state independently — **no gl
 - Do NOT rely on `workspacePath` prop changes alone to detect session switches — two sessions can share the same cwd.
 - **`pendingPathRef` 防 stale 模式**：异步加载路径相关数据（git status、CLAUDE.md commands）时，`await` 后必须对比 `pendingPathRef.current !== targetPath`，路径已变则丢弃结果。参考 `GitTab.tsx:513-539`、`AuxTab.tsx:47-67`。
 - **例外：文件 Tab 系统（FileTabsView / useFileTabs）全局共享一份**，不按 session keyed。ESC / 标题栏 ← 为 `returnToBaseView()` 收起（tab 保活）；切会话按规则清理：diff 在中栏显示 → 关闭全部回终端（有未保存 tab 时先弹确认），在右栏 overlay 且 cwd 未变 → 保留。入口统一走 `App.tsx` 的 `openFileView()` / `applySessionTabPolicy()` / `returnToBaseView()`，不要在 tab 内散写 session 判断。
+
+## Bots
+
+Bot = 全局「角色 + soul + 工具集 + 右栏面板」，每个 Bot 底下是**一条隐藏 AI 会话**（session id 即 bot.id，前缀 `bot-`），复用 AiTab。
+
+- **定义存储**：`botsStore.ts`（localStorage `vibe-ide-bots-v1`），默认三个：Dispatcher / Appearance / Code Graph。
+- **左栏**：`BotsSection` 在 SessionPanel 顶部；Bot 子任务 = `SessionTab.botId === bot.id`。`projectSessions` 会过滤掉这些会话，避免 Projects 重复。
+- **中栏**：`centerView === 'bots'` → `BotChat` 包一层 AiTab `variant="bot"`；用户气泡、底部输入框与助手消息都复用 AiTab。唯一差异是回合摘要行：`✻` 换成 Bot 头像，动词与 `for N tools` 文案保留。
+- **右栏**：`activeBot` 存在时用 `BotPanel` 替换 RightPanel，按 kind 分发。查看 Bot 子会话时仍保留 Bot 面板。
+- **soul**：主进程写入临时文件，通过 `--append-system-prompt-file` 传入；同时传 `--system-prompt-snapshot off`，否则改 soul 后 resume 不生效。Windows 下不可直接拼 `--append-system-prompt`（换行会被 cmd 当命令分隔）。
+- **工具**：`bot-tools.ts` 起全局命名管道，`resources/bot-mcp.js` 按 `VIBE_BOT_KIND` 选择工具集。渲染层状态（会话列表/创建/关闭）经 `bot-control.ts` 请求应答；只读 transcript / PTY 尾行在主进程完成。
+- **事件**：`bot-events.ts` 监听 turn_end/permission/ask_user/process_exit，以 `[session-events]` 前缀注入 Bot stdin；AiUserMessage 过滤该前缀，不渲染成用户气泡。
+- **Code Graph Bot 不注入专属 MCP 工具**：LLM 自由探索，最终只输出 ```vibegraph JSON；右栏 `BotGraphView` 渲染，节点点击打开代码。
 
 ## Navigation & Focus Design
 

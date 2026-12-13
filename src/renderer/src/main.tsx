@@ -3,10 +3,12 @@ import ReactDOM from 'react-dom/client'
 import * as monaco from 'monaco-editor'
 import { loader } from '@monaco-editor/react'
 import App from './App'
+import { startBotAutomation } from './botAutomation'
 import { ThemeProvider, useTheme } from './themes'
 import { I18nProvider } from './i18n'
 import ErrorBoundary from './components/ErrorBoundary'
 import { getMonaco } from './utils/monacoSingleton'
+import { applySnippetsCss } from './utils/snippetsApply'
 import './styles/base.css'
 import './styles/globals.css'
 
@@ -56,14 +58,11 @@ function MonacoThemeSync(): null {
 }
 
 async function bootstrap() {
+  startBotAutomation()
+
   try {
     const { css } = await window.api.snippets.load()
-    if (css) {
-      const style = document.createElement('style')
-      style.id = 'custom-css'
-      style.textContent = css
-      document.head.appendChild(style)
-    }
+    applySnippetsCss(css)
   } catch { /* 加载失败不阻断启动 */ }
 
   try {

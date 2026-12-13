@@ -1,0 +1,170 @@
+'use strict'
+
+// Vibe bot MCP bridge: stdio JSON-RPC (Claude CLI side) <-> named pipe (Electron main side).
+// Tool list is selected by VIBE_BOT_KIND, so a bot only sees the tools its role needs.
+
+const net = require('net')
+const readline = require('readline')
+
+const PIPE = process.env.VIBE_BOT_PIPE
+const TOKEN = process.env.VIBE_BOT_TOKEN
+const SESSION = process.env.VIBE_BOT_SESSION
+const BOT = process.env.VIBE_BOT_ID
+const KIND = process.env.VIBE_BOT_KIND
+
+if (!PIPE || !TOKEN || !SESSION || !KIND) {
+  process.stderr.write('vibe-bot-mcp: missing VIBE_BOT_PIPE/TOKEN/SESSION/KIND env\n')
+  process.exit(1)
+}
+
+const S = (props, required) => ({ type: 'object', properties: props, required: required || [], additionalProperties: false })
+
+const DISPATCH_TOOLS = [
+  { name: 'list_sessions', description: 'List every IDE session with id, name, cwd, kind, busy, waiting, botId and last activity. Always address sessions by id.', inputSchema: S({}) },
+  { name: 'get_session_digest', description: 'Read the last N user turns and the latest assistant text of an AI session transcript.', inputSchema: S({ sessionId: { type: 'string' }, lastN: { type: 'integer', minimum: 1, maximum: 20 } }, ['sessionId']) },
+  { name: 'get_terminal_tail', description: 'Read the last N lines of raw output from a terminal session (ANSI stripped).', inputSchema: S({ sessionId: { type: 'string' }, lines: { type: 'integer', minimum: 1, maximum: 500 } }, ['sessionId']) },
+  { name: 'list_history', description: 'List historical Claude/Pi sessions for a working directory.', inputSchema: S({ cwd: { type: 'string' } }) },
+  { name: 'create_session', description: 'Create a new IDE session and optionally queue its first prompt. mode: claude (GUI AI, default) | pi | term. Pass a complete self-contained prompt: the new session cannot see this conversation. Set worktree: true when the task will modify the repo concurrently with other sessions, so it runs in an isolated git worktree (claude mode only).', inputSchema: S({ cwd: { type: 'string' }, mode: { type: 'string', enum: ['claude', 'pi', 'term'] }, name: { type: 'string' }, prompt: { type: 'string' }, worktree: { type: 'boolean' } }) },
+  { name: 'send_to_session', description: 'Send a message to an existing AI session or write a line to a terminal session. The target is watched automatically.', inputSchema: S({ sessionId: { type: 'string' }, text: { type: 'string' } }, ['sessionId', 'text']) },
+  { name: 'interrupt_session', description: 'Interrupt the current turn of an AI session, or send Ctrl+C to a terminal session.', inputSchema: S({ sessionId: { type: 'string' } }, ['sessionId']) },
+  { name: 'close_session', description: 'Close a session immediately, including its process and tab.', inputSchema: S({ sessionId: { type: 'string' } }, ['sessionId']) },
+  { name: 'switch_session', description: 'Make a session the active tab.', inputSchema: S({ sessionId: { type: 'string' } }, ['sessionId']) },
+  { name: 'resume_history', description: 'Open a historical transcript as a new session and optionally queue its first prompt.', inputSchema: S({ historySessionId: { type: 'string' }, cwd: { type: 'string' }, mode: { type: 'string', enum: ['claude', 'pi', 'term'] }, name: { type: 'string' }, prompt: { type: 'string' } }, ['historySessionId', 'cwd']) },
+  { name: 'watch_sessions', description: 'Continuously subscribe to completion, permission, ask-user and process-exit events for sessions you did not create or message. Sessions created or messaged by you are watched automatically; end your turn after dispatching and the event will arrive as a new message.', inputSchema: S({ sessionIds: { type: 'array', items: { type: 'string' } } }, ['sessionIds']) },
+  { name: 'unwatch_sessions', description: 'Stop receiving events for sessions.', inputSchema: S({ sessionIds: { type: 'array', items: { type: 'string' } } }, ['sessionIds']) },
+]
+
+const APPEARANCE_TOOLS = [
+  { name: 'snippet_context', description: 'Read the snippets folder, current snippets, enabled state, theme tokens and the appearance guide. Call this first.', inputSchema: S({}) },
+  { name: 'snippet_list', description: 'List CSS snippets with enabled state and order.', inputSchema: S({}) },
+  { name: 'snippet_write', description: 'Create or overwrite a CSS snippet and optionally enable it. Name must match [a-zA-Z0-9._-]+.css.', inputSchema: S({ name: { type: 'string' }, css: { type: 'string' }, enable: { type: 'boolean' } }, ['name', 'css']) },
+  { name: 'snippet_toggle', description: 'Enable or disable an existing CSS snippet.', inputSchema: S({ name: { type: 'string' }, enabled: { type: 'boolean' } }, ['name', 'enabled']) },
+  { name: 'snippet_delete', description: 'Delete a CSS snippet file and its state.', inputSchema: S({ name: { type: 'string' } }, ['name']) },
+  { name: 'snippet_reload', description: 'Reload and apply all enabled snippets immediately.', inputSchema: S({}) },
+  { name: 'list_themes', description: 'List the built-in base themes (id and label).', inputSchema: S({}) },
+  { name: 'set_theme', description: 'Switch the app base theme by id or label (e.g. vibe-dark, github-light). Use this when a CSS snippet changes the overall palette, since snippets cannot recolor Monaco or the terminal chrome.', inputSchema: S({ id: { type: 'string' } }, ['id']) },
+  { name: 'app_capture', description: 'Capture the current app window to a PNG file. Use Read on the returned path to inspect it.', inputSchema: S({}) },
+  { name: 'app_guide', description: 'Read the built-in Vibe IDE feature and appearance guide.', inputSchema: S({}) },
+]
+
+const TOOLS = KIND === 'dispatch'
+  ? DISPATCH_TOOLS
+  : KIND === 'appearance'
+    ? APPEARANCE_TOOLS
+    : []
+
+let sock = null
+let connecting = null
+let buf = ''
+const pendingCalls = new Map()
+let nextCallId = 1
+
+function ensurePipe () {
+  if (sock && !sock.destroyed) return Promise.resolve(sock)
+  if (connecting) return connecting
+  connecting = new Promise((resolve, reject) => {
+    const s = net.connect(PIPE)
+    s.on('connect', () => { sock = s; connecting = null; resolve(s) })
+    s.on('data', (chunk) => {
+      buf += chunk.toString('utf-8')
+      const lines = buf.split('\n')
+      buf = lines.pop() || ''
+      for (const line of lines) {
+        const t = line.trim()
+        if (!t) continue
+        let msg
+        try { msg = JSON.parse(t) } catch { continue }
+        const p = pendingCalls.get(msg.id)
+        if (!p) continue
+        pendingCalls.delete(msg.id)
+        if (msg.type === 'error') p.reject(new Error(msg.message || 'main process error'))
+        else p.resolve(msg)
+      }
+    })
+    s.on('error', (e) => {
+      if (connecting) { connecting = null; reject(e) } else { sock = null }
+      for (const [, p] of pendingCalls) p.reject(new Error('pipe error: ' + e.message))
+      pendingCalls.clear()
+    })
+    s.on('close', () => {
+      sock = null
+      for (const [, p] of pendingCalls) p.reject(new Error('pipe closed'))
+      pendingCalls.clear()
+    })
+  })
+  return connecting
+}
+
+async function callMain (name, args) {
+  const id = `t${nextCallId++}`
+  const s = await ensurePipe()
+  return new Promise((resolve, reject) => {
+    pendingCalls.set(id, { resolve, reject })
+    s.write(JSON.stringify({
+      id,
+      type: 'call',
+      name,
+      arguments: args || {},
+      token: TOKEN,
+      session: SESSION,
+      bot: BOT,
+      kind: KIND,
+    }) + '\n')
+    setTimeout(() => {
+      if (pendingCalls.has(id)) {
+        pendingCalls.delete(id)
+        reject(new Error('main process call timeout (120s)'))
+      }
+    }, 120000)
+  })
+}
+
+function send (obj) { process.stdout.write(JSON.stringify(obj) + '\n') }
+function okResult (id, result) { send({ jsonrpc: '2.0', id, result }) }
+function errResult (id, code, message) { send({ jsonrpc: '2.0', id, error: { code, message } }) }
+
+async function handleMessage (req) {
+  if (req.method === 'initialize') {
+    okResult(req.id, {
+      protocolVersion: '2024-11-05',
+      capabilities: { tools: { listChanged: false } },
+      serverInfo: { name: 'vibe-bot', version: '0.1.0' },
+    })
+    return
+  }
+  if (req.method === 'notifications/initialized') return
+  if (req.method === 'tools/list') {
+    okResult(req.id, { tools: TOOLS })
+    return
+  }
+  if (req.method === 'tools/call') {
+    const { name, arguments: args } = req.params || {}
+    try {
+      const r = await callMain(name, args || {})
+      okResult(req.id, {
+        content: r.content || [{ type: 'text', text: 'ok' }],
+        isError: !!r.isError,
+      })
+    } catch (e) {
+      okResult(req.id, {
+        content: [{ type: 'text', text: `error: ${e.message}` }],
+        isError: true,
+      })
+    }
+    return
+  }
+  if (req.id !== undefined) errResult(req.id, -32601, `method not found: ${req.method}`)
+}
+
+const rl = readline.createInterface({ input: process.stdin, terminal: false })
+rl.on('line', (line) => {
+  const t = line.trim()
+  if (!t) return
+  let req
+  try { req = JSON.parse(t) } catch { return }
+  handleMessage(req).catch((e) => {
+    if (req && req.id !== undefined) errResult(req.id, -32603, `internal error: ${e.message}`)
+  })
+})
+
+process.stderr.write('vibe-bot-mcp ready\n')

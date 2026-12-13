@@ -3,7 +3,8 @@ import type { AiMessage, AiToolUse, UserTurn } from '@shared/types'
 import { asToolArray } from '@shared/types'
 import { useI18n } from '../../i18n'
 import { cleanMessageContent } from '../../utils/aiConversationFormatter'
-import { ChevronDown, ChevronRight, Check, Undo2, MessageSquare, GitBranch, Copy, Circle, Loader2, ListTodo } from 'lucide-react'
+import { ChevronDown, ChevronRight, Check, Undo2, MessageSquare, GitBranch, Copy, Circle, Loader2, ListTodo, Share2, Clock3, Zap, Bell, Layers, Mail } from 'lucide-react'
+import { parseVibegraph } from '../../bots/graphSchema'
 import { ToolIcon, AiToolCallCard, CompactToolSummary, isPureToolMessage, getToolCategory } from './tools'
 import { AiEditedFilesCard, editedFilePath, useExistingFiles, useGitFileStats, type EditedFileStat } from './editedFiles'
 import { resolveAbsPath } from '../../utils/filePathUtils'
@@ -101,13 +102,13 @@ function turnVerb(seed?: number): string {
 
 // 回合结束后挂在用户气泡下方的摘要行：耗时/工具数，点击展开过程内容
 function formatTurnSummary(s: TurnStats): string {
-  const verb = turnVerb(s.startAt)
   const bits: string[] = []
   if (s.toolCount > 0) {
-    bits.push(`${verb} for ${s.toolCount} tools`)
+    bits.push(`${turnVerb(s.startAt)} for ${s.toolCount} tools`)
   } else if (s.durationMs != null) {
     const sec = s.durationMs / 1000
-    bits.push(`${verb} for ${sec < 60 ? `${sec.toFixed(1)}s` : `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s`}`)
+    const duration = sec < 60 ? `${sec.toFixed(1)}s` : `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s`
+    bits.push(`${turnVerb(s.startAt)} for ${duration}`)
   }
   if (s.aborted) bits.push('paused by user')
   return bits.join(' · ')
@@ -137,7 +138,7 @@ function formatHourMin(ts: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, allowRevert = true, allowRevertCode = true, turnSummary, turnExpanded, turnExpandable, onToggleTurn }: {
+export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, allowRevert = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, turnExpanded, turnExpandable, onToggleTurn }: {
   message: AiMessage
   userMessageIndex: number
   revertTurn: RevertTurnRef | null
@@ -148,6 +149,7 @@ function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, is
   allowRevert?: boolean
   allowRevertCode?: boolean
   turnSummary?: string
+  turnSummaryAvatar?: string
   turnExpanded?: boolean
   turnExpandable?: boolean
   onToggleTurn?: () => void
@@ -169,17 +171,35 @@ function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, is
   }, [showPopover])
 
   const cleanedContent = cleanMessageContent(message.content || '')
-  if (!cleanedContent) return null
+  if (!cleanedContent || cleanedContent.startsWith('[session-events]')) return null
   const timeStr = message.timestamp ? formatHourMin(message.timestamp) : ''
   const showRevert = allowRevert && !!revertTurn && !revertTurn.isInternal
+  const isAuto = !!message.sourceKind
+  const SourceIcon = message.sourceKind === 'schedule' ? Clock3
+    : message.sourceKind === 'once' ? Zap
+      : message.sourceKind === 'batch' ? Layers
+        : message.sourceKind === 'external' ? Mail
+          : Bell
+  const sourceDetail = message.sourceKind === 'batch'
+    ? `${message.sourceDetail || ''} ${t('events')}`.trim()
+    : message.sourceDetail
 
   return (
     <div
       className={`ai-tab__message ai-tab__message--user w-full ${CONTENT_MAX_W} mx-auto flex flex-col items-end gap-1.5 animate-fade-in group/user`}
       {...(userMessageIndex >= 0 ? { 'data-user-turn': userMessageIndex } : undefined)}
     >
-      <div className="ai-tab__message-wrap max-w-[85%] relative">
-        <div className="ai-tab__user-bubble px-4 py-2.5 rounded-2xl text-ide-text whitespace-pre-wrap break-words">
+      <div className="ai-tab__message-wrap max-w-[85%] relative flex flex-col items-end">
+        {isAuto && (
+          <div className="flex items-center justify-end gap-1.5 mb-1 pr-1 text-[11px] text-ide-accent">
+            <SourceIcon size={11} className="shrink-0 opacity-80" />
+            <span className="font-medium">{t(message.sourceLabel || 'Automation')}</span>
+            {sourceDetail && (
+              <span className="text-ide-text-muted truncate max-w-[190px]">· {sourceDetail}</span>
+            )}
+          </div>
+        )}
+        <div className={`ai-tab__user-bubble px-4 py-2.5 rounded-2xl text-ide-text whitespace-pre-wrap break-words${isAuto ? ' ai-tab__user-bubble--automation' : ''}`}>
           {cleanedContent}
         </div>
 
@@ -234,7 +254,9 @@ function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, is
             onClick={turnExpandable ? onToggleTurn : undefined}
             className={`ai-tab__turn-summary flex items-center gap-1 text-sm leading-none text-ide-text-muted/50 transition-colors ${turnExpandable ? 'hover:text-ide-text' : 'cursor-default'}`}
           >
-            <span className="shrink-0 -ml-px">✻</span>
+            {turnSummaryAvatar
+              ? <span className="shrink-0 -ml-px text-[13px] leading-none">{turnSummaryAvatar}</span>
+              : <span className="shrink-0 -ml-px">✻</span>}
             <span>{turnSummary}</span>
             {turnExpandable && <ChevronRight size={12} className={`shrink-0 transition-transform ${turnExpanded ? 'rotate-90' : ''}`} />}
           </button>
@@ -465,7 +487,7 @@ function CollapsibleAgentGroup({ messages, workspacePath, onOpenFile, thinkingMo
     </div>
   )
 }
-function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, forkIdx, onFork, contentOnly, thinkingMode, editedFiles, fileStats }: {
+function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, forkIdx, onFork, contentOnly, thinkingMode, editedFiles, fileStats, botGraphCard }: {
   message: AiMessage
   workspacePath: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
@@ -476,8 +498,10 @@ function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, fork
   thinkingMode?: 'recent' | 'collapsed'
   editedFiles?: string[]
   fileStats?: Record<string, EditedFileStat>
+  botGraphCard?: boolean
 }) {
   const { t } = useI18n()
+  const graphParse = botGraphCard && message.content?.includes('```vibegraph') ? parseVibegraph(message.content) : {}
   // result 行只有 CLI 汇总字段；历史会话的回合末条 assistant（无 result）只承载按钮，无耗时
   const showMeta = message.type === 'result'
     ? (message.costUsd != null || message.numTurns != null || message.isAborted || message.durationMs != null)
@@ -511,9 +535,15 @@ function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, fork
               autoCollapse={thinkingMode === 'recent'}
             />
           )}
-          {message.content && (
+          {message.content && (graphParse.graph ? (
+            <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-ide-accent/30 bg-ide-accent/10 text-xs text-ide-accent">
+              <Share2 size={13} className="shrink-0" />
+              <span className="truncate">{graphParse.graph.title || t('Call Graph')}</span>
+              <span className="ml-auto shrink-0 text-[10px] text-ide-text-muted">{graphParse.graph.nodes.length} {t('nodes')} · {graphParse.graph.edges.length} {t('edges')}</span>
+            </div>
+          ) : (
             <ChatMarkdown text={message.content} workspacePath={workspacePath} onOpenFile={onOpenFile} />
-          )}
+          ))}
           {!contentOnly && message.toolUse && message.toolUse.length > 0 && (
             message.toolUse.length === 1
               ? <AiToolCallCard key={message.toolUse[0].id} tool={message.toolUse[0]} workspacePath={workspacePath} onOpenFile={onOpenFile} />
@@ -622,7 +652,7 @@ export function TodoListPanel({ items }: { items: TodoItem[] }) {
   )
 }
 
-const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspacePath, onOpenFile, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnSummary, thinkingMode, contentOnly, copyText, forkIdx, turnExpandable, turnExpanded, turnIdx, onToggleTurn, editedFiles, fileStats }: {
+const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspacePath, onOpenFile, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, botGraphCard, thinkingMode, contentOnly, copyText, forkIdx, turnExpandable, turnExpanded, turnIdx, onToggleTurn, editedFiles, fileStats }: {
   message: AiMessage
   workspacePath: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
@@ -636,6 +666,8 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   allowHistory?: boolean
   allowRevertCode?: boolean
   turnSummary?: string
+  turnSummaryAvatar?: string
+  botGraphCard?: boolean
   thinkingMode?: 'recent' | 'collapsed'
   contentOnly?: boolean
   copyText?: string
@@ -651,7 +683,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   if (message.error) {
     inner = <AiErrorMessage message={message} />
   } else if (message.role === 'user') {
-    inner = <AiUserMessage message={message} userMessageIndex={userMessageIndex} revertTurn={revertTurn ?? null} bubbleMsgIdx={bubbleMsgIdx ?? -1} isBusy={isBusy} onRevert={onRevert} onRevertAndCode={onRevertAndCode} allowRevert={allowHistory} allowRevertCode={allowRevertCode} turnSummary={turnSummary} turnExpandable={turnExpandable} turnExpanded={turnExpanded} onToggleTurn={turnIdx != null && turnIdx >= 0 && onToggleTurn ? () => onToggleTurn(turnIdx) : undefined} />
+    inner = <AiUserMessage message={message} userMessageIndex={userMessageIndex} revertTurn={revertTurn ?? null} bubbleMsgIdx={bubbleMsgIdx ?? -1} isBusy={isBusy} onRevert={onRevert} onRevertAndCode={onRevertAndCode} allowRevert={allowHistory} allowRevertCode={allowRevertCode} turnSummary={turnSummary} turnSummaryAvatar={turnSummaryAvatar} turnExpandable={turnExpandable} turnExpanded={turnExpanded} onToggleTurn={turnIdx != null && turnIdx >= 0 && onToggleTurn ? () => onToggleTurn(turnIdx) : undefined} />
   } else if (
     message.type === 'result'
     && message.costUsd == null
@@ -663,7 +695,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
     // success 且无 meta → 重复消息，不渲染
     return null
   } else {
-    inner = <AiAssistantMessage message={message} workspacePath={workspacePath} onOpenFile={onOpenFile} copyText={copyText} forkIdx={forkIdx ?? -1} onFork={onFork} contentOnly={contentOnly} thinkingMode={thinkingMode} editedFiles={editedFiles} fileStats={fileStats} />
+    inner = <AiAssistantMessage message={message} workspacePath={workspacePath} onOpenFile={onOpenFile} copyText={copyText} forkIdx={forkIdx ?? -1} onFork={onFork} contentOnly={contentOnly} thinkingMode={thinkingMode} editedFiles={editedFiles} fileStats={fileStats} botGraphCard={botGraphCard} />
   }
 
   return <>{inner}</>
@@ -671,7 +703,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
 
 // 回合视图：busy 时过程内容按时间顺序全部展开（think 块停笔 2s 后各自收起）；
 // 回合结束后过程内容整体收进用户气泡下的 cooked 摘要行，点击可展开。
-export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnIndexFallback = false, isActive = true }: {
+export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnIndexFallback = false, isActive = true, botSummaryAvatar, botGraphCard = false }: {
   messages: AiMessage[]
   userTurns: UserTurn[]
   busy: boolean
@@ -686,6 +718,8 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
   // pi 无 userTurns：允许用渲染层顺序下标兜底；claude 不允许（配不上就不显示入口）
   turnIndexFallback?: boolean
   isActive?: boolean
+  botSummaryAvatar?: string
+  botGraphCard?: boolean
 }) {
   // busy 不等于回合进行中（等权限批准时 aiStore.onPermission 会把 busy 置回 false），两者合一才是"回合未完"
   const turnOngoing = busy || pendingPermission
@@ -978,6 +1012,8 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
         allowHistory={allowHistory}
         allowRevertCode={allowRevertCode}
         turnSummary={isUser && !ongoing && stats ? formatTurnSummary(stats) || undefined : undefined}
+        turnSummaryAvatar={isUser ? botSummaryAvatar : undefined}
+        botGraphCard={botGraphCard}
         thinkingMode={thinkingMode}
         contentOnly={isAnswer && !showProcess}
         copyText={copyText}
@@ -994,3 +1030,4 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
     )
   })}</>
 })
+

@@ -27,13 +27,20 @@ import HistoryView from './components/HistoryView'
 import AiTab, { AiTabHandle } from './components/AiTab'
 import type { RevertTurnRef } from './components/AiTab/messages'
 import ConversationGraph from './components/AiTab/ConversationGraph'
-import BoardView, { BOARD_FOCUS } from './components/BoardView'
 import { aiStore, readAiCliConfig, queuePendingSend } from './aiStore'
+import { botsStore, useBots } from './botsStore'
+import { registerWait, removeWaitsForSession } from './botAutomation'
+import type { Bot } from './bots/types'
+import { BotsSection } from './components/Bots/BotsSection'
+import { BotChat } from './components/Bots/BotChat'
+import { BotPanel } from './components/Bots/BotPanel'
+import { BotCreateModal, type BotDraft } from './components/Bots/BotCreateModal'
 import { CodeGraphSearch } from './components/CodeGraphSearch'
 import { CodeGraphExploreResult } from './components/CodeGraphExploreResult'
 import { ADD_ANNOTATION_EVENT, QUICK_OPEN_EVENT, toRelPath } from './components/vibeEvents'
-import { TerminalSession, AuxTerminalTab, RenameTerminalResult, AiPermissionMode, RecentFileEntry, WorktreeRecord, PrProviderView, PrProviderInput, PrRemoteInfo, CreatePrPayload, PrResult, PrTestInput, PrTestResult, PrListResult, PrConflictResult, AiGraphNode, LSP_SERVERS, LSP_LANG_TO_SERVER, type PetLogicalState, type PetWinState } from '@shared/types'
+import { TerminalSession, AuxTerminalTab, RenameTerminalResult, AiPermissionMode, RecentFileEntry, PrProviderView, PrProviderInput, PrRemoteInfo, CreatePrPayload, PrResult, PrTestInput, PrTestResult, PrListResult, PrConflictResult, AiGraphNode, LSP_SERVERS, LSP_LANG_TO_SERVER, type PetLogicalState, type PetWinState } from '@shared/types'
 import { useTheme } from './themes'
+import { THEMES } from './themes/definitions'
 import { getShortcuts, eventMatchesBinding, eventIsModifierPress, parseKeybinding } from './shortcuts'
 import { useI18n } from './i18n'
 import { cwdStore, useGroupOrder, useEmptyGroups, orderGroups } from './cwdStore'
@@ -41,6 +48,7 @@ import type { TerminalViewHandle } from './components/TerminalView'
 import { getMainShellType, getAuxShellType } from './utils/shellPrefs'
 import { getLastNewMode } from './utils/sessionModePrefs'
 import { isLocalAbsPath, resolveAbsPath, toFileUrl } from './utils/filePathUtils'
+import { applySnippetsCss } from './utils/snippetsApply'
 import type { ProgramStatus } from './programStatus'
 import tomoriHeySound from './assets/tomori-hey.mp3'
 
@@ -89,7 +97,8 @@ declare global {
         remoteBranches: () => Promise<any>
         init: () => Promise<any>
         show: (hash: string) => Promise<any>
-        showFile: (ref: string, filePath: string) => Promise<any>
+        showFile: (ref: string, filePath: string, gitRoot?: string) => Promise<any>
+        summaryBatch: (paths: string[]) => Promise<import('@shared/types').GitWorkspaceSummary[]>
         getWorktreePath: (branch: string) => Promise<any>
         worktreeInfo: (cwd: string) => Promise<{ worktreePath: string; branch: string; repoRoot: string; originalBranch: string } | null>
         applyBranchRetry: (branch: string) => Promise<any>
@@ -206,13 +215,16 @@ declare global {
       ocr: {
         recognize: (input: string | { buffer: Uint8Array; name: string }) => Promise<string>
       }
-      board: {
-        records: (workspacePath: string) => Promise<import('@shared/types').BoardRecordsResult>
-        create: (options: import('@shared/types').BoardCreateOptions) => Promise<import('@shared/types').BoardOpResult>
-        finish: (workspacePath: string, recordId: string) => Promise<import('@shared/types').BoardOpResult>
-        clear: (workspacePath: string, recordId: string) => Promise<import('@shared/types').BoardOpResult>
-        merge: (workspacePath: string, recordId: string) => Promise<import('@shared/types').BoardMergeResult>
-        mergeAbort: (workspacePath: string) => Promise<import('@shared/types').BoardOpResult>
+      bot: {
+        onControl: (callback: (req: import('@shared/types').BotControlRequest) => void) => any
+        removeControlListener: (handler?: any) => void
+        controlReply: (reply: import('@shared/types').BotControlReply) => void
+        listEvents: (since?: number) => Promise<import('@shared/types').BotActivityEvent[]>
+        onEvent: (callback: (event: import('@shared/types').BotActivityEvent) => void) => any
+        removeEventListener: (handler?: any) => void
+        mailboxInfo: () => Promise<import('@shared/types').BotMailboxInfo | null>
+        onExternalEvent: (callback: (event: import('@shared/types').BotExternalEvent) => void) => any
+        removeExternalEventListener: (handler?: any) => void
       }
       ssh: {
         hosts: () => Promise<import('@shared/types').SshHost[]>
@@ -240,7 +252,7 @@ declare global {
       removeBrowserOpenListener: (handler?: any) => void
       ai: {
         checkAvailable: (cliCommand?: string, backend?: 'claude' | 'pi') => Promise<{ available: boolean; installCmd?: string; error?: string }>
-        create: (options: { sessionId: string; cwd: string; autoApprove?: boolean; permissionMode?: string; backend: 'claude' | 'pi'; resumeSessionId?: string; cliCommand?: string; configDir?: string; model?: string; enableWorktree?: boolean; computerUse?: boolean; browserUse?: boolean }) => Promise<{ success: boolean; error?: string }>
+        create: (options: { sessionId: string; cwd: string; autoApprove?: boolean; permissionMode?: string; backend: 'claude' | 'pi'; resumeSessionId?: string; cliCommand?: string; configDir?: string; model?: string; enableWorktree?: boolean; computerUse?: boolean; browserUse?: boolean; bot?: import('@shared/types').AiBotCreateOptions }) => Promise<{ success: boolean; error?: string }>
         send: (sessionId: string, message: string) => Promise<{ success: boolean; error?: string }>
         cancel: (sessionId: string) => Promise<boolean>
         forceStop: (sessionId: string) => Promise<{ success: boolean; error?: string }>
@@ -303,6 +315,8 @@ declare global {
       snippets: {
         load: () => Promise<import('@shared/types').SnippetsLoadResult>
         toggle: (filename: string, enabled: boolean) => Promise<import('@shared/types').SnippetsLoadResult>
+        onChanged: (callback: () => void) => any
+        removeChangedListener: (handler?: any) => void
       }
       pet: {
         list: () => Promise<import('@shared/types').PetListResult>
@@ -341,7 +355,7 @@ declare global {
   }
 }
 
-type CenterView = 'terminal' | 'files' | 'browser' | 'search' | 'board'
+type CenterView = 'terminal' | 'files' | 'browser' | 'search' | 'bots'
 
 // 右栏是否处于宽栏模式（承当主内容区）：文件 tab / 网页调试落右栏的同一判据
 const isRightPanelWide = (collapsed: boolean, width: number) => !collapsed && width >= PANEL_TAB_RAIL_MIN_W
@@ -357,6 +371,7 @@ interface OpenFileOpts {
   lineNumber?: number
   record?: boolean
   relPath?: string
+  gitRoot?: string
   git?: { isStaged?: boolean; commitHash?: string; gitStats?: { additions: number; deletions: number } }
   compare?: { content: string; path: string }
 }
@@ -401,7 +416,7 @@ function dispatchBtwReply(detail: { pending?: boolean; text?: string | null; err
 
 export default function App() {
   const { t } = useI18n()
-  const { currentThemeId } = useTheme()
+  const { currentThemeId, setTheme } = useTheme()
   const [initialWorkspace] = useState(loadSessionWorkspace)
   // 所有 terminal 一律恢复（按需加载：首次成为 active 时才建真实 PTY，见 ensureSessionLoaded）
   const initialTabs = useMemo(
@@ -429,6 +444,14 @@ export default function App() {
     const id = initialWorkspace?.activeTabId ?? null
     return id && initialTabs.some(t => t.id === id) ? id : (initialTabs[0]?.id ?? null)
   })
+  const bots = useBots()
+  const [activeBotId, setActiveBotId] = useState<string | null>(null)
+  const activeBot = useMemo(() => bots.find(b => b.id === activeBotId) ?? null, [bots, activeBotId])
+  const activeBotRef = useRef<Bot | null>(null)
+  activeBotRef.current = activeBot
+  const [botModal, setBotModal] = useState<{ bot: Bot | null } | null>(null)
+  const [botSessionNonce, setBotSessionNonce] = useState(0)
+  const projectSessions = stableSessions
   const [rightTerminalSessions, setRightTerminalSessions] = useState<Record<string, AuxTerminalTab[]>>({})  // 每个 session 独立的 aux terminal tabs（每 tab 含 1-3 个 terminal）
   const [activeAuxIndex, setActiveAuxIndex] = useState<Record<string, number>>({})  // 每个 session 当前 active 的 aux terminal 下标
   // Get cwd of the currently active session
@@ -536,10 +559,10 @@ export default function App() {
   // 会落右栏 overlay 的中栏视图：文件 tab（优先占位）与网状图（AI tab 顶栏开）
   const overlayKind: 'files' | 'graph' | null =
     centerView === 'files' && tabs.length > 0 ? 'files' : graphOpenFor ? 'graph' : null
-  const overlaySnapRef = useRef<{ key: string | null; right: boolean; base: 'terminal' | 'board' }>({ key: null, right: false, base: 'terminal' })
+  const overlaySnapRef = useRef<{ key: string | null; right: boolean; base: 'terminal' | 'bots' }>({ key: null, right: false, base: 'terminal' })
   if (overlayKind && overlaySnapRef.current.key !== overlayKind) {
     const firstOpen = overlaySnapRef.current.key === null
-    const base = firstOpen && centerViewRef.current === 'board' ? 'board' : overlaySnapRef.current.base
+    const base = firstOpen && centerViewRef.current === 'bots' && activeBotRef.current ? 'bots' : overlaySnapRef.current.base
     overlaySnapRef.current = {
       key: overlayKind,
       right: isRightPanelWide(rightPanelCollapsed, rightPanelWidth),
@@ -558,14 +581,10 @@ export default function App() {
   const wasOverlayOnRightRef = useRef(false)
   React.useLayoutEffect(() => {
     if (wasOverlayOnRightRef.current && !overlayOnRight && overlayKind === 'files') {
-      setCenterView(overlaySnapRef.current.base === 'board' ? 'board' : 'terminal')
+      setCenterView(overlaySnapRef.current.base === 'bots' && activeBotRef.current ? 'bots' : 'terminal')
     }
     wasOverlayOnRightRef.current = overlayOnRight
   }, [overlayOnRight, overlayKind])
-  // 左栏「看板激活」随 base 保持(overlay 期间不回落 session)
-  const boardActive = overlayKind !== null ? overlaySnapRef.current.base === 'board' : centerView === 'board'
-  // 中栏看板卡片:仅无 overlay 或 overlay 落右栏时显示(覆盖中栏时让位给文件)
-  const boardCenterShown = boardActive && (overlayKind === null || overlayOnRight)
   const [gitRefreshKey, setGitRefreshKey] = useState(0)
 
   const [searchFocusTrigger, setSearchFocusTrigger] = useState(0)
@@ -786,8 +805,7 @@ export default function App() {
     const updates: Record<string, boolean> = {}
     let changed = false
     const remoteIdleCwds = new Set<string>()
-    // 看板开启时没有"选中的session"（effSel=null）：所有 running→idle 一视同仁记 warn
-    const effSel = boardActive ? null : activeSessionId
+    const effSel = activeSessionId
     for (const s of sessions) {
       const sid = s.id
       const busy = !!sessionBusy[sid]
@@ -924,9 +942,6 @@ export default function App() {
   const [capsuleTabs, setCapsuleTabs] = useState(() => {
     try { return localStorage.getItem('vibe-ide-capsule-tabs') !== 'false' } catch { return true }
   })
-  const [showSessionButtons, setShowSessionButtons] = useState(() => {
-    try { return localStorage.getItem('vibe-ide-session-buttons') !== 'false' } catch { return true }
-  })
   const [showAppInfo, setShowAppInfo] = useState(() => {
     try { return localStorage.getItem('vibe-ide-app-info-row') !== 'false' } catch { return true }
   })
@@ -991,14 +1006,6 @@ export default function App() {
     centerViewRef.current = centerView
   }, [centerView])
 
-  // Session panel "Task Board" button requests the board center view.
-  // The board is the bottom layer: no selected session, no ESC semantics of its own.
-  React.useEffect(() => {
-    const openBoard = () => setCenterView('board')
-    window.addEventListener(BOARD_FOCUS, openBoard)
-    return () => window.removeEventListener(BOARD_FOCUS, openBoard)
-  }, [])
-
   // 持久化当前打开的所有 tab，按 cwd 聚合为 Session 容器
   // 按稳定组序(stableSessions)保存，保证重启后组排布与删除前一致
   React.useEffect(() => {
@@ -1031,6 +1038,7 @@ export default function App() {
       const cwd: string | undefined = data?.cwd
       if (sid && sessionId) {
         setSessions(prev => prev.map(s => s.id === sid ? { ...s, resumeSessionId: s.resumeSessionId || sessionId } : s))
+        botsStore.setResumeSessionId(sid, sessionId)
       }
       if (sid && cwd) {
         setSessions(prev => prev.map(s => s.id === sid ? { ...s, resumeCwd: cwd } : s))
@@ -1042,6 +1050,13 @@ export default function App() {
   React.useEffect(() => {
     aiStore.setActiveSession(activeSessionId)
   }, [activeSessionId])
+
+  React.useEffect(() => {
+    const handler = window.api.snippets.onChanged(() => {
+      window.api.snippets.load().then(r => applySnippetsCss(r.css)).catch(() => {})
+    })
+    return () => window.api.snippets.removeChangedListener(handler)
+  }, [])
 
   // Terminal refs for focus management (keyed by sessionId)
   const terminalRefs = useRef<Record<string, TerminalViewHandle>>({})
@@ -1269,9 +1284,6 @@ export default function App() {
   React.useEffect(() => {
     try { localStorage.setItem('vibe-ide-capsule-tabs', String(capsuleTabs)) } catch {}
   }, [capsuleTabs])
-  React.useEffect(() => {
-    try { localStorage.setItem('vibe-ide-session-buttons', String(showSessionButtons)) } catch {}
-  }, [showSessionButtons])
   React.useEffect(() => {
     try { localStorage.setItem('vibe-ide-app-info-row', String(showAppInfo)) } catch {}
   }, [showAppInfo])
@@ -1778,6 +1790,7 @@ export default function App() {
       fullPath,
       fileName: name,
       filePath: opts.relPath ?? relFromCwd(fullPath),
+      gitRoot: opts.gitRoot,
       isStaged: !!opts.git?.isStaged,
       commitHash: opts.git?.commitHash,
       gitStats: opts.git?.gitStats,
@@ -1877,7 +1890,7 @@ export default function App() {
   }, [recordRecentFile])
 
   const returnToBaseView = useCallback(() => {
-    setCenterView(overlaySnapRef.current.base === 'board' ? 'board' : 'terminal')
+    setCenterView(overlaySnapRef.current.base === 'bots' && activeBotRef.current ? 'bots' : 'terminal')
   }, [])
 
   const getTabSnapshot = useCallback((tabId: string): TabSnapshot | null => tabSnapshotsRef.current[tabId] ?? null, [])
@@ -2831,7 +2844,7 @@ export default function App() {
     if (s?.sshHostId && !s.loaded) void ensureSessionLoaded(s.id)
   }, [ensureSessionLoaded])
 
-  // deferred tab 经任意路径成为 active（点击 / Ctrl+方向键 / 看板）都自动加载
+  // deferred tab 经任意路径成为 active（点击 / Ctrl+方向键）都自动加载
   // 例外：启动恢复时的 active 若是 gui，不自动加载——否则开机即读入整段
   // 会话历史并渲染 AiTab（数百 MB 内存大头）。终端只多起一个 PTY，开机即用。
   const bootActiveIdRef = useRef(activeSessionId)
@@ -2852,10 +2865,65 @@ export default function App() {
     const seq = ++switchSeqRef.current
     await ensureSessionLoaded(id)
     if (switchSeqRef.current !== seq) return
+    setActiveBotId(null)
+    if (centerViewRef.current === 'bots') setCenterView('terminal')
     setActiveSessionId(id)
     applySessionTabPolicy(id)
   }, [applySessionTabPolicy, ensureSessionLoaded])
   switchSessionRef.current = handleSwitchSession
+
+  const handleOpenBot = useCallback((botId: string) => {
+    setActiveBotId(botId)
+    setCenterView('bots')
+  }, [])
+
+  const handleOpenBotSession = useCallback(async (botId: string, sessionId: string) => {
+    const seq = ++switchSeqRef.current
+    await ensureSessionLoaded(sessionId)
+    if (switchSeqRef.current !== seq) return
+    setActiveBotId(botId)
+    setActiveSessionId(sessionId)
+    applySessionTabPolicy(sessionId)
+    setCenterView('terminal')
+  }, [applySessionTabPolicy, ensureSessionLoaded])
+
+  const handleExitBot = useCallback(() => {
+    setActiveBotId(null)
+    setCenterView('terminal')
+    const current = sessionsRef.current.find(s => s.id === activeSessionIdRef.current)
+    if (!current) setActiveSessionId(sessionsRef.current[0]?.id ?? null)
+  }, [])
+
+  const restartBotChat = useCallback((botId: string, clearHistory: boolean) => {
+    window.api.ai.destroy(botId)
+    aiStore.clearSession(botId)
+    if (clearHistory) botsStore.resetConversation(botId)
+    setBotSessionNonce(v => v + 1)
+  }, [])
+
+  const handleSaveBot = useCallback((draft: BotDraft) => {
+    if (!botModal) return
+    if (botModal.bot) {
+      const prev = botModal.bot
+      botsStore.update(prev.id, draft)
+      const shouldRestart = prev.soul !== draft.soul || prev.kind !== draft.kind || prev.cwd !== draft.cwd
+      if (shouldRestart) restartBotChat(prev.id, prev.cwd !== draft.cwd)
+      return
+    }
+    const created = botsStore.create(draft)
+    setActiveBotId(created.id)
+    setCenterView('bots')
+  }, [botModal, restartBotChat])
+
+  const handleDeleteBot = useCallback((bot: Bot) => {
+    window.api.ai.destroy(bot.id)
+    aiStore.clearSession(bot.id)
+    botsStore.remove(bot.id)
+    if (activeBotRef.current?.id === bot.id) {
+      setActiveBotId(null)
+      setCenterView('terminal')
+    }
+  }, [])
 
   // session hover 弹窗点某轮：切到该会话 → 回对话视图 → 滚到该轮（等 React 提交后再量 rect）
   const handleRevealUserTurn = useCallback((sessionId: string, turnIdx: number) => {
@@ -2907,7 +2975,7 @@ export default function App() {
     await handleCloneWithInit(activeSession.id, activeSession.cwd, activeSession.shell, command)
   }, [activeSessionId, sessions, handleCloneWithInit])
 
-  // Close a terminal session (core, no board prompt — used by finish/clear paths)
+  // Close a terminal session core
   const closeSessionCore = useCallback(async (id: string) => {
     const closingSsh = sessions.find(s => s.id === id)?.sshConnectionId
     if (closingSsh && !sessions.some(s => s.id !== id && s.sshConnectionId === closingSsh)) {
@@ -2979,25 +3047,12 @@ export default function App() {
     }
   }, [activeSessionId, sessions, rightTerminalSessions, splitTwins, setSplitTwins, setSplitRatios])
 
-  // 看板任务会话：关标签不再静默遗留记录+worktree，弹确认让用户选"仅关闭"或"关闭并清理"
-  const [boardCloseAsk, setBoardCloseAsk] = useState<{ rec: WorktreeRecord; sessionId: string } | null>(null)
   // busy / 定时任务会话关闭需二次确认
   const [busyCloseAsk, setBusyCloseAsk] = useState<{ id: string; busy: boolean; sched: boolean } | null>(null)
 
   const proceedCloseSession = useCallback(async (id: string) => {
-    const s = sessions.find(x => x.id === id)
-    if (s && s.kind === 'terminal' && s.cwd) {
-      try {
-        const res = await window.api.board.records(s.cwd)
-        const rec = res.records.find(r => r.id === id)
-        if (rec) {
-          setBoardCloseAsk({ rec, sessionId: id })
-          return
-        }
-      } catch {}
-    }
     await closeSessionCore(id)
-  }, [sessions, closeSessionCore])
+  }, [closeSessionCore])
 
   const handleCloseSession = useCallback(async (id: string) => {
     const busy = terminalBusyRef.current[id] || aiBusyRef.current[id]
@@ -3009,7 +3064,7 @@ export default function App() {
     await proceedCloseSession(id)
   }, [proceedCloseSession])
 
-  // 关闭工作区：逐个关闭组内全部会话（已在「关闭工作区」弹窗确认，不再逐个弹 busy/看板确认）
+  // 关闭工作区：逐个关闭组内全部会话（已在「关闭工作区」弹窗确认，不再逐个弹 busy 确认）
   const handleCloseGroupSessions = useCallback(async (cwd: string) => {
     const ids = sessionsRef.current.filter(s => sessionGroupKey(s) === cwd).map(s => s.id)
     if (ids.length === 0) return
@@ -3042,164 +3097,6 @@ export default function App() {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [busyCloseAsk])
-
-  useEffect(() => {
-    if (!boardCloseAsk) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'escape') return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      setBoardCloseAsk(null)
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [boardCloseAsk])
-
-  const handleBoardClearWarn = useCallback((id: string) => {
-    setWarnSessions(prev => {
-      if (!(id in prev)) return prev
-      const n = { ...prev }
-      delete n[id]
-      return n
-    })
-  }, [])
-
-  const handleBoardFocusSession = useCallback((id: string) => {
-    setActiveSessionId(id)
-    applySessionTabPolicy(id)
-  }, [applySessionTabPolicy])
-
-  const handleBoardCreate = useCallback(async (title: string, launchCommand?: string, createCwd?: string | null): Promise<{ ok: boolean; record?: WorktreeRecord; error?: string }> => {
-    const targetCwd = createCwd || activeSessionCwd
-    if (!targetCwd) return { ok: false, error: '无活动工作区' }
-    try {
-      const res = await window.api.board.create({ workspacePath: targetCwd, title, launchCommand })
-      if (!res.ok || !res.record) return { ok: false, error: res.error ?? '创建失败' }
-      const rec = res.record
-      // worktree 身份落在 tab 字段：图标走 worktree 状态(🌿)、归入原仓库分组；emoji 持久化负责重启后仍显示 🌿
-      setSessions(prev => prev.some(s => s.id === rec.id) ? prev : [...prev, {
-        id: rec.id,
-        kind: 'terminal',
-        name: rec.title,
-        cwd: rec.worktreePath,
-        emoji: '🌿',
-        worktreePath: rec.worktreePath,
-        worktreeOriginalPath: rec.repoRoot,
-        worktreeBranch: rec.branchName,
-        worktreeBaseBranch: rec.baseBranch,
-        active: false,
-        createdAt: Date.now(),
-        loaded: true
-      }])
-      return { ok: true, record: rec }
-    } catch (e: any) {
-      console.warn('[board] create failed:', e?.message)
-      return { ok: false, error: e?.message ?? '创建失败' }
-    }
-  }, [activeSessionCwd])
-
-  const handleBoardOpenRecord = useCallback(async (rec: WorktreeRecord) => {
-    if (!sessionsRef.current.some(s => s.id === rec.id)) {
-      try {
-        await window.api.terminal.create({ id: rec.id, cwd: rec.worktreePath, name: rec.title, initCommand: rec.launchCommand })
-      } catch (e: any) {
-        console.warn('[board] open terminal failed:', e?.message)
-        return
-      }
-      // 与 handleBoardCreate 对齐：worktree 身份落 tab 字段 + emoji 持久化双保险
-      setSessions(prev => prev.some(s => s.id === rec.id) ? prev : [...prev, {
-        id: rec.id,
-        kind: 'terminal',
-        name: rec.title,
-        cwd: rec.worktreePath,
-        emoji: '🌿',
-        worktreePath: rec.worktreePath,
-        worktreeOriginalPath: rec.repoRoot,
-        worktreeBranch: rec.branchName,
-        worktreeBaseBranch: rec.baseBranch,
-        active: true,
-        createdAt: Date.now(),
-        loaded: true
-      }])
-    }
-    setActiveSessionId(rec.id)
-    applySessionTabPolicy(rec.id)
-  }, [applySessionTabPolicy])
-
-  const handleBoardFinishRecord = useCallback(async (rec: WorktreeRecord): Promise<boolean> => {
-    await closeSessionCore(rec.id)
-    try {
-      const res = await window.api.board.finish(rec.repoRoot, rec.id)
-      if (res?.error) {
-        console.warn('[board] finish:', res.error)
-        return false
-      }
-      // worktree 会话已并入原仓库分组，移除该空组
-      cwdStore.removeGroup(rec.repoRoot)
-      return true
-    } catch (e: any) {
-      console.warn('[board] finish failed:', e?.message)
-      return false
-    }
-  }, [closeSessionCore])
-
-  const handleBoardClearRecord = useCallback(async (rec: WorktreeRecord) => {
-    // 与 handleBoardFinishRecord 对齐:清记录前先关 pty + 删 tab,否则泄漏 shell 进程 + 孤儿会话
-    await closeSessionCore(rec.id)
-    try {
-      const res = await window.api.board.clear(rec.repoRoot, rec.id)
-      if (!res?.error) cwdStore.removeGroup(rec.repoRoot)
-    } catch (e: any) {
-      console.warn('[board] clear failed:', e?.message)
-    }
-  }, [closeSessionCore])
-
-  const confirmBoardCloseOnly = useCallback(async () => {
-    if (!boardCloseAsk) return
-    const sid = boardCloseAsk.sessionId
-    setBoardCloseAsk(null)
-    await closeSessionCore(sid)
-  }, [boardCloseAsk, closeSessionCore])
-
-  const confirmBoardCloseClean = useCallback(async () => {
-    if (!boardCloseAsk) return
-    const rec = boardCloseAsk.rec
-    setBoardCloseAsk(null)
-    await handleBoardFinishRecord(rec)
-  }, [boardCloseAsk, handleBoardFinishRecord])
-
-  const handleBoardMergeRecord = useCallback(async (rec: WorktreeRecord) => {
-    try {
-      return await window.api.board.merge(rec.repoRoot, rec.id)
-    } catch (e: any) {
-      console.warn('[board] merge failed:', e?.message)
-      return { error: e?.message ?? '合并失败' }
-    }
-  }, [])
-
-  const handleBoardMergeAbort = useCallback(async (rec: WorktreeRecord) => {
-    try {
-      const res = await window.api.board.mergeAbort(rec.repoRoot)
-      if (res?.error) console.warn('[board] merge abort:', res.error)
-      return res
-    } catch (e: any) {
-      console.warn('[board] merge abort failed:', e?.message)
-      return { error: e?.message ?? '中止合并失败' }
-    }
-  }, [])
-
-  const handleBoardCreatePlain = useCallback(async (cwd: string, launchCommand?: string) => {
-    try {
-      return await createTermSession(cwd, undefined, launchCommand, false)
-    } catch (e: any) {
-      console.warn('[board] create plain session failed:', e?.message)
-      return null
-    }
-  }, [createTermSession])
-
-  const handleReadTerminalTail = useCallback((sessionId: string, maxLines?: number): string[] => {
-    return terminalRefs.current[sessionId]?.readTail(maxLines ?? 200) ?? []
-  }, [])
 
   // 组拖拽：索引对应面板展示组序（含空组），只改组序，不碰会话数组
   const handleReorderGroup = useCallback((fromGroupIdx: number, toGroupIdx: number) => {
@@ -3373,7 +3270,7 @@ export default function App() {
     browserCwdRef.current = null
     setBrowserCwd(null)
     restoreBrowserDockWidth()
-    setCenterView('terminal')
+    setCenterView(activeBotRef.current ? 'bots' : 'terminal')
   }, [restoreBrowserDockWidth])
 
   useEffect(() => {
@@ -3638,8 +3535,10 @@ export default function App() {
       setIsOpening(true)
       const session = makeLocalSession(cwd, { name: name || undefined })
       addSessionRecord({ ...session, kind: 'gui', aiBackend: 'pi', resumeSessionId: piSessionId, resumeCwd: cwd, loaded: true })
+      return session.id
     } catch (err) {
       console.error('Failed to resume pi history:', err)
+      return null
     } finally {
       setIsOpening(false)
     }
@@ -3666,6 +3565,7 @@ export default function App() {
           : `$env:CLAUDE_CONFIG_DIR='${resolvedConfigDir}'; ${base}`
         const session = await window.api.terminal.create({ cwd, shell, name: name || undefined, initCommand })
         addSessionRecord({ ...session, kind: 'terminal', loaded: true })
+        return session.id
       } else {
         const session: SessionTab = {
           ...makeLocalSession(cwd, { name: name || undefined }),
@@ -3682,13 +3582,151 @@ export default function App() {
         if (!resumeResult.resumed) {
           setSessions(prev => prev.map(s => s.id === session.id ? { ...s, resumeSessionId: undefined, resumeCwd: undefined } : s))
         }
+        return session.id
       }
     } catch (err) {
       console.error('Failed to resume claude history:', err)
+      return null
     } finally {
       setIsOpening(false)
     }
   }, [addSessionRecord])
+
+  const controlHandlersRef = useRef<Record<string, (args: any) => any>>({})
+  controlHandlersRef.current = {
+    listThemes: () => THEMES.map(t => ({ id: t.id, label: t.label })),
+    setTheme: ({ id }: any) => {
+      const q = String(id || '').trim().toLowerCase()
+      const theme = THEMES.find(t => t.id.toLowerCase() === q || t.label.toLowerCase() === q)
+      if (!theme) throw new Error(`unknown theme: ${id}`)
+      setTheme(theme.id)
+      return { ok: true, id: theme.id, label: theme.label }
+    },
+    snapshot: () => stableSessions.map(s => {
+      const st = s.kind === 'gui' ? aiStore.getSessionState(s.id) : null
+      const lastMsg = st?.messages.length ? st.messages[st.messages.length - 1].timestamp || 0 : 0
+      return {
+        id: s.id,
+        name: s.name,
+        cwd: s.cwd,
+        kind: s.kind,
+        backend: s.kind === 'gui' ? (s.aiBackend ?? 'claude') : 'term',
+        branch: s.worktreeBranch,
+        worktreePath: s.worktreePath,
+        busy: !!(terminalBusyRef.current[s.id] || aiBusyRef.current[s.id]),
+        waiting: !!st?.pendingPermission || agentStatus[s.id] === 'warn',
+        lastAt: lastMsg || idleSinceMap[s.id] || s.createdAt,
+        createdAt: s.createdAt,
+      }
+    }),
+    registerWait: ({ botId, sessionId, sessionName, events, prompt, once, origin }: any) => {
+      const name = sessionName || sessionsRef.current.find(s => s.id === sessionId)?.name || sessionId
+      registerWait({ botId, sessionId, sessionName: name, events, prompt, once, origin })
+      return { ok: true }
+    },
+    removeWait: ({ botId, sessionId }: any) => {
+      removeWaitsForSession(String(botId || ''), String(sessionId || ''))
+      return { ok: true }
+    },
+    removeSessionWaits: ({ sessionId }: any) => {
+      for (const b of botsStore.getSnapshot()) removeWaitsForSession(b.id, String(sessionId || ''))
+      return { ok: true }
+    },
+    createSession: async ({ cwd, mode, name, prompt, worktree, requestedBy }: any) => {
+      const target = String(cwd || activeSessionCwd || '')
+      if (!target) throw new Error('cwd is required when no active workspace exists')
+      if (mode === 'term') {
+        const tab = await createTermSession(target, undefined, prompt ? String(prompt) : undefined, false)
+        return { sessionId: tab.id }
+      }
+      const base = makeLocalSession(target, { name: name || undefined })
+      const tab = makeAiSessionTab(base, mode === 'pi' ? 'pi' : 'gui')
+      const withWorktree = worktree && mode !== 'pi' ? { ...tab, enableWorktree: true } : tab
+      addSessionRecord(withWorktree, null, false)
+      if (prompt) queuePendingSend(withWorktree.id, String(prompt))
+      if (requestedBy) {
+        registerWait({
+          botId: String(requestedBy),
+          sessionId: withWorktree.id,
+          sessionName: name || String(prompt || '').split('\n')[0].trim().slice(0, 60) || withWorktree.id,
+          once: true,
+          origin: 'action',
+        })
+      }
+      return { sessionId: withWorktree.id }
+    },
+    resumeHistory: async ({ historySessionId, cwd, mode, name, prompt, requestedBy }: any) => {
+      const target = String(cwd || '')
+      if (!target) throw new Error('cwd is required')
+      const id = mode === 'pi'
+        ? await handleResumePiHistory(String(historySessionId), target, String(name || ''))
+        : await handleResumeClaudeHistory(String(historySessionId), target, String(name || ''), mode === 'term' ? 'tui' : 'gui')
+      if (!id) throw new Error('resume failed')
+      if (prompt) {
+        if (mode === 'term') setTimeout(() => window.api.terminal.write(id, String(prompt) + '\r'), 900)
+        else queuePendingSend(id, String(prompt))
+      }
+      if (requestedBy && mode !== 'term') {
+        registerWait({
+          botId: String(requestedBy),
+          sessionId: id,
+          sessionName: name || '',
+          once: true,
+          origin: 'action',
+        })
+      }
+      return { sessionId: id }
+    },
+    closeSession: async ({ sessionId }: any) => {
+      await closeSessionCore(String(sessionId))
+      return { closed: sessionId }
+    },
+    switchSession: async ({ sessionId }: any) => {
+      await handleSwitchSession(String(sessionId))
+      return { ok: true }
+    },
+    listHistory: ({ cwd, configDir }: any) => window.api.ai.listAllSessions(configDir, cwd),
+    openFile: ({ path, line }: any) => {
+      openFileView(String(path), { mode: 'edit', lineNumber: line })
+      return { ok: true }
+    },
+  }
+
+  useEffect(() => {
+    const handler = window.api.bot.onControl(async (req) => {
+      try {
+        const fn = controlHandlersRef.current[req.op]
+        if (!fn) throw new Error(`unknown op: ${req.op}`)
+        const result = await fn(req.args || {})
+        window.api.bot.controlReply({ id: req.id, ok: true, result })
+      } catch (e: any) {
+        window.api.bot.controlReply({ id: req.id, ok: false, error: e?.message || String(e) })
+      }
+    })
+    return () => window.api.bot.removeControlListener(handler)
+  }, [])
+
+  const handleOpenDispatchDiff = useCallback((file: {
+    fullPath: string
+    relPath: string
+    gitRoot: string
+    additions: number
+    deletions: number
+  }) => {
+    openFileView(file.fullPath, {
+      mode: 'diff',
+      relPath: file.relPath,
+      gitRoot: file.gitRoot,
+      git: { gitStats: { additions: file.additions, deletions: file.deletions } },
+    })
+  }, [openFileView])
+
+  const handleBotCommand = useCallback((text: string) => {
+    const bot = activeBotRef.current
+    if (!bot) return
+    setCenterView('bots')
+    queuePendingSend(bot.id, text)
+  }, [])
 
   const handlePreviewMarkdown = useCallback((fullPath: string, _fileName: string) => {
     openFileView(fullPath, { mode: 'auto' })
@@ -3725,6 +3763,7 @@ export default function App() {
           viewMode={tab.viewMode}
           filePath={tab.filePath}
           fullPath={tab.fullPath}
+          gitRoot={tab.gitRoot}
           isStaged={tab.isStaged}
           commitHash={tab.commitHash}
           lineNumber={tab.lineNumber}
@@ -3884,16 +3923,17 @@ export default function App() {
     )
   ) : null
 
-  const panelWide = !isWelcome && rightPanelWidth >= PANEL_TAB_RAIL_MIN_W
-  const leftPanelShown = !isWelcome && !leftPanelCollapsed
-  const rightPanelShown = !isWelcome && !rightPanelCollapsed
+  const hasBots = bots.length > 0
+  const panelWide = (!isWelcome || !!activeBot) && rightPanelWidth >= PANEL_TAB_RAIL_MIN_W
+  const leftPanelShown = (!isWelcome || hasBots) && !leftPanelCollapsed
+  const rightPanelShown = (!isWelcome || !!activeBot) && !rightPanelCollapsed
   // 右面板宽栏时收紧中间卡片与右面板的间隙（原始宽度保持对称），并去掉中间栏边框使两栏融合
   // 右栏收起时中间栏就是最后一栏，右侧不再留缝（否则卡片右边空出 4px + 边框 + 圆角，贴窗口缘看着像缺口）
   // 左栏收起时中间栏是第一栏，左侧同样不留缝，否则卡片左缘的竖线与窗口左缘对不齐
   // 左栏可见时中间栏整体左移压住会话栏右缘（圆角缺口由会话栏底色补齐，见 globals.css .center-panel--flush-left）
-  const centerFirst = !isWelcome && leftPanelCollapsed
+  const centerFirst = (!isWelcome || hasBots) && leftPanelCollapsed
   const centerGapX = `${centerFirst ? '' : 'ml-1'} ${panelWide || !rightPanelShown ? 'mr-0' : 'mr-1'}`
-  // 中间栏所有内容块同一套卡片：终端 / AiTab / 浏览器 / 文件（diff·md·图片）/ 看板
+  // 中间栏所有内容块同一套卡片：终端 / AiTab / 浏览器 / 文件（diff·md·图片）/ Bot
   const centerCardCls = `flex-1 ${centerGapX} border-2 border-ide-border rounded-lg overflow-hidden flex flex-col center-card`
   const callGraphDock = callGraphEl && !callGraphDockedRight ? (
     <>
@@ -3911,7 +3951,7 @@ export default function App() {
           pb-0.5 让内部内容盒仍是 32px，图标/按钮继续与原生窗控按钮居中对齐 */}
       <div className="titlebar-drag h-[34px] pb-0.5 bg-ide-sidebar flex items-center px-4 select-none shrink-0">
         <div className="flex items-center shrink-0 -ml-1">
-          {!isWelcome && leftPanelCollapsed && (
+          {(!isWelcome || hasBots) && leftPanelCollapsed && (
             <>
               <button
                 className="no-drag w-6 h-6 -ml-1.5 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors shrink-0"
@@ -4019,13 +4059,13 @@ export default function App() {
       {/* Main Content - 3 Panels */}
       <div className="app__main flex flex-1 overflow-hidden border-t border-ide-border" style={{ cursor: isDragging ? 'col-resize' : 'default' }}>
         {/* Left Panel: Session + Outline */}
-        <div className="shrink-0 flex flex-col relative" data-panel="left" style={{ width: leftPanelWidth, display: isWelcome || leftPanelCollapsed ? 'none' : undefined }}>
+        <div className="shrink-0 flex flex-col relative" data-panel="left" style={{ width: leftPanelWidth, display: (isWelcome && !hasBots) || leftPanelCollapsed ? 'none' : undefined }}>
           {/* SessionPanel: always full height */}
           <div className="flex-1 overflow-hidden">
             <SessionPanel
               ref={sessionPanelRef}
-              sessions={stableSessions}
-              activeSessionId={boardActive ? null : activeSessionId}
+              sessions={projectSessions}
+              activeSessionId={activeBotId ? null : activeSessionId}
               onCreateSession={handleCreateSession}
             onCreateSessionAt={handleCreateSessionAt}
             onCloneSession={handleCloneSession}
@@ -4066,8 +4106,6 @@ export default function App() {
             onSetDiffSplitRatio={setDiffSplitRatio}
             capsuleTabs={capsuleTabs}
             onToggleCapsuleTabs={setCapsuleTabs}
-            showSessionButtons={showSessionButtons}
-            onToggleShowSessionButtons={setShowSessionButtons}
             showAppInfo={showAppInfo}
             onToggleShowAppInfo={setShowAppInfo}
             terminalFontSize={terminalFontSize}
@@ -4084,7 +4122,6 @@ export default function App() {
               setTerminalFontSize(14)
               setEditorFontSize(14)
               setCapsuleTabs(true)
-              setShowSessionButtons(true)
               setInlineDiff(true)
               setDiffSplitRatio(0.3)
               setSessionFontFamily('Consolas')
@@ -4103,15 +4140,23 @@ export default function App() {
             onNewTermCommand={handleNewTermCommand}
             onNewSessionHere={handleNewSessionHere}
             onCloseGroupSessions={handleCloseGroupSessions}
-            onOpenHistoryTab={handleOpenHistoryTab}
-            boardActive={boardActive}
+            botsSection={(
+              <BotsSection
+                bots={bots}
+                activeBotId={activeBotId}
+                onSelectBot={handleOpenBot}
+                onRequestNew={() => setBotModal({ bot: null })}
+                onRequestEdit={(bot) => setBotModal({ bot })}
+                onDelete={handleDeleteBot}
+              />
+            )}
             onOpenRecentFile={handleOpenRecentFile}
           />
           </div>
         </div>
 
         {/* Left Panel Resize Handle */}
-        {!isWelcome && !leftPanelCollapsed && (
+        {(!isWelcome || hasBots) && !leftPanelCollapsed && (
         <div
           className="group relative z-30 w-1 hover:bg-ide-accent cursor-col-resize shrink-0 transition-colors"
           onMouseDown={handleLeftResizeStart}
@@ -4154,6 +4199,18 @@ export default function App() {
               />
             </div>
           )}
+          {activeBot && (
+            <div className={centerCardCls} style={{ display: centerView === 'bots' ? 'flex' : 'none' }}>
+              <BotChat
+                key={`${activeBot.id}-${botSessionNonce}`}
+                bot={activeBot}
+                isActive={centerView === 'bots'}
+                preferredCwd={activeSessionCwd}
+                onExit={handleExitBot}
+                onOpenFile={handleOpenFileFromAiTab}
+              />
+            </div>
+          )}
           {/* Welcome screen — 仅当无任何 cwd（无 session 且无空组）时显示 */}
           {(centerView === 'terminal' || centerBrowserHidden) && isWelcome && (
             <WelcomeScreen
@@ -4162,7 +4219,7 @@ export default function App() {
               onOpenPath={(path) => handleNewSessionHere(path, getLastNewMode())}
             />
           )}
-          {/* Terminal sessions / AI GUI mode — overlayOnRight 时回落 base 视图(terminal/board)而非恒显示 terminal */}
+          {/* Terminal sessions / AI GUI mode — overlayOnRight 时回落 base 视图(terminal/bots)而非恒显示 terminal */}
           <div className={centerCardCls} style={{ display: (centerView === 'terminal' || centerBrowserHidden || (overlayOnRight && overlaySnapRef.current.base === 'terminal')) && sessions.length > 0 ? 'flex' : 'none' }}>
             <Suspense fallback={<div className="flex-1 flex items-center justify-center text-ide-text-muted">Loading...</div>}>
               {sessions.map(session => {
@@ -4252,30 +4309,6 @@ export default function App() {
               })}
             </Suspense>
           </div>
-          {/* 看板仅可见时挂载：隐藏后常驻的 reload 会随 sessions 抖动反复 spawn git rev-parse（board.records），切走 session 直接关闭 */}
-          {boardCenterShown && (
-          <div className={centerCardCls}>
-            <BoardView
-              workspacePath={activeSessionCwd}
-              sessions={stableSessions}
-              agentStatus={agentStatus}
-              activeSessionId={null}
-              sessionWorktreeNav={sessionWorktreeNav}
-              onCreateRecord={handleBoardCreate}
-              onFocusSession={handleBoardFocusSession}
-              onOpenRecord={handleBoardOpenRecord}
-              onExecuteFinish={handleBoardFinishRecord}
-              onClearRecord={handleBoardClearRecord}
-              onMergeRecord={handleBoardMergeRecord}
-              onMergeAbort={handleBoardMergeAbort}
-              onSendToSession={handlePipeToSession}
-              onAcknowledgeWarn={handleBoardClearWarn}
-              onCreatePlainSession={handleBoardCreatePlain}
-              onReadSessionTail={handleReadTerminalTail}
-              onCloseSession={handleCloseSession}
-            />
-          </div>
-          )}
           {callGraphDock}
           {/* Drag-over overlay for file compare */}
           {isDragOverEdit && (
@@ -4288,7 +4321,7 @@ export default function App() {
         </div>
 
         {/* Right Panel Resize Handle */}
-        {!rightPanelCollapsed && !isWelcome && (
+        {!rightPanelCollapsed && (!isWelcome || !!activeBot) && (
           <div
             className={`group relative z-30 ${rightPanelWidth >= PANEL_TAB_RAIL_MIN_W ? 'w-px' : 'w-1 hover:bg-ide-accent'} cursor-col-resize shrink-0 transition-colors`}
             onMouseDown={handleRightResizeStart}
@@ -4310,7 +4343,7 @@ export default function App() {
         )}
 
         {/* Right Panel */}
-        {rightPanelCollapsed || isWelcome ? null : (
+        {rightPanelCollapsed || (isWelcome && !activeBot) ? null : (
         <div ref={rightPanelRef}
           className="shrink-0 flex flex-col overflow-hidden focus-frame relative"
           style={{ width: rightPanelWidth }}
@@ -4318,6 +4351,19 @@ export default function App() {
           data-focused={focusedPanel === 'right' ? 'true' : undefined}
           onFocus={handleRightFocus}
           onBlur={handleRightBlur}>
+          {activeBot ? (
+            <BotPanel
+              bot={activeBot}
+              sessions={stableSessions}
+              agentStatus={agentStatus}
+              onOpenSession={(sessionId) => { void handleOpenBotSession(activeBot.id, sessionId) }}
+              onOpenFile={handleOpenFileFromSearch}
+              onEdit={() => setBotModal({ bot: activeBot })}
+              onRestart={() => restartBotChat(activeBot.id, true)}
+              onOpenDiff={handleOpenDispatchDiff}
+              onBotCommand={handleBotCommand}
+            />
+          ) : (
           <RightPanel
             workspacePath={activeSessionCwd}
             onEnsureSession={ensureSshSession}
@@ -4370,6 +4416,21 @@ export default function App() {
             recentFiles={recentFiles}
             onOpenRecent={handleOpenRecentFile}
           />
+          )}
+          {activeBot && browserDocked && (
+            <div className="absolute inset-0 z-30 flex flex-col px-1 pt-0.5 pb-2" style={browserVisible ? undefined : { display: 'none' }}>
+              <div className="flex-1 min-h-0 flex flex-col bg-ide-sidebar border border-ide-border rounded-lg overflow-hidden right-panel__content">
+                <BrowserView
+                  ref={browserViewRef}
+                  docked
+                  onBack={handleCloseBrowser}
+                  onAnnotate={(line) => { (window as any).__vibeAppendInput?.(line) }}
+                  onToggleDock={handleToggleBrowserDock}
+                  workspacePath={activeBot.cwd || activeSessionCwd}
+                />
+              </div>
+            </div>
+          )}
         </div>
         )}
       </div>
@@ -4496,46 +4557,6 @@ export default function App() {
         )
       })()}
 
-      {/* Board session close prompt — plain close keeps the card, clean removes worktree+branch */}
-      {boardCloseAsk && (
-        <div
-          className="fixed inset-0 z-[70] bg-black/50 flex items-center justify-center"
-          onMouseDown={() => setBoardCloseAsk(null)}
-        >
-          <div
-            className="bg-ide-sidebar border border-ide-border rounded-xl p-4 w-[400px] mx-4 shadow-2xl space-y-3"
-            onMouseDown={e => e.stopPropagation()}
-          >
-            <div className="text-sm text-ide-text font-medium truncate">
-              {t('Board session')} · {boardCloseAsk.rec.title}
-            </div>
-            <div className="text-xs text-ide-text-muted leading-relaxed">
-              {t('Close only keeps the task card; clean deletes the worktree and branch.')} (<span className="font-mono">{boardCloseAsk.rec.branchName}</span>)
-            </div>
-            <div className="flex gap-2 justify-end pt-1">
-              <button
-                onClick={() => setBoardCloseAsk(null)}
-                className="px-3 py-1.5 rounded-md text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
-              >
-                {t('Cancel')}
-              </button>
-              <button
-                onClick={() => void confirmBoardCloseOnly()}
-                className="px-3 py-1.5 rounded-md text-xs text-ide-text border border-ide-border hover:bg-ide-hover transition-colors"
-              >
-                {t('Close only')}
-              </button>
-              <button
-                onClick={() => void confirmBoardCloseClean()}
-                className="px-3 py-1.5 rounded-md text-xs text-ide-danger bg-ide-danger/15 border border-ide-danger/40 hover:bg-ide-danger/25 transition-colors"
-              >
-                {t('Close & clean worktree')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* History Popup Overlay */}
       {showHistory && activeSessionId && (() => {
         const cmds = commandHistory[activeSessionId] || []
@@ -4574,6 +4595,14 @@ export default function App() {
           </ModalOverlay>
         )
       })()}
+
+      {botModal && (
+        <BotCreateModal
+          bot={botModal.bot}
+          onClose={() => setBotModal(null)}
+          onSubmit={(draft) => { handleSaveBot(draft); setBotModal(null) }}
+        />
+      )}
 
       {/* Quick Open — Ctrl+E fuzzy file search across active session cwd */}
       <QuickOpen

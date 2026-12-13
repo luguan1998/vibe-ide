@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { type SessionTab, type DefaultSessionIcon, ICON_NONE, DEFAULT_SESSION_EMOJIS, sessionGroupKey, getDefaultSessionIcon, persistDefaultSessionIcon, emojiForDefaultIcon, isSshSession } from '../sessionRestore'
 import { PIXEL_MASCOTS, PIXEL_MASCOT_FIXED_COLORS, PIXEL_MASCOT_THEME_COLORS, mascotColorValue, pixelMascot } from '../pixelMascots'
 import { PixelMascot } from './PixelMascot'
-import { Zap, Plus, Copy, Pencil, X, Check, ChevronRight, ChevronUp, ChevronDown, MessageSquarePlus, Loader2, Square, RotateCcw, Bot, Keyboard, Filter, Star, Clock, History, KanbanSquare, FolderPlus, FolderOpen, ScrollText, HelpCircle, ArrowDownToLine, GitBranch, Info, Languages, Ellipsis, Heart, NotebookPen } from 'lucide-react'
+import { Zap, Plus, Copy, Pencil, X, Check, ChevronRight, ChevronDown, MessageSquarePlus, Loader2, Square, RotateCcw, Bot, Keyboard, Filter, Star, Clock, FolderPlus, FolderOpen, ScrollText, HelpCircle, ArrowDownToLine, GitBranch, Info, Languages, Ellipsis, Heart } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { cwdStore, useRecentDirs, useFavCwds, useGroupOrder, useEmptyGroups, orderGroups } from '../cwdStore'
 import { useAdaptiveMenuPos } from '@renderer/utils/useAdaptiveMenuPos'
@@ -18,7 +18,6 @@ import { loadFilterRules, saveFilterRules, DEFAULT_FILTER_RULES } from '../utils
 import type { ProgramStatus } from '../programStatus'
 import { ClaudeLogoIcon } from './ClaudeLogoIcon'
 import { PiLogoIcon } from './PiLogoIcon'
-import { BOARD_FOCUS, requestBoardNewTodo, useBoardTodoCount } from './BoardView'
 import { SessionGlyph, SshIcon, renderKindIcon } from '../sessionIcon'
 import { useSchedTasks, setSchedTask, deleteSchedTask, markSchedFired, pruneSchedTasks } from '../schedStore'
 import iconPattern from '@renderer/assets/icon-pattern.png?inline'
@@ -365,7 +364,7 @@ const FALLBACK_SHELLS = [
   { value: 'powershell', label: 'PowerShell 5' },
 ]
 
-// 行首图标状态机见 sessionIcon.tsx（SessionPanel 与 BoardView 共用）
+// 行首图标状态机见 sessionIcon.tsx
 
 interface SessionPanelProps {
   sessions: SessionTab[]
@@ -390,8 +389,7 @@ interface SessionPanelProps {
   idleSinceMap?: Record<string, number>
   programStatus?: Record<string, ProgramStatus>
   sessionWorktreeNav?: Record<string, { originalPath: string; worktreePath: string; originalBranch: string }>
-  onOpenHistoryTab?: () => void
-  boardActive?: boolean
+  botsSection?: React.ReactNode
   onResetCache?: (sessionId: string) => void
   wordWrap?: boolean
   onToggleWordWrap?: (value: boolean) => void
@@ -425,8 +423,6 @@ interface SessionPanelProps {
   onCancelPipe?: (sessionId: string) => void
   onNewSessionHere?: (cwd: string, mode: SessionMode, sshConnectionId?: string) => void
   onCloseGroupSessions?: (cwd: string) => void
-  showSessionButtons?: boolean
-  onToggleShowSessionButtons?: (v: boolean) => void
   showAppInfo?: boolean
   onToggleShowAppInfo?: (v: boolean) => void
   terminalFontSize?: number
@@ -685,8 +681,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   idleSinceMap = {},
   programStatus = {},
   sessionWorktreeNav = {},
-  onOpenHistoryTab,
-  boardActive = false,
+  botsSection,
   onResetCache,
   wordWrap = false,
   onToggleWordWrap,
@@ -720,8 +715,6 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   onCancelPipe,
   onNewSessionHere,
   onCloseGroupSessions,
-  showSessionButtons = true,
-  onToggleShowSessionButtons,
   showAppInfo = true,
   onToggleShowAppInfo,
   terminalFontSize = 14,
@@ -737,7 +730,6 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   onResetUiStyle,
   onOpenRecentFile,
 }: SessionPanelProps, ref: React.ForwardedRef<SessionPanelHandle>) {
-  const boardTodoCount = useBoardTodoCount()
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showFileFilterRules, setShowFileFilterRules] = useState(false)
   const [fileFilterRules, setFileFilterRules] = useState<string[]>(() => loadFilterRules())
@@ -805,6 +797,16 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   const [cwdMascotColors, setCwdMascotColors] = useState<Record<string, string>>(() => loadCwdMascotColors())
   const [cwdAliases, setCwdAliases] = useState<Record<string, string>>(() => loadCwdAliases())
   const [showAppearance, setShowAppearance] = useState(false)
+  const [projectsCollapsed, setProjectsCollapsed] = useState(() => {
+    try { return localStorage.getItem('vibe-ide-projects-collapsed') === '1' } catch { return false }
+  })
+  const toggleProjectsCollapsed = () => {
+    setProjectsCollapsed(v => {
+      const next = !v
+      try { localStorage.setItem('vibe-ide-projects-collapsed', next ? '1' : '0') } catch {}
+      return next
+    })
+  }
 
   const setCwdMascot = (cwd: string, name: string) => {
     const next = { ...cwdMascots, [cwd]: name }
@@ -925,13 +927,6 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   const groupQuickNewSubmenuTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [groupMenu, setGroupMenu] = useState<{ x: number; y: number; cwd: string } | null>(null)
   const [groupCloseAsk, setGroupCloseAsk] = useState<{ cwd: string; count: number } | null>(null)
-  const quickNewSession = sessions.find(s => s.id === activeSessionId)
-  const handleQuickNewSession = (mode: SessionMode) => {
-    if (!quickNewSession?.cwd || !onNewSessionHere) { onCreateSession(termType); return }
-    // GUI/pi 是本地子进程，远端 cwd 起不来：SSH 会话下恒建远端终端
-    if (isSshSession(quickNewSession)) onNewSessionHere(quickNewSession.cwd, 'term', quickNewSession.sshConnectionId)
-    else onNewSessionHere(quickNewSession.cwd, mode)
-  }
   const [cloneSubmenu, setCloneSubmenu] = useState<{ x: number; y: number; sessionId: string; cwd: string; shell?: string; initCommands: CustomCommand[] } | null>(null)
   const cloneSubmenuTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [emptyAreaMenu, setEmptyAreaMenu] = useState<{ x: number; y: number } | null>(null)
@@ -1754,92 +1749,20 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         )}
       </div>
       )}
-      {!showSessionButtons && (
-        <button
-          onClick={() => onToggleShowSessionButtons?.(true)}
-          className={`absolute ${showAppInfo ? 'top-8' : 'top-0'} inset-x-0 h-3.5 z-30 group/expand flex items-end justify-center cursor-pointer`}
-          title={t('Expand')}
-        >
-          <span className="w-full h-2.5 flex items-center justify-center hover:bg-ide-hover/50 transition-colors">
-            <ChevronDown size={14} className="opacity-0 group-hover/expand:opacity-100 transition-opacity text-ide-text-muted" />
-          </span>
-        </button>
-      )}
-      <div className="mx-2 mt-1 flex flex-col gap-1.5">
-        {showSessionButtons && (<>
-        <div className="relative group/new-session">
-          <button
-            onClick={() => handleQuickNewSession(newMode)}
-            title={t('New Session')}
-            className="w-full h-9 flex items-center justify-start pl-2 pr-3 gap-2 rounded-xl border border-transparent hover:border-ide-border bg-ide-sidebar text-ide-text text-sm font-medium hover:bg-ide-hover transition-colors session-panel__quick-action"
-          >
-            {renderModeIcon(newMode)}
-            <span className="truncate pointer-events-none">{t('New Session')}</span>
-            <span className="ml-auto text-[10px] font-mono text-ide-text-muted pointer-events-none group-hover/new-session:hidden">Ctrl+N</span>
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              setShowNewModeModal(true)
-            }}
-            className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 pointer-events-none group-hover/new-session:opacity-100 group-hover/new-session:pointer-events-auto text-ide-text-muted hover:text-ide-text transition-opacity"
-          >
-            <Ellipsis size={14} />
-          </button>
-        </div>
-        <button
-          onClick={() => onOpenHistoryTab?.()}
-          disabled={sessions.length === 0}
-          className="w-full h-9 flex items-center justify-start pl-2 pr-3 gap-2 rounded-xl border border-transparent hover:border-ide-border bg-ide-sidebar text-ide-text text-sm font-medium hover:bg-ide-hover transition-colors disabled:opacity-40 disabled:cursor-not-allowed session-panel__quick-action"
-        >
-          <History size={14} className="text-ide-text-muted" />
-          {t('Session History')}
-        </button>
-        <div className="group relative w-full">
-          <button
-            onClick={() => window.dispatchEvent(new CustomEvent(BOARD_FOCUS))}
-            className={`w-full h-9 flex items-center justify-start pl-2 pr-3 gap-2 rounded-xl border text-sm font-medium transition-colors session-panel__quick-action ${boardActive
-              ? 'border-transparent bg-ide-accent/15 text-ide-accent'
-              : 'border-transparent bg-ide-sidebar text-ide-text hover:border-ide-border hover:bg-ide-hover'}`}
-          >
-            <KanbanSquare size={14} className={boardActive ? 'text-ide-accent' : 'text-ide-text-muted'} />
-            {t('Task Board')}
-          </button>
-          {boardTodoCount > 0 && (
-            <span
-              title={t('Todos')}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-5 h-5 px-1 rounded-full bg-ide-accent text-white text-[10px] font-semibold flex items-center justify-center pointer-events-none group-hover:hidden"
-            >
-              {boardTodoCount}
-            </span>
-          )}
-          <button
-            onClick={(e) => { e.stopPropagation(); requestBoardNewTodo() }}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded text-ide-text-muted opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto hover:bg-ide-accent hover:text-white transition-all flex items-center justify-center"
-            title={t('New todo')}
-          >
-            <NotebookPen size={14} />
-          </button>
-        </div>
-        </>)}
-      </div>
+      {botsSection}
 
-      {showSessionButtons && (
-        <div className={`relative h-0 z-30${dragGroupIndex !== null || dragSessionId !== null ? ' pointer-events-none' : ''}`}>
-          <button
-            onClick={() => onToggleShowSessionButtons?.(false)}
-            className="absolute top-0 inset-x-0 h-3 group/collapse flex items-start justify-center cursor-pointer"
-            title={t('Collapse')}
-          >
-            <span className="w-full h-2 flex items-start justify-center hover:bg-ide-hover/60 transition-colors">
-              <ChevronUp size={12} className="opacity-0 group-hover/collapse:opacity-100 transition-opacity text-ide-text-muted" />
-            </span>
-          </button>
-        </div>
-      )}
+      <div className="mx-2 mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none">
+        <button onClick={toggleProjectsCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
+          <span className="shrink-0 w-4 h-4 flex items-center justify-center">
+            {projectsCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+          </span>
+          <span>{t('Projects')}</span>
+        </button>
+      </div>
 
       {/* Session List */}
       <div className="flex-1 min-h-0 mx-2 mb-2 mt-1 overflow-hidden flex flex-col rounded-lg session-panel__list-wrapper">
+        {!projectsCollapsed && (
         <div className="flex-1 min-h-0 overflow-y-auto pb-2 relative session-panel__list"
           onDragOver={(e) => {
             if (dragGroupIndex !== null && sessionGroups.length > 0) {
@@ -2127,6 +2050,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
           </div>
         )}
         </div>
+      )}
 
       {/* Custom Commands */}
       <CustomCommands ref={commandsRef} onExecuteCommand={onExecuteCommand} onInitCommand={onInitCommand} onPipeCommand={onPipeCommand} />
@@ -2658,8 +2582,6 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         onClose={() => setShowAppearance(false)}
         capsuleTabs={capsuleTabs}
         onToggleCapsuleTabs={onToggleCapsuleTabs}
-        showSessionButtons={showSessionButtons}
-        onToggleShowSessionButtons={onToggleShowSessionButtons}
         showAppInfo={showAppInfo}
         onToggleShowAppInfo={onToggleShowAppInfo}
         inlineDiff={inlineDiff}

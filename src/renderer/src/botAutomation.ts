@@ -1,0 +1,461 @@
+import { useSyncExternalStore } from 'react'
+import type { AiMessage, BotActivityEvent, BotEventKind, BotExternalEvent } from '@shared/types'
+import type { Bot, BotTrigger, BotWait } from './bots/types'
+import { EVENT_LABELS } from './bots/types'
+import { botsStore } from './botsStore'
+import { aiStore } from './aiStore'
+
+type SourceKind = NonNullable<AiMessage['sourceKind']>
+
+interface QueueItem {
+  text: string
+  sourceKind: SourceKind
+  sourceLabel: string
+  sourceDetail?: string
+  triggerId?: string
+  attempts?: number
+}
+
+const EMPTY_WAITS: BotWait[] = []
+const waitsByBot = new Map<string, BotWait[]>()
+const waitsListeners = new Set<() => void>()
+const queues = new Map<string, QueueItem[]>()
+const flushTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const lastDrainAt = new Map<string, number>()
+const waking = new Set<string>()
+let started = false
+let webhookRequested = false
+let tickerActive = false
+let tickTimer: ReturnType<typeof setInterval> | null = null
+let stopBotEvents: (() => void) | null = null
+let stopExternal: (() => void) | null = null
+let stopAi: (() => void) | null = null
+let stopBots: (() => void) | null = null
+
+function emitWaits(): void {
+  for (const l of waitsListeners) l()
+}
+
+export function subscribeBotWaits(cb: () => void): () => void {
+  waitsListeners.add(cb)
+  return () => { waitsListeners.delete(cb) }
+}
+
+export function getBotWaits(botId: string): BotWait[] {
+  return waitsByBot.get(botId) || EMPTY_WAITS
+}
+
+export function shortSessionLabel(raw: unknown, max = 48): string {
+  const line = String(raw || '').split(/\r?\n/).map(s => s.trim()).find(Boolean) || ''
+  return line.length > max ? `${line.slice(0, max)}…` : line
+}
+
+export function useBotWaits(botId: string): BotWait[] {
+  return useSyncExternalStore(subscribeBotWaits, () => getBotWaits(botId), () => getBotWaits(botId))
+}
+
+export function registerWait(input: {
+  botId: string
+  sessionId: string
+  sessionName?: string
+  events?: BotEventKind[]
+  prompt?: string
+  once?: boolean
+  origin?: BotWait['origin']
+}): void {
+  if (!input.botId || !input.sessionId) return
+  const label = shortSessionLabel(input.sessionName) || input.sessionId
+  const list = waitsByBot.get(input.botId) || []
+  const existing = list.find(w => w.sessionId === input.sessionId)
+  if (existing) {
+    const next = {
+      ...existing,
+      sessionName: label,
+      events: input.events?.length ? input.events : existing.events,
+      prompt: input.prompt ?? existing.prompt,
+      once: input.once ?? existing.once,
+    }
+    waitsByBot.set(input.botId, list.map(w => (w.id === existing.id ? next : w)))
+  } else {
+    const wait: BotWait = {
+      id: `wait-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      botId: input.botId,
+      sessionId: input.sessionId,
+      sessionName: label,
+      events: input.events?.length ? input.events : ['turn_end', 'permission_waiting', 'ask_user', 'process_exit'],
+      prompt: input.prompt || '',
+      once: input.once !== false,
+      enabled: true,
+      origin: input.origin || 'action',
+      createdAt: Date.now(),
+    }
+    waitsByBot.set(input.botId, [...list, wait])
+  }
+  emitWaits()
+}
+
+export function updateWait(botId: string, wait: BotWait): void {
+  const list = waitsByBot.get(botId) || []
+  waitsByBot.set(botId, list.map(w => (w.id === wait.id ? wait : w)))
+  emitWaits()
+}
+
+export function removeWait(botId: string, waitId: string): void {
+  const list = waitsByBot.get(botId) || []
+  const next = list.filter(w => w.id !== waitId)
+  if (next.length === list.length) return
+  if (next.length) waitsByBot.set(botId, next)
+  else waitsByBot.delete(botId)
+  emitWaits()
+}
+
+export function removeWaitsForSession(botId: string, sessionId: string): void {
+  const list = waitsByBot.get(botId) || []
+  const next = list.filter(w => w.sessionId !== sessionId)
+  if (next.length === list.length) return
+  if (next.length) waitsByBot.set(botId, next)
+  else waitsByBot.delete(botId)
+  emitWaits()
+}
+
+function unitMs(trigger: BotTrigger): number {
+  const s = trigger.schedule
+  if (!s) return 30 * 60_000
+  if (s.preset === 'hours') return Math.max(1, s.interval || 1) * 3_600_000
+  return Math.max(1, s.interval || 30) * 60_000
+}
+
+function nextOccurrence(trigger: BotTrigger, from: number): number | undefined {
+  if (trigger.kind !== 'schedule') return undefined
+  const s = trigger.schedule
+  if (!s) return from + 30 * 60_000
+  if (s.preset === 'minutes' || s.preset === 'hours') return from + unitMs(trigger)
+  const [hh, mm] = (s.time || '09:00').split(':').map(Number)
+  const base = new Date(from)
+  if (s.preset === 'daily') {
+    const next = new Date(base)
+    next.setHours(hh || 0, mm || 0, 0, 0)
+    if (next.getTime() <= from) next.setDate(next.getDate() + 1)
+    return next.getTime()
+  }
+  const days = s.weekdays?.length ? s.weekdays : [1, 2, 3, 4, 5]
+  for (let i = 0; i < 8; i++) {
+    const next = new Date(base)
+    next.setDate(base.getDate() + i)
+    next.setHours(hh || 0, mm || 0, 0, 0)
+    if (next.getTime() > from && days.includes(next.getDay())) return next.getTime()
+  }
+  return from + 7 * 86_400_000
+}
+
+function formatTemplate(template: string, vars: Record<string, string | number | undefined>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (_m, key: string) => String(vars[key] ?? ''))
+}
+
+function defaultEventPrompt(kind: BotEventKind): string {
+  if (kind === 'turn_end') return 'Session {{session}} finished its turn. Review what happened and report the result in 1-3 lines.'
+  if (kind === 'permission_waiting') return 'Session {{session}} is waiting for permission to use {{tool}}. Tell the user what is needed.'
+  if (kind === 'ask_user') return 'Session {{session}} is waiting for the user answer. Summarize the question for the user.'
+  return 'Session {{session}} exited with code {{code}}. Report the outcome.'
+}
+
+function eventVars(ev: BotActivityEvent, sessionName: string): Record<string, string | number | undefined> {
+  return {
+    session: sessionName,
+    sessionId: ev.sessionId,
+    event: EVENT_LABELS[ev.kind],
+    tool: ev.data?.toolName,
+    code: ev.data?.code,
+    time: new Date(ev.ts).toLocaleTimeString(),
+  }
+}
+
+function enqueue(botId: string, item: QueueItem): void {
+  const list = queues.get(botId) || []
+  list.push(item)
+  queues.set(botId, list)
+  if (!flushTimers.has(botId)) {
+    flushTimers.set(botId, setTimeout(() => {
+      flushTimers.delete(botId)
+      drain(botId)
+    }, 700))
+  }
+}
+
+function setTriggerResult(botId: string, triggerId: string | undefined, status: 'running' | 'done' | 'failed' | 'skipped', message?: string): void {
+  if (!triggerId) return
+  const bot = botsStore.getBot(botId)
+  const trigger = bot?.triggers?.find(t => t.id === triggerId)
+  if (!bot || !trigger) return
+  botsStore.updateTrigger(botId, {
+    ...trigger,
+    lastStatus: status,
+    lastRunAt: status === 'running' ? Date.now() : trigger.lastRunAt,
+    lastMessage: message || trigger.lastMessage,
+  })
+}
+
+async function ensureBotReady(botId: string): Promise<boolean> {
+  const bot = botsStore.getBot(botId)
+  if (!bot) return false
+  if (aiStore.getSessionState(botId).ready) return true
+  if (waking.has(botId)) return false
+  waking.add(botId)
+  try {
+    const cwd = bot.cwd || await window.api.appHome()
+    aiStore.ensureCreated(bot.id, {
+      cwd: cwd || '',
+      autoApprove: true,
+      permissionMode: 'bypassPermissions',
+      backend: 'claude',
+      ...(bot.resumeSessionId ? { resumeSessionId: bot.resumeSessionId } : {}),
+      ...(bot.model ? { model: bot.model } : {}),
+      bot: { id: bot.id, kind: bot.kind, soul: bot.soul },
+    })
+  } catch {
+    return false
+  } finally {
+    waking.delete(botId)
+  }
+  return false
+}
+
+function drain(botId: string): void {
+  const list = queues.get(botId)
+  if (!list?.length) return
+  const bot = botsStore.getBot(botId)
+  if (!bot || bot.automationPaused) return
+  const state = aiStore.getSessionState(botId)
+  if (!state.ready) { void ensureBotReady(botId); return }
+  if (state.busy || state.pendingPermission) return
+
+  const batch = list.splice(0, 8)
+  if (list.length === 0) queues.delete(botId)
+
+  const text = batch.map(i => i.text).join('\n\n')
+  const first = batch[0]
+  const sourceKind: SourceKind = batch.length > 1 ? 'batch' : first.sourceKind
+  const sourceLabel = batch.length > 1 ? 'Events' : first.sourceLabel
+  const sourceDetail = batch.length > 1 ? String(batch.length) : first.sourceDetail
+
+  void aiStore.sendUserMessage(botId, text, { kind: sourceKind, label: sourceLabel, detail: sourceDetail })
+    .then(ok => {
+      if (ok) {
+        for (const item of batch) setTriggerResult(botId, item.triggerId, 'done')
+        return
+      }
+      const retry: QueueItem[] = []
+      for (const item of batch) {
+        item.attempts = (item.attempts || 0) + 1
+        if (item.attempts < 3) retry.push(item)
+        else setTriggerResult(botId, item.triggerId, 'failed', 'The bot did not accept the message.')
+      }
+      if (retry.length) {
+        const rest = queues.get(botId) || []
+        queues.set(botId, [...retry, ...rest])
+        setTimeout(() => drain(botId), 2000)
+      }
+    })
+
+  if (list.length > 0) {
+    setTimeout(() => drain(botId), 900)
+  }
+}
+
+function fireTrigger(bot: Bot, trigger: BotTrigger): void {
+  const prompt = trigger.prompt.trim() || trigger.label.trim() || 'Continue.'
+  const sourceKind: SourceKind = trigger.kind === 'once' ? 'once' : 'schedule'
+  const sourceLabel = trigger.kind === 'once' ? 'One-time' : 'Scheduled'
+  const detail = trigger.kind === 'once'
+    ? new Date(trigger.runAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : (trigger.schedule?.time || '')
+  setTriggerResult(bot.id, trigger.id, 'running')
+  enqueue(bot.id, { text: prompt, sourceKind, sourceLabel, sourceDetail: detail || undefined, triggerId: trigger.id })
+}
+
+function handleBotEvent(ev: BotActivityEvent): void {
+  for (const [botId, list] of waitsByBot) {
+    const bot = botsStore.getBot(botId)
+    if (!bot) continue
+    const matches = list.filter(w => w.enabled && w.sessionId === ev.sessionId && w.events.includes(ev.kind))
+    for (const wait of matches) {
+      const vars = eventVars(ev, wait.sessionName)
+      const text = formatTemplate(wait.prompt.trim() || defaultEventPrompt(ev.kind), vars)
+      enqueue(botId, {
+        text,
+        sourceKind: 'wait',
+        sourceLabel: EVENT_LABELS[ev.kind],
+        sourceDetail: wait.sessionName,
+      })
+      if (ev.kind === 'process_exit') removeWait(botId, wait.id)
+      else if (wait.once && ev.kind === 'turn_end') removeWait(botId, wait.id)
+    }
+  }
+
+  for (const bot of botsStore.getSnapshot()) {
+    for (const trigger of bot.triggers || []) {
+      if (trigger.kind !== 'session' || !trigger.enabled || trigger.sessionId !== ev.sessionId) continue
+      if (!(trigger.events || []).includes(ev.kind)) continue
+      const vars = eventVars(ev, trigger.sessionName || ev.sessionId)
+      const text = formatTemplate(trigger.prompt.trim() || defaultEventPrompt(ev.kind), vars)
+      enqueue(bot.id, {
+        text,
+        sourceKind: 'session',
+        sourceLabel: EVENT_LABELS[ev.kind],
+        sourceDetail: trigger.sessionName || ev.sessionId,
+        triggerId: trigger.id,
+      })
+      if (ev.kind === 'process_exit' || (trigger.once && ev.kind === 'turn_end')) {
+        botsStore.updateTrigger(bot.id, {
+          ...trigger,
+          enabled: false,
+          lastStatus: 'done',
+          lastRunAt: Date.now(),
+        })
+      }
+    }
+  }
+}
+
+function defaultExternalPrompt(): string {
+  return 'Webhook event "{{event}}" received.\nTitle: {{title}}\n\n{{payload}}'
+}
+
+function handleExternalEvent(ev: BotExternalEvent): void {
+  if (!ev?.event) return
+  const payload = typeof ev.payload === 'string' ? ev.payload : JSON.stringify(ev.payload, null, 2)
+  for (const bot of botsStore.getSnapshot()) {
+    for (const trigger of bot.triggers || []) {
+      if (trigger.kind !== 'external' || !trigger.enabled) continue
+      const want = (trigger.event || '').trim()
+      if (!want || (want !== '*' && want !== ev.event)) continue
+      const text = formatTemplate(trigger.prompt.trim() || defaultExternalPrompt(), {
+        event: ev.event,
+        title: ev.title || '',
+        payload,
+        source: 'http',
+        time: new Date(ev.receivedAt).toLocaleString(),
+      })
+      setTriggerResult(bot.id, trigger.id, 'running')
+      enqueue(bot.id, {
+        text,
+        sourceKind: 'external',
+        sourceLabel: 'Local webhook',
+        sourceDetail: ev.event,
+        triggerId: trigger.id,
+      })
+    }
+  }
+}
+
+function syncTicker(): void {
+  const needed = botsStore.getSnapshot().some(bot =>
+    (bot.triggers || []).some(t => t.enabled && (t.kind === 'schedule' || t.kind === 'once')))
+  if (needed === tickerActive) return
+  tickerActive = needed
+  if (needed) {
+    tick()
+    tickTimer = setInterval(tick, 15_000)
+  } else if (tickTimer) {
+    clearInterval(tickTimer)
+    tickTimer = null
+  }
+}
+
+function syncWebhook(): void {
+  if (webhookRequested) return
+  const needed = botsStore.getSnapshot().some(bot =>
+    (bot.triggers || []).some(t => t.kind === 'external' && t.enabled))
+  if (!needed) return
+  webhookRequested = true
+  window.api.bot.mailboxInfo()
+    .then(info => { if (!info) webhookRequested = false })
+    .catch(() => { webhookRequested = false })
+}
+
+function tick(): void {
+  const now = Date.now()
+  for (const bot of botsStore.getSnapshot()) {
+    if (bot.automationPaused) continue
+    for (const trigger of bot.triggers || []) {
+      if (!trigger.enabled) continue
+      if (trigger.kind === 'schedule') {
+        const next = trigger.nextRunAt || nextOccurrence(trigger, now)
+        if (next == null) continue
+        if (!trigger.nextRunAt) {
+          botsStore.updateTrigger(bot.id, { ...trigger, nextRunAt: next })
+          continue
+        }
+        if (next > now) continue
+        const missed = now - next > 5 * 60_000
+        const upcoming = nextOccurrence(trigger, now)
+        botsStore.updateTrigger(bot.id, {
+          ...trigger,
+          nextRunAt: upcoming,
+          ...(missed ? { lastStatus: 'missed' as const } : {}),
+        })
+        if (!missed) fireTrigger(bot, trigger)
+      } else if (trigger.kind === 'once') {
+        if (!trigger.runAt) continue
+        if (trigger.runAt > now) continue
+        const missed = now - trigger.runAt > 5 * 60_000
+        botsStore.updateTrigger(bot.id, {
+          ...trigger,
+          enabled: false,
+          lastStatus: missed ? 'missed' : 'done',
+          lastRunAt: missed ? trigger.lastRunAt : now,
+          nextRunAt: undefined,
+        })
+        if (!missed) fireTrigger(bot, trigger)
+      }
+    }
+  }
+}
+
+export function startBotAutomation(): void {
+  if (started) return
+  started = true
+  stopBotEvents = window.api.bot.onEvent(handleBotEvent)
+  stopExternal = window.api.bot.onExternalEvent(handleExternalEvent)
+  stopAi = aiStore.subscribe(() => {
+    for (const botId of queues.keys()) {
+      const now = Date.now()
+      if (now - (lastDrainAt.get(botId) || 0) < 400) continue
+      lastDrainAt.set(botId, now)
+      drain(botId)
+    }
+  })
+  stopBots = botsStore.subscribe(() => {
+    syncWebhook()
+    syncTicker()
+    for (const botId of queues.keys()) drain(botId)
+  })
+  syncWebhook()
+  syncTicker()
+}
+
+export function stopBotAutomation(): void {
+  if (!started) return
+  started = false
+  if (tickTimer) clearInterval(tickTimer)
+  tickTimer = null
+  stopBotEvents?.()
+  stopExternal?.()
+  stopAi?.()
+  stopBots?.()
+  stopBotEvents = null
+  stopExternal = null
+  stopAi = null
+  stopBots = null
+}
+
+export function computeNextRun(trigger: BotTrigger, from = Date.now()): number | undefined {
+  return nextOccurrence(trigger, from)
+}
+
+export function runTriggerNow(botId: string, triggerId: string): void {
+  const bot = botsStore.getBot(botId)
+  const trigger = bot?.triggers?.find(t => t.id === triggerId)
+  if (bot && trigger) fireTrigger(bot, trigger)
+}
+

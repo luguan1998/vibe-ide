@@ -14,6 +14,7 @@ export interface FileTabCommon {
 export interface DiffFileTab extends FileTabCommon {
   kind: 'diff'
   filePath: string
+  gitRoot?: string
   isStaged: boolean
   commitHash?: string
   gitStats?: { additions: number; deletions: number }

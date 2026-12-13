@@ -8,7 +8,7 @@ import { ToolIcon } from './components/AiTab/tools'
 import { ClaudeLogoIcon } from './components/ClaudeLogoIcon'
 import { PiLogoIcon } from './components/PiLogoIcon'
 
-// 会话类型图标（term→ToolIcon(command) / gui→Claude / gui+pi→Pi），SessionPanel 与 BoardView 共用
+// 会话类型图标（term→ToolIcon(command) / gui→Claude / gui+pi→Pi），SessionPanel 使用
 export function renderKindIcon(kind: SessionTab['kind'], aiBackend?: SessionTab['aiBackend']) {
   return kind === 'terminal' ? (
     <ToolIcon category="command" className="text-ide-accent" />
@@ -25,7 +25,6 @@ export function SshIcon({ size = 13, active }: { size?: number; active?: boolean
 
 // 行首图标状态机：scheduled > worktree > running > warn > idle（照抄 SessionPanel 原渲染结构）
 // emoji 存于 SessionTab.emoji（undefined=类型位 / ICON_NONE=空白 / 具体 emoji）
-// hideEmpty：图标位为空白时不占位（看板卡片用，避免名字前多出一截空位）
 // scheduled 由组件自订阅 schedStore，调用方无需传入
 export type SessionIconStatus = 'running' | 'idle' | 'warn'
 
@@ -42,12 +41,11 @@ export interface SessionGlyphInfo {
   blankIcon: boolean
 }
 
-export function SessionGlyph({ session, status, worktreeNav, reveal, hideEmpty, active, onClick, onContextMenu }: {
+export function SessionGlyph({ session, status, worktreeNav, reveal, active, onClick, onContextMenu }: {
   session: SessionTab
   status: SessionIconStatus
   worktreeNav?: { worktreePath: string } | null
   reveal?: boolean
-  hideEmpty?: boolean
   active?: boolean
   onClick?: (info: SessionGlyphInfo) => void
   onContextMenu?: (e: ReactMouseEvent) => void
@@ -92,7 +90,6 @@ export function SessionGlyph({ session, status, worktreeNav, reveal, hideEmpty, 
         )
       : state === 'warn' ? '⚠️'
       : idleGlyph
-  if (hideEmpty && glyph === '') return null
   const title = state === 'scheduled' ? t('Scheduled Task')
     : state === 'worktree' ? (worktreePath || 'Worktree')
     : state === 'running' ? t('Running')

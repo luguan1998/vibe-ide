@@ -1,11 +1,11 @@
 export { ChatMarkdown, StreamingMarkdown } from './markdown'
 export { InlineAnnotationInput } from './permissions'
 import React, { useState, useCallback, useMemo, useRef, useEffect, useLayoutEffect, forwardRef, useImperativeHandle } from 'react'
-import type { AiSessionState, AiPermissionMode, AiGraphNode } from '@shared/types'
+import type { AiSessionState, AiPermissionMode, AiGraphNode, BotKind } from '@shared/types'
 import { useI18n } from '../../i18n'
 import { loadFilterRules } from '../../utils/fileFilter'
 import { aiStore, useAiSession, EMPTY_SESSION, enrichSlashCommands, SLASH_COMMAND_DESCRIPTIONS, readAiCliConfig, takePendingSend } from '../../aiStore'
-import { EXAMPLE_PROMPTS } from '../examplePrompts'
+import { BOT_EXAMPLE_PROMPTS, EXAMPLE_PROMPTS } from '../examplePrompts'
 import { ArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2, Heading } from 'lucide-react'
 import { formatConversationMarkdown, buildSessionDigest } from '../../utils/aiConversationFormatter'
 import { toFileUrl } from '../../utils/filePathUtils'
@@ -35,6 +35,10 @@ interface AiTabProps {
   isActive: boolean
   autoApprove: boolean
   permissionMode: AiPermissionMode
+  variant?: 'session' | 'bot'
+  bot?: { id: string; kind: BotKind; soul: string }
+  botHeader?: React.ReactNode
+  botAvatar?: string
   onPermissionModeChange: (mode: AiPermissionMode) => void
   backend: AiBackend
   onViewAi: () => void
@@ -78,7 +82,7 @@ export interface AiTabHandle {
   revealTurnIndex: (turnIdx: number) => void
 }
 const EDGE_HOVER_PX = 48
-const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
+const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
   const isActiveRef = useRef(isActive)
@@ -702,7 +706,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden'
   }, [])
 
-  useEffect(() => { autoGrow() }, [inputValue, autoGrow, inputEl])
+  useEffect(() => { autoGrow() }, [inputValue, autoGrow, inputEl, variant])
 
   // ── Update session state helper(委托给单例 store)──
   const updateSession = useCallback((sessionId: string, updater: (s: AiSessionState) => AiSessionState) => {
@@ -736,8 +740,9 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
       ...worktreeSpawnOpts,
       computerUse: state.computerUse,
       browserUse: state.browserUse,
+      ...(bot ? { bot } : {}),
     })
-  }, [activeSessionId, workspacePath, worktreeEnabled, backend, isPi])
+  }, [activeSessionId, workspacePath, worktreeEnabled, backend, isPi, bot?.id])
 
   // ── 网状视图投递：分支会话就绪后把它携带的文本发出去 ──
   useEffect(() => {
@@ -964,7 +969,8 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     const isClear = message.startsWith('/clear')
     const userMsg = { sessionId: activeSessionId, type: 'user' as const, role: 'user' as const, content: message, timestamp: Date.now(), isRealUserTurn: true }
     updateSession(activeSessionId, (s) => {
-      const newName = !s.name && !isSlash ? message.slice(0, 60) : s.name
+      const firstLine = message.split(/\r?\n/).map(l => l.trim()).find(Boolean) || message
+      const newName = !s.name && !isSlash ? firstLine.slice(0, 60) : s.name
       return {
         // busy 时发送 = 插话：打点标记，isAborted result 在此后 5s 内保持 busy 不断（停止按钮两段式不被重置）
         ...s, busy: true, name: newName, pipedPrompt: '',
@@ -1266,12 +1272,201 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   // 否则新开的分支会话会先闪一帧空页面再跳到对话
   const awaitingHistory = !state.ready && !!resumeSessionId && state.messages.length === 0
   const showEmptyCenter = state.messages.length === 0 && !state.streaming
+  const emptyExamplePrompts = variant === 'bot' ? BOT_EXAMPLE_PROMPTS : EXAMPLE_PROMPTS
   // pi 的 select/input/editor 复用问答卡，但回执走 extension_ui_response（普通权限通道）；
   // claude 的 AskUserQuestion 只有「拒绝」需要特殊处理（实测回 deny 后模型仍会继续干活，
   // 所以拒绝要走暂停），其余权限一律走普通 control_response。
   const answerResponder = state.pendingPermission?.toolInput?.piUiId != null || state.pendingPermission?.tool !== 'AskUserQuestion'
     ? aiStore.handlePermissionResponse
     : aiStore.handleAskUserQuestion
+
+  const composerTextarea = (
+    <textarea
+      ref={attachInput}
+      rows={variant === 'bot' ? 1 : undefined}
+      value={inputValue}
+      onChange={(e) => {
+        const val = e.target.value
+        if (predictOpen) closePredictions()
+        setInputValue(val)
+        const isSlash = val.startsWith('/')
+        const slashMatch = /^\/([^\s]*)$/.exec(val)
+        if (slashMatch) {
+          setSlashMenuOpen(true)
+          setSlashFilter(slashMatch[1])
+          setSlashSelectedIndex(0)
+        } else {
+          setSlashMenuOpen(false)
+          setSlashFilter('')
+        }
+        const el = e.target as HTMLTextAreaElement
+        const caret = el.selectionStart ?? val.length
+        const before = val.slice(0, caret)
+        const m = before.match(/(^|\s)@([^\s@]*)$/)
+        if (m && !isSlash) {
+          mentionTriggerStartRef.current = caret - m[2].length - 1
+          setMentionFilter(m[2])
+          setMentionMenuOpen(true)
+          setMentionSelectedIndex(0)
+        } else if (!m) {
+          setMentionMenuOpen(false)
+        }
+      }}
+      onKeyDown={(e) => {
+        if (mentionMenuOpen) {
+          if (e.key === 'ArrowDown' && mentionResults.length) {
+            e.preventDefault()
+            setMentionSelectedIndex(prev => (prev + 1) % mentionResults.length)
+            return
+          }
+          if (e.key === 'ArrowUp' && mentionResults.length) {
+            e.preventDefault()
+            setMentionSelectedIndex(prev => (prev - 1 + mentionResults.length) % mentionResults.length)
+            return
+          }
+          if (e.key === 'Enter' || e.key === 'Tab') {
+            e.preventDefault()
+            const item = mentionResults[mentionSelectedIndex]
+            if (item) selectMention(item)
+            else closeMention()
+            return
+          }
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            closeMention()
+            return
+          }
+        }
+        if (slashMenuOpen) {
+          const activeCommands = state.slashCommands.length > 0 || isPi ? state.slashCommands : enrichSlashCommands(Object.keys(SLASH_COMMAND_DESCRIPTIONS))
+          const filtered = activeCommands.filter(c => c.name.toLowerCase().startsWith(slashFilter.toLowerCase()))
+          if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            setSlashSelectedIndex(prev => (prev + 1) % filtered.length)
+            return
+          }
+          if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            setSlashSelectedIndex(prev => (prev - 1 + filtered.length) % filtered.length)
+            return
+          }
+          if (e.key === 'Enter' || e.key === 'Tab') {
+            const cmd = filtered[slashSelectedIndex]
+            if (cmd) {
+              e.preventDefault()
+              setInputValue(`/${cmd.name} `)
+              setSlashMenuOpen(false)
+              setSlashFilter('')
+              setSlashSelectedIndex(0)
+              return
+            }
+            setSlashMenuOpen(false)
+            setSlashFilter('')
+            setSlashSelectedIndex(0)
+            if (e.key === 'Tab') {
+              e.preventDefault()
+              return
+            }
+          }
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            setSlashMenuOpen(false)
+            setSlashFilter('')
+            setSlashSelectedIndex(0)
+            return
+          }
+        }
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault()
+          if (e.ctrlKey || e.metaKey) void dispatchInput()
+          else handleEnter()
+        }
+      }}
+      placeholder={state.ready ? t('Type a message...') : t('Initializing...')}
+      disabled={!state.ready}
+      onPaste={handlePaste}
+      onContextMenu={async (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        const el = e.currentTarget as HTMLTextAreaElement
+        el.focus()
+        if (await pasteFromClipboard()) return
+        if (document.execCommand('paste')) return
+        try {
+          const text = await navigator.clipboard.readText()
+          if (text) el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end')
+        } catch {}
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+      }}
+      className={`ai-tab__textarea block w-full text-sm bg-transparent px-0 text-ide-text
+                 placeholder:text-ide-text-muted/50 resize-none
+                 focus:outline-none disabled:opacity-50 leading-relaxed ${
+                   variant === 'bot' ? 'py-0.5 min-h-[1.5rem]' : 'pt-0.5 pb-px min-h-[3rem]'
+                 }`}
+    />
+  )
+
+  const plusButton = (
+    <button
+      type="button"
+      onClick={() => {
+        if (slashMenuOpen) {
+          setSlashMenuOpen(false)
+          setSlashFilter('')
+          setSlashSelectedIndex(0)
+          return
+        }
+        if (inputValue === '') setInputValue('/')
+        setSlashMenuOpen(true)
+        setSlashFilter('')
+        setSlashSelectedIndex(0)
+        inputRef.current?.focus({ preventScroll: true })
+      }}
+      className={`ai-tab__plus-btn shrink-0 w-7 h-7 flex items-center justify-center rounded-lg
+                  transition-colors ${
+                    slashMenuOpen
+                      ? 'bg-ide-accent/15 text-ide-accent'
+                      : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'
+                  }`}
+      title={t('Commands')}
+    >
+      <Plus size={14} strokeWidth={2} />
+    </button>
+  )
+
+  const sendStopButton = state.busy ? (
+    <button
+      type="button"
+      onClick={() => {
+        if (!activeSessionId) return
+        if (forceArmed) aiStore.forceStop(activeSessionId)
+        else {
+          setInterruptTried(true)
+          window.api.ai.cancel(activeSessionId)
+        }
+      }}
+      className={`ai-tab__stop-btn w-7 h-7 shrink-0 flex items-center justify-center ${variant === 'bot' ? 'rounded-full' : 'rounded-lg'} transition-colors ${
+        forceArmed
+          ? 'bg-ide-danger text-white hover:bg-ide-danger/90'
+          : 'bg-ide-danger/20 hover:bg-ide-danger/30 text-ide-danger'
+      }`}
+      title={forceArmed ? t('Force Stop') : t('Cancel')}
+    >
+      <Square size={13} strokeWidth={2.5} />
+    </button>
+  ) : (
+    <button
+      type="button"
+      onClick={handleSend}
+      disabled={(!inputValue.trim() && attachments.length === 0) || !state.ready}
+      className={`ai-tab__send-btn w-7 h-7 shrink-0 flex items-center justify-center ${variant === 'bot' ? 'rounded-full' : 'rounded-lg'}
+                 bg-ide-accent hover:bg-ide-accent-hover text-white
+                 transition-colors disabled:opacity-30 disabled:cursor-not-allowed`}
+      title={t('Send')}
+    >
+      <ArrowUp size={15} strokeWidth={2.5} />
+    </button>
+  )
 
   const inputArea = (
       <div className={`ai-tab__input-area relative shrink-0 w-full ${PANEL_MAX_W} mx-auto px-2 py-2`}>
@@ -1337,8 +1532,8 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
 
           {/* Pill container */}
           <div
-            className={`ai-tab__input-pill rounded-2xl border bg-white/10 shadow-sm
-                        transition-colors duration-200 ${
+            className={`ai-tab__input-pill border bg-white/10 shadow-sm
+                        transition-colors duration-200 ${variant === 'bot' ? 'rounded-3xl' : 'rounded-2xl'} ${
                           dragOverInput
                             ? 'border-ide-accent'
                             : 'border-ide-border focus-within:border-ide-accent'
@@ -1421,128 +1616,17 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
               </div>
             )}
 
+            {variant === 'bot' ? (
+              <div className="flex items-center gap-1 px-2 py-1.5">
+                {plusButton}
+                <div className="flex-1 min-w-0">{composerTextarea}</div>
+                <div className="flex items-center">{sendStopButton}</div>
+              </div>
+            ) : (
+            <>
             {/* Textarea zone */}
             <div className="ai-tab__input-zone px-3 pt-1.5 pb-0">
-              <textarea
-                ref={attachInput}
-                value={inputValue}
-                onChange={(e) => {
-                  const val = e.target.value
-                  if (predictOpen) closePredictions()
-                  setInputValue(val)
-                  const isSlash = val.startsWith('/')
-                  const slashMatch = /^\/([^\s]*)$/.exec(val)
-                  if (slashMatch) {
-                    setSlashMenuOpen(true)
-                    setSlashFilter(slashMatch[1])
-                    setSlashSelectedIndex(0)
-                  } else {
-                    setSlashMenuOpen(false)
-                    setSlashFilter('')
-                  }
-                  const el = e.target as HTMLTextAreaElement
-                  const caret = el.selectionStart ?? val.length
-                  const before = val.slice(0, caret)
-                  const m = before.match(/(^|\s)@([^\s@]*)$/)
-                  if (m && !isSlash) {
-                    mentionTriggerStartRef.current = caret - m[2].length - 1
-                    setMentionFilter(m[2])
-                    setMentionMenuOpen(true)
-                    setMentionSelectedIndex(0)
-                  } else if (!m) {
-                    setMentionMenuOpen(false)
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (mentionMenuOpen) {
-                    if (e.key === 'ArrowDown' && mentionResults.length) {
-                      e.preventDefault()
-                      setMentionSelectedIndex(prev => (prev + 1) % mentionResults.length)
-                      return
-                    }
-                    if (e.key === 'ArrowUp' && mentionResults.length) {
-                      e.preventDefault()
-                      setMentionSelectedIndex(prev => (prev - 1 + mentionResults.length) % mentionResults.length)
-                      return
-                    }
-                    if (e.key === 'Enter' || e.key === 'Tab') {
-                      e.preventDefault()
-                      const item = mentionResults[mentionSelectedIndex]
-                      if (item) selectMention(item)
-                      else closeMention()
-                      return
-                    }
-                    if (e.key === 'Escape') {
-                      e.preventDefault()
-                      closeMention()
-                      return
-                    }
-                  }
-                  if (slashMenuOpen) {
-                    const activeCommands = state.slashCommands.length > 0 || isPi ? state.slashCommands : enrichSlashCommands(Object.keys(SLASH_COMMAND_DESCRIPTIONS))
-                    const filtered = activeCommands.filter(c => c.name.toLowerCase().startsWith(slashFilter.toLowerCase()))
-                    if (e.key === 'ArrowDown') {
-                      e.preventDefault()
-                      setSlashSelectedIndex(prev => (prev + 1) % filtered.length)
-                      return
-                    }
-                    if (e.key === 'ArrowUp') {
-                      e.preventDefault()
-                      setSlashSelectedIndex(prev => (prev - 1 + filtered.length) % filtered.length)
-                      return
-                    }
-                    if (e.key === 'Enter' || e.key === 'Tab') {
-                      const cmd = filtered[slashSelectedIndex]
-                      if (cmd) {
-                        e.preventDefault()
-                        setInputValue(`/${cmd.name} `)
-                        setSlashMenuOpen(false)
-                        setSlashFilter('')
-                        setSlashSelectedIndex(0)
-                        return
-                      }
-                      setSlashMenuOpen(false)
-                      setSlashFilter('')
-                      setSlashSelectedIndex(0)
-                      if (e.key === 'Tab') {
-                        e.preventDefault()
-                        return
-                      }
-                    }
-                    if (e.key === 'Escape') {
-                      e.preventDefault()
-                      setSlashMenuOpen(false)
-                      setSlashFilter('')
-                      setSlashSelectedIndex(0)
-                      return
-                    }
-                  }
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    if (e.ctrlKey || e.metaKey) void dispatchInput()
-                    else handleEnter()
-                  }
-                }}
-                placeholder={state.ready ? t('Type a message...') : t('Initializing...')}
-                disabled={!state.ready}
-                onPaste={handlePaste}
-                onContextMenu={async (e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  const el = e.currentTarget as HTMLTextAreaElement
-                  el.focus()
-                  if (await pasteFromClipboard()) return
-                  if (document.execCommand('paste')) return
-                  try {
-                    const text = await navigator.clipboard.readText()
-                    if (text) el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end')
-                  } catch {}
-                  el.dispatchEvent(new Event('input', { bubbles: true }))
-                }}
-                className="ai-tab__textarea w-full text-sm bg-transparent px-0 pt-0.5 pb-px min-h-[3rem] text-ide-text
-                           placeholder:text-ide-text-muted/50 resize-none
-                           focus:outline-none disabled:opacity-50 leading-relaxed text-sm"
-              />
+              {composerTextarea}
             </div>
 
             {/* Bottom toolbar */}
@@ -1551,31 +1635,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
               {/* LEFT: plus + mode selector + predict */}
               <div className="ai-tab__toolbar-left flex items-center gap-2 min-w-0">
                 <div className="ai-tab__toolbar-controls flex items-center gap-0 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (slashMenuOpen) {
-                        setSlashMenuOpen(false)
-                        setSlashFilter('')
-                        setSlashSelectedIndex(0)
-                        return
-                      }
-                      if (inputValue === '') setInputValue('/')
-                      setSlashMenuOpen(true)
-                      setSlashFilter('')
-                      setSlashSelectedIndex(0)
-                      inputRef.current?.focus({ preventScroll: true })
-                    }}
-                    className={`ai-tab__plus-btn shrink-0 w-7 h-7 flex items-center justify-center rounded-lg
-                                transition-colors ${
-                                  slashMenuOpen
-                                    ? 'bg-ide-accent/15 text-ide-accent'
-                                    : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'
-                                }`}
-                    title={t('Commands')}
-                  >
-                    <Plus size={14} strokeWidth={2} />
-                  </button>
+                  {plusButton}
                   {isPi ? (
                     <PiThinkingLevelSelector
                       value={state.thinkingLevel}
@@ -1635,42 +1695,11 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                   ? <PiModelBadge model={state.model} sessionId={activeSessionId} />
                   : <ModelBadge model={state.model} sessionId={activeSessionId} />}
                 <ContextBar key={activeSessionId ?? 'none'} percent={state.contextPercent} sessionId={activeSessionId} />
-
-                {state.busy ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!activeSessionId) return
-                      if (forceArmed) aiStore.forceStop(activeSessionId)
-                      else {
-                        setInterruptTried(true)
-                        window.api.ai.cancel(activeSessionId)
-                      }
-                    }}
-                    className={`ai-tab__stop-btn w-7 h-7 shrink-0 flex items-center justify-center rounded-lg transition-colors ${
-                      forceArmed
-                        ? 'bg-ide-danger text-white hover:bg-ide-danger/90'
-                        : 'bg-ide-danger/20 hover:bg-ide-danger/30 text-ide-danger'
-                    }`}
-                    title={forceArmed ? t('Force Stop') : t('Cancel')}
-                  >
-                    <Square size={13} strokeWidth={2.5} />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleSend}
-                    disabled={(!inputValue.trim() && attachments.length === 0) || !state.ready}
-                    className="ai-tab__send-btn w-7 h-7 shrink-0 flex items-center justify-center rounded-lg
-                               bg-ide-accent hover:bg-ide-accent-hover text-white
-                               transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                    title={t('Send')}
-                  >
-                    <ArrowUp size={15} strokeWidth={2.5} />
-                  </button>
-                )}
+                {sendStopButton}
               </div>
             </div>
+            </>
+            )}
           </div>
         </div>
       </div>
@@ -1685,6 +1714,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   return (
     <div ref={containerRef} tabIndex={-1} style={{ '--ai-content-w': `${contentW}px` } as React.CSSProperties}
       onContextMenu={(e) => {
+        if (variant === 'bot') return
         const t = e.target as HTMLElement
         if (t.closest('textarea')) return
         e.preventDefault()
@@ -1692,6 +1722,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
       }}
       className="ai-tab relative flex-1 flex flex-col overflow-hidden outline-none focus:outline-none focus:ring-0">
       {/* Header */}
+      {botHeader ?? (
       <div className="ai-tab__header flex items-center justify-between px-2 py-1 border-b border-ide-border shrink-0 acrylic-titlebar-clean">
         <div className="ai-tab__header-left flex items-center gap-1.5 min-w-0">
             {isPi
@@ -1798,6 +1829,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
           </button>
         </div>
       </div>
+      )}
       {/* Session history dropdown */}
       {sessionHistoryOpen && sessionHistoryList.length > 0 && (
         <div ref={historyRef} className="ai-tab__history-dropdown absolute top-8 right-2 bg-ide-sidebar border border-ide-border rounded-lg shadow-lg z-20 max-h-[28rem] overflow-y-auto w-80 animate-fade-in">
@@ -1879,7 +1911,9 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
         <>
         <div className="ai-tab__empty flex-1 flex flex-col items-center justify-center min-h-0 px-2 gap-3 animate-fade-in">
             <div className="ai-tab__empty-icon animate-zap-glow text-ide-accent">
-              {isPi ? (
+              {variant === 'bot' ? (
+                <span className="text-6xl leading-none select-none">{botAvatar || '🤖'}</span>
+              ) : isPi ? (
                 <PiLogoIcon size={64} />
               ) : (
               <svg
@@ -1897,6 +1931,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
               </svg>
               )}
             </div>
+            {variant !== 'bot' && (
             <div className="ai-tab__empty-gui flex items-center gap-2">
               <button
                 onClick={() => toggleGuiTool('computerUse')}
@@ -1934,12 +1969,24 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                 </button>
               )}
             </div>
+            )}
             {inputArea}
+            {emptyExamplePrompts.length > 0 && (
             <div className={`ai-tab__empty-prompts flex flex-wrap justify-center gap-1.5 ${PANEL_MAX_W}`}>
-              {EXAMPLE_PROMPTS.map((item, i) => (
+              {emptyExamplePrompts.map((item, i) => (
                 <button
                   key={i}
                   onClick={() => {
+                    if (variant === 'bot') {
+                      setInputValue(t(item.prompt))
+                      requestAnimationFrame(() => {
+                        const el = inputRef.current
+                        if (!el) return
+                        el.focus({ preventScroll: true })
+                        el.setSelectionRange(el.value.length, el.value.length)
+                      })
+                      return
+                    }
                     addAttachment({
                       id: `prompt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
                       kind: 'prompt',
@@ -1954,6 +2001,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                 </button>
               ))}
             </div>
+            )}
           </div>
         </>
       ) : (
@@ -1974,6 +2022,8 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
           allowRevertCode={!isPi}
           turnIndexFallback={isPi}
           isActive={isActive}
+          botSummaryAvatar={variant === 'bot' ? (botAvatar || '🤖') : undefined}
+          botGraphCard={variant === 'bot'}
         />
         {!state.ready && state.messages.length > 0 && (
           <div className={`ai-tab__resume flex items-center gap-2 w-full ${CONTENT_MAX_W} mx-auto px-3 py-2 rounded-lg bg-ide-sidebar border border-ide-border/50 text-xs text-ide-text-muted animate-fade-in`}>
