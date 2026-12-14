@@ -11,6 +11,10 @@ const BEST_KEY = 'vampire-best'
 const WAVE_SEC = 30
 const HUD_MIN_SCALE = 0.6
 const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", sans-serif'
+const DASH_T = 0.16
+const DASH_CD = 2.5
+const DASH_SPEED = 640
+const SOUND_KEY = 'vampire-muted'
 
 interface EnemyDef { name: string; emoji: string; hp: number; speed: number; r: number; dmg: number; xp: number; color: string }
 const ENEMY_TYPES: Record<string, EnemyDef> = {
@@ -68,7 +72,7 @@ interface Trail { x: number; y: number; vx: number; vy: number; life: number; ma
 interface MistFx { x: number; y: number; tx: number; ty: number; t: number; maxT: number }
 interface DeathFx { x: number; y: number; emoji: string; size: number; color: string; t: number; maxT: number; big: boolean }
 interface FloatText { x: number; y: number; text: string; color: string; t: number }
-interface Decoration { x: number; y: number; emoji: string; size: number; alpha: number }
+interface Decoration { x: number; y: number; emoji: string; size: number; alpha: number; rot: number }
 
 interface Option { kind: 'weapon' | 'passive' | 'evolve'; id: string; name: string; desc: string; icon: string; cur: number; next: number }
 
@@ -85,6 +89,130 @@ const fmtTime = (s: number) => {
   const m = Math.floor(s / 60)
   const ss = Math.floor(s % 60)
   return `${m}:${ss < 10 ? '0' : ''}${ss}`
+}
+
+let audioCtx: AudioContext | null = null
+let soundOn = true
+try { soundOn = localStorage.getItem(SOUND_KEY) !== '1' } catch {}
+
+const actx = (): AudioContext | null => {
+  if (!soundOn) return null
+  try {
+    if (!audioCtx) audioCtx = new AudioContext()
+    if (audioCtx.state === 'suspended') audioCtx.resume()
+    return audioCtx
+  } catch {
+    return null
+  }
+}
+
+const tone = (freq: number, to: number, dur: number, type: OscillatorType, vol: number, delay = 0) => {
+  const ac = actx()
+  if (!ac) return
+  const t0 = ac.currentTime + delay
+  const osc = ac.createOscillator()
+  const g = ac.createGain()
+  osc.type = type
+  osc.frequency.setValueAtTime(Math.max(1, freq), t0)
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), t0 + dur)
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t0 + 0.008)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+  osc.connect(g)
+  g.connect(ac.destination)
+  osc.start(t0)
+  osc.stop(t0 + dur + 0.03)
+}
+
+const noise = (dur: number, vol: number, freq: number, q = 1, delay = 0, to = freq) => {
+  const ac = actx()
+  if (!ac) return
+  const t0 = ac.currentTime + delay
+  const len = Math.max(1, Math.ceil(ac.sampleRate * dur))
+  const buf = ac.createBuffer(1, len, ac.sampleRate)
+  const d = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len)
+  const src = ac.createBufferSource()
+  src.buffer = buf
+  const flt = ac.createBiquadFilter()
+  flt.type = 'bandpass'
+  flt.Q.value = q
+  flt.frequency.setValueAtTime(Math.max(20, freq), t0)
+  flt.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + dur)
+  const g = ac.createGain()
+  g.gain.setValueAtTime(vol, t0)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+  src.connect(flt)
+  flt.connect(g)
+  g.connect(ac.destination)
+  src.start(t0)
+}
+
+let lastKillSnd = 0
+let lastZapSnd = 0
+const sfxKill = (big: boolean) => {
+  if (big) {
+    tone(220, 55, 0.32, 'sawtooth', 0.1)
+    noise(0.25, 0.08, 500, 0.7, 0, 120)
+    return
+  }
+  const now = performance.now()
+  if (now - lastKillSnd < 55) return
+  lastKillSnd = now
+  tone(520 + Math.random() * 140, 190, 0.07, 'square', 0.03)
+}
+const sfxHurt = () => {
+  tone(170, 55, 0.22, 'sawtooth', 0.09)
+  noise(0.12, 0.06, 320, 0.8, 0, 150)
+}
+const sfxLevelUp = () => {
+  [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.16, 'triangle', 0.09, i * 0.07))
+}
+const sfxEvolve = () => {
+  [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.24, 'triangle', 0.1, i * 0.055))
+  tone(196, 392, 0.5, 'sine', 0.09)
+}
+const sfxDash = () => {
+  tone(760, 190, 0.15, 'sine', 0.07)
+  noise(0.15, 0.05, 1400, 1.2, 0, 350)
+}
+const sfxZap = () => {
+  const now = performance.now()
+  if (now - lastZapSnd < 120) return
+  lastZapSnd = now
+  noise(0.09, 0.045, 2600, 0.8, 0, 900)
+}
+const sfxBoss = () => {
+  tone(130, 94, 0.42, 'sawtooth', 0.08)
+  tone(98, 70, 0.5, 'sawtooth', 0.08, 0.3)
+}
+const sfxWin = () => {
+  [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.34, 'triangle', 0.09, i * 0.1))
+}
+const sfxOver = () => {
+  [392, 330, 262, 196].forEach((f, i) => tone(f, f, 0.3, 'triangle', 0.09, i * 0.14))
+}
+
+const SKY_KEYS = [
+  { t: 0, mul: [255, 218, 192], glow: [255, 150, 70], ga: 0.1 },
+  { t: 0.22, mul: [196, 186, 222], glow: [255, 170, 120], ga: 0.1 },
+  { t: 0.52, mul: [142, 156, 214], glow: [140, 185, 255], ga: 0.2 },
+  { t: 0.78, mul: [178, 174, 222], glow: [200, 180, 255], ga: 0.14 },
+  { t: 1, mul: [255, 222, 180], glow: [255, 200, 110], ga: 0.18 },
+]
+const skyAt = (t: number) => {
+  let a = SKY_KEYS[0]
+  let b = SKY_KEYS[SKY_KEYS.length - 1]
+  for (let i = 0; i < SKY_KEYS.length - 1; i++) {
+    if (t >= SKY_KEYS[i].t && t <= SKY_KEYS[i + 1].t) {
+      a = SKY_KEYS[i]
+      b = SKY_KEYS[i + 1]
+      break
+    }
+  }
+  const k = b.t === a.t ? 0 : (t - a.t) / (b.t - a.t)
+  const mix3 = (x: number[], y: number[]) => x.map((v, i) => Math.round(v + (y[i] - v) * k))
+  return { mul: mix3(a.mul, b.mul), glow: mix3(a.glow, b.glow), ga: a.ga + (b.ga - a.ga) * k }
 }
 
 const MAGE_PALETTE: Record<string, string> = {
@@ -226,6 +354,7 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
   }, [])
 
   const keysRef = useRef<Set<string>>(new Set())
+  const dashReqRef = useRef(false)
   const enemiesRef = useRef<Enemy[]>([])
   const shotsRef = useRef<Shot[]>([])
   const enemyShotsRef = useRef<EnemyShot[]>([])
@@ -247,7 +376,7 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
     level: 1, xp: 0, xpNext: 14, invuln: 0, facing: 0,
     dir: 'down' as 'down' | 'up' | 'left' | 'right', walkT: 0, walkAmp: 0, dustAcc: 0,
     weaponTimers: {} as Record<string, number>,
-    regenAcc: 0, hitFlash: 0,
+    regenAcc: 0, hitFlash: 0, dashT: 0, dashCd: 0, dashVx: 0, dashVy: 0,
   })
   const weaponsRef = useRef<Record<string, number>>({ wand: 1 })
   const passivesRef = useRef<Record<string, number>>({})
@@ -287,24 +416,31 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
   })
   const bestRef = useRef(best)
   const hpStateRef = useRef(100)
+  const [muted, setMuted] = useState(!soundOn)
+  const toggleMuted = useCallback(() => {
+    soundOn = !soundOn
+    setMuted(!soundOn)
+    try { localStorage.setItem(SOUND_KEY, soundOn ? '0' : '1') } catch {}
+  }, [])
 
   const decorationsRef = useRef<Decoration[] | null>(null)
   if (!decorationsRef.current) {
     const decos: Decoration[] = []
-    const emojis = ['🪦', '🌲', '🪨']
-    for (let i = 0; i < 10; i++) {
+    const emojis = ['🪦', '🌲', '🪨', '🌿', '🍄', '🌾']
+    for (let i = 0; i < 16; i++) {
       decos.push({
-        x: Math.random() * W,
-        y: Math.random() * H,
+        x: 20 + Math.random() * (W - 40),
+        y: 20 + Math.random() * (H - 40),
         emoji: emojis[Math.random() * emojis.length | 0],
         size: 14 + Math.random() * 18,
-        alpha: 0.12 + Math.random() * 0.2,
+        alpha: 0.45 + Math.random() * 0.25,
+        rot: (Math.random() - 0.5) * 0.28,
       })
     }
     decorationsRef.current = decos
   }
 
-  const themeRef = useRef<{ grassBase: string; grassDark: string; grassBlade: string } | null>(null)
+  const themeRef = useRef<{ grassBase: string; grassDark: string; grassBlade: string; darkRgb: number[]; lightRgb: number[]; deepRgb: number[]; dirtRgb: number[]; sunRgb: number[] } | null>(null)
   if (!themeRef.current) {
     const cs = getComputedStyle(document.documentElement)
     const parse = (s: string) => {
@@ -317,18 +453,24 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
     const mix = (a: number[], b: number[], t: number) => a.map((v, i) => Math.round(v + (b[i] - v) * t))
     const shade = (rgb: number[], f: number) => rgb.map(v => Math.round(Math.min(255, v * f)))
     const grassBase = mix(shade(bg, 0.62 * darkF), [46, 125, 50], 0.5)
-    const grassDark = shade(grassBase, 0.86)
-    const grassBlade = shade(grassBase, 1.3)
+    const grassDark = shade(grassBase, 0.84)
+    const grassBlade = shade(grassBase, 1.32)
+    const grassLight = shade(grassBase, 1.14)
     themeRef.current = {
       grassBase: `rgb(${grassBase.join(',')})`,
       grassDark: `rgb(${grassDark.join(',')})`,
       grassBlade: `rgb(${grassBlade.join(',')})`,
+      darkRgb: grassDark,
+      lightRgb: grassLight,
+      deepRgb: shade(grassBase, 0.66),
+      dirtRgb: mix(grassBase, [126, 98, 64], 0.62),
+      sunRgb: mix(grassBase, [255, 240, 170], 0.45),
     }
   }
 
   const grassRef = useRef<{ x: number; y: number; len: number; lean: number; ph: number }[] | null>(null)
   if (!grassRef.current) {
-    grassRef.current = Array.from({ length: 45 }, () => ({
+    grassRef.current = Array.from({ length: 64 }, () => ({
       x: Math.random() * W,
       y: Math.random() * H,
       len: 4 + Math.random() * 7,
@@ -346,23 +488,153 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
     const g2 = gcv.getContext('2d')
     if (g2) {
       g2.translate(12, 12)
+      const rnd = Math.random
       g2.fillStyle = theme.grassBase
       g2.fillRect(-12, -12, W + 24, H + 24)
-      g2.fillStyle = theme.grassDark
-      const cell = 48
-      for (let gy = 0; gy * cell < H; gy++) {
-        for (let gx = 0; gx * cell < W; gx++) {
-          if ((gx + gy) % 2 === 0) g2.fillRect(gx * cell, gy * cell, cell, cell)
+      const rgba = (c: number[], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`
+      const blob = (x: number, y: number, rx: number, ry: number, c: number[], a: number) => {
+        g2.save()
+        g2.translate(x, y)
+        g2.scale(1, ry / rx)
+        const gr = g2.createRadialGradient(0, 0, 0, 0, 0, rx)
+        gr.addColorStop(0, rgba(c, a))
+        gr.addColorStop(0.6, rgba(c, a * 0.8))
+        gr.addColorStop(1, rgba(c, 0))
+        g2.fillStyle = gr
+        g2.fillRect(-rx, -rx, rx * 2, rx * 2)
+        g2.restore()
+      }
+      for (let i = 0; i < 55; i++) {
+        const c = rnd() < 0.6 ? theme.darkRgb : theme.lightRgb
+        blob(rnd() * W, rnd() * H, 24 + rnd() * 70, 18 + rnd() * 50, c, 0.3 + rnd() * 0.3)
+      }
+      for (let i = 0; i < 4; i++) {
+        blob(rnd() * W, rnd() * H, 55 + rnd() * 55, 32 + rnd() * 42, theme.dirtRgb, 0.5 + rnd() * 0.2)
+      }
+      for (let i = 0; i < 16; i++) {
+        blob(rnd() * W, rnd() * H, 20 + rnd() * 34, 16 + rnd() * 26, theme.sunRgb, 0.16 + rnd() * 0.16)
+      }
+      for (let i = 0; i < 420; i++) {
+        const x = rnd() * W, y = rnd() * H
+        const c = rnd() < 0.62 ? theme.darkRgb : theme.lightRgb
+        g2.fillStyle = rgba(c, 0.14 + rnd() * 0.24)
+        g2.beginPath()
+        g2.ellipse(x, y, 1 + rnd() * 3, 0.8 + rnd() * 1.8, rnd() * Math.PI, 0, Math.PI * 2)
+        g2.fill()
+      }
+      for (let i = 0; i < 1300; i++) {
+        const x = rnd() * W, y = rnd() * H
+        const c = rnd() < 0.5 ? theme.deepRgb : theme.lightRgb
+        g2.fillStyle = rgba(c, 0.12 + rnd() * 0.24)
+        g2.fillRect(x, y, 1 + (rnd() < 0.25 ? 1 : 0), 1)
+      }
+      const tuft = (x: number, y: number, h: number, c: number[], a: number) => {
+        g2.strokeStyle = rgba(c, a)
+        g2.beginPath()
+        g2.moveTo(x, y)
+        g2.lineTo(x - h * 0.4, y - h)
+        g2.moveTo(x + 1.2, y)
+        g2.lineTo(x + 1.2 + h * 0.12, y - h * 0.9)
+        g2.moveTo(x + 2.2, y)
+        g2.lineTo(x + 2.2 + h * 0.45, y - h * 0.78)
+        g2.stroke()
+      }
+      g2.lineCap = 'round'
+      g2.lineWidth = 1
+      for (let i = 0; i < 180; i++) {
+        const c = rnd() < 0.45 ? theme.deepRgb : theme.lightRgb
+        tuft(rnd() * W, rnd() * H, 3 + rnd() * 5, c, 0.35 + rnd() * 0.3)
+      }
+      for (let i = 0; i < 14; i++) {
+        const cx = rnd() * W, cy = rnd() * H
+        const n = 5 + (rnd() * 6 | 0)
+        for (let j = 0; j < n; j++) {
+          tuft(cx + (rnd() - 0.5) * 26, cy + (rnd() - 0.5) * 16, 5 + rnd() * 6, rnd() < 0.5 ? theme.deepRgb : theme.lightRgb, 0.4 + rnd() * 0.3)
         }
       }
+      for (let i = 0; i < 26; i++) {
+        const x = 8 + rnd() * (W - 16), y = 8 + rnd() * (H - 16)
+        const r = 1.6 + rnd() * 2.6
+        g2.fillStyle = 'rgba(0,0,0,0.22)'
+        g2.beginPath()
+        g2.ellipse(x + 0.8, y + 1.2, r, r * 0.65, 0, 0, Math.PI * 2)
+        g2.fill()
+        g2.fillStyle = rgba([150, 154, 158], 0.55 + rnd() * 0.2)
+        g2.beginPath()
+        g2.ellipse(x, y, r, r * 0.7, rnd() * Math.PI, 0, Math.PI * 2)
+        g2.fill()
+        g2.fillStyle = 'rgba(255,255,255,0.3)'
+        g2.beginPath()
+        g2.ellipse(x - r * 0.3, y - r * 0.25, r * 0.45, r * 0.28, rnd() * Math.PI, 0, Math.PI * 2)
+        g2.fill()
+      }
+      for (let i = 0; i < 34; i++) {
+        const x = 10 + rnd() * (W - 20), y = 10 + rnd() * (H - 20)
+        const cols = ['#f8f0d8', '#ffe066', '#f7a8c4', '#c9b6f2', '#a8d8f0']
+        g2.strokeStyle = rgba(theme.deepRgb, 0.6)
+        g2.lineWidth = 1
+        g2.beginPath()
+        g2.moveTo(x, y)
+        g2.lineTo(x, y + 3)
+        g2.stroke()
+        g2.globalAlpha = 0.75
+        g2.fillStyle = cols[rnd() * cols.length | 0]
+        g2.beginPath()
+        g2.arc(x, y, 1.4, 0, Math.PI * 2)
+        g2.fill()
+        g2.fillStyle = 'rgba(255,214,64,0.9)'
+        g2.beginPath()
+        g2.arc(x, y, 0.6, 0, Math.PI * 2)
+        g2.fill()
+        g2.globalAlpha = 1
+      }
+      for (let i = 0; i < 10; i++) {
+        const cx = rnd() * W, cy = rnd() * H
+        const r = 7 + rnd() * 8
+        g2.fillStyle = 'rgba(0,0,0,0.2)'
+        g2.beginPath()
+        g2.ellipse(cx + 1.5, cy + r * 0.55, r * 1.1, r * 0.42, 0, 0, Math.PI * 2)
+        g2.fill()
+        const lobes = 4 + (rnd() * 3 | 0)
+        for (let j = 0; j < lobes; j++) {
+          const a = j / lobes * Math.PI * 2
+          const lx = cx + Math.cos(a) * r * 0.48
+          const ly = cy + Math.sin(a) * r * 0.32
+          g2.fillStyle = rgba(theme.deepRgb, 0.88)
+          g2.beginPath()
+          g2.arc(lx, ly, r * 0.55, 0, Math.PI * 2)
+          g2.fill()
+        }
+        g2.fillStyle = rgba(theme.lightRgb, 0.55)
+        g2.beginPath()
+        g2.arc(cx - r * 0.25, cy - r * 0.3, r * 0.42, 0, Math.PI * 2)
+        g2.fill()
+      }
       for (const d of decorationsRef.current!) {
+        g2.save()
         g2.globalAlpha = d.alpha
-        g2.fillStyle = '#ffffff'
+        g2.translate(d.x, d.y)
+        g2.rotate(d.rot)
         g2.font = `${d.size}px ${EMOJI_FONT}`
         g2.textAlign = 'center'
         g2.textBaseline = 'middle'
-        g2.fillText(d.emoji, d.x, d.y)
+        g2.shadowColor = 'rgba(0,0,0,0.35)'
+        g2.shadowBlur = 4
+        g2.shadowOffsetY = 2
+        g2.fillText(d.emoji, 0, 0)
+        g2.restore()
       }
+      const lg = g2.createLinearGradient(0, 0, W, H)
+      lg.addColorStop(0, 'rgba(255,255,230,0.07)')
+      lg.addColorStop(0.5, 'rgba(255,255,230,0)')
+      lg.addColorStop(1, 'rgba(0,0,0,0.14)')
+      g2.fillStyle = lg
+      g2.fillRect(-12, -12, W + 24, H + 24)
+      const vg = g2.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.72)
+      vg.addColorStop(0, 'rgba(0,0,0,0)')
+      vg.addColorStop(1, 'rgba(0,0,0,0.22)')
+      g2.fillStyle = vg
+      g2.fillRect(-12, -12, W + 24, H + 24)
       groundRef.current = gcv
     }
   }
@@ -506,7 +778,7 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
 
   const hurtPlayer = useCallback((dmg: number, fromX: number, fromY: number) => {
     const p = playerRef.current
-    if (p.invuln > 0 || phaseRef.current !== 'playing') return
+    if (p.invuln > 0 || p.dashT > 0 || phaseRef.current !== 'playing') return
     p.invuln = 1.2
     p.hitFlash = 0.25
     flashRedRef.current = 0.4
@@ -519,8 +791,10 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
     p.y += dy / dl * 10
     addParts(p.x, p.y, '#ff5252', 10, 3)
     addText(p.x, p.y - 22, `-${dmg}`, '#ff5252')
+    sfxHurt()
     if (newHp <= 0) {
       saveBest(elapsedRef.current)
+      sfxOver()
       setPhaseBoth('over')
     }
   }, [addParts, addText, saveBest, setHpBoth, setPhaseBoth])
@@ -550,6 +824,7 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
       deathsRef.current.push({ x: e.x, y: e.y, emoji: e.emoji, size: e.r * 2.3, color: e.color, t: boss ? (e.type === 'boss' ? 0.8 : 0.6) : 0.42, maxT: boss ? (e.type === 'boss' ? 0.8 : 0.6) : 0.42, big: boss })
     }
     if (boss) shakeRef.current = Math.max(shakeRef.current, e.type === 'boss' || e.type === 'vampire' ? 6 : 3)
+    sfxKill(boss)
   }, [addParts, dropGems, hurtPlayer])
 
   const dmgEnemy = useCallback((e: Enemy, dmg: number, kbx: number, kby: number) => {
@@ -632,6 +907,7 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
       if (Math.hypot(e.x - p.x, e.y - p.y) < radius + e.r) hits.push(e)
     }
     if (hits.length === 0) return
+    sfxZap()
     const zaps: Zap[] = []
     for (const e of hits) {
       if (zaps.length < 24) {
@@ -721,6 +997,7 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
     setLevel(p.level)
     setXpNext(p.xpNext)
     if (leveled) {
+      sfxLevelUp()
       const opts = buildOptions()
       if (opts.length > 0) {
         setOptions(opts)
@@ -757,7 +1034,28 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
     if (k.has('a') || k.has('arrowleft')) mx -= 1
     if (k.has('d') || k.has('arrowright')) mx += 1
     const moveL = Math.hypot(mx, my)
-    if (moveL > 0) {
+    if (dashReqRef.current) {
+      dashReqRef.current = false
+      if (p.dashCd <= 0) {
+        const a = moveL > 0 ? Math.atan2(my, mx) : p.facing
+        p.dashT = DASH_T
+        p.dashCd = DASH_CD
+        p.dashVx = Math.cos(a) * DASH_SPEED
+        p.dashVy = Math.sin(a) * DASH_SPEED
+        if (moveL > 0) p.dir = mx !== 0 ? (mx > 0 ? 'right' : 'left') : (my > 0 ? 'down' : 'up')
+        sfxDash()
+        addParts(p.x, p.y, '#80deea', 8, 2.4)
+      }
+    }
+    if (p.dashCd > 0) p.dashCd -= dt
+    if (p.dashT > 0) {
+      p.dashT -= dt
+      p.x += p.dashVx * dt
+      p.y += p.dashVy * dt
+      if (trailsRef.current.length < 320) {
+        trailsRef.current.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.22, maxLife: 0.22, color: '#80deea', size: 4.2 })
+      }
+    } else if (moveL > 0) {
       const speed = p.speed * (1 + 0.15 * (passivesRef.current.boots || 0))
       p.x += mx / moveL * speed * dt
       p.y += my / moveL * speed * dt
@@ -803,6 +1101,7 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
       if (finalBossAccRef.current >= 8) {
         finalBossAccRef.current = 0
         spawnEnemy(BOSS_CYCLE[bossCountRef.current % BOSS_CYCLE.length])
+        sfxBoss()
         bossBannerRef.current = 2
         shakeRef.current = Math.max(shakeRef.current, 5)
       }
@@ -843,6 +1142,7 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
     if (bossAccRef.current >= 90 && !noSpawn) {
       bossAccRef.current = 0
       spawnEnemy(BOSS_CYCLE[bossCountRef.current % BOSS_CYCLE.length])
+      sfxBoss()
       bossBannerRef.current = 2.2
       shakeRef.current = Math.max(shakeRef.current, 6)
     }
@@ -1237,6 +1537,7 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
 
     if (!endlessRef.current && elapsedRef.current >= DURATION) {
       saveBest(elapsedRef.current)
+      sfxWin()
       setPhaseBoth('win')
     }
   }, [addParts, addText, bladeHits, dmgEnemy, dropHoly, fireDagger, fireWand, gainXp, hurtPlayer, saveBest, setHpBoth, setPhaseBoth, skelThrow, spawnEnemy, zapOrb])
@@ -1578,6 +1879,28 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
     }
     ctx.globalAlpha = 1
 
+    const skyT = Math.max(0, Math.min(1, elapsedRef.current / DURATION))
+    const sky = skyAt(skyT)
+    ctx.save()
+    ctx.globalCompositeOperation = 'multiply'
+    ctx.fillStyle = `rgb(${sky.mul[0]},${sky.mul[1]},${sky.mul[2]})`
+    ctx.fillRect(-12, -12, W + 24, H + 24)
+    ctx.globalCompositeOperation = 'screen'
+    const glow = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, 190)
+    glow.addColorStop(0, `rgba(${sky.glow[0]},${sky.glow[1]},${sky.glow[2]},${sky.ga})`)
+    glow.addColorStop(1, `rgba(${sky.glow[0]},${sky.glow[1]},${sky.glow[2]},0)`)
+    ctx.fillStyle = glow
+    ctx.fillRect(-12, -12, W + 24, H + 24)
+    if (skyT > 0.78) {
+      const da = (skyT - 0.78) / 0.22
+      const dg = ctx.createLinearGradient(0, -12, 0, H * 0.55)
+      dg.addColorStop(0, `rgba(255,170,80,${0.28 * da})`)
+      dg.addColorStop(1, 'rgba(255,170,80,0)')
+      ctx.fillStyle = dg
+      ctx.fillRect(-12, -12, W + 24, H + 24)
+    }
+    ctx.restore()
+
     for (const t of textsRef.current) {
       const a = Math.max(0, Math.min(1, t.t / 0.3))
       ctx.globalAlpha = a
@@ -1694,6 +2017,7 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
     addParts(p.x, p.y, isEvo ? '#ffd54f' : '#fff59d', isEvo ? 26 : 14, isEvo ? 6 : 3.5)
     addParts(p.x, p.y, '#ffffff', isEvo ? 12 : 6, isEvo ? 8 : 5)
     if (opt.kind === 'evolve') {
+      sfxEvolve()
       const evo = EVOLUTIONS.find(e => e.id === opt.id)
       if (evo) {
         delete weaponsRef.current[evo.base]
@@ -1739,6 +2063,11 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
     p.xp = 0
     p.xpNext = 14
     p.invuln = 0
+    p.dashT = 0
+    p.dashCd = 0
+    p.dashVx = 0
+    p.dashVy = 0
+    dashReqRef.current = false
     p.weaponTimers = {}
     p.regenAcc = 0
     enemiesRef.current = []
@@ -1813,6 +2142,12 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
         }
         return
       }
+      if (k === ' ') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        if (!e.repeat && phaseRef.current === 'playing') dashReqRef.current = true
+        return
+      }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         e.preventDefault()
         e.stopImmediatePropagation()
@@ -1864,6 +2199,9 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
           <span className="text-xs font-bold text-ide-text-muted tracking-wider">Survivors</span>
         </div>
         <div className="flex items-center gap-3 text-xs">
+          <button onClick={toggleMuted} className="text-sm leading-none text-ide-text-muted hover:text-ide-text transition-colors" title={muted ? '开启音效' : '静音'}>
+            {muted ? '🔇' : '🔊'}
+          </button>
           <div className="text-center">
             <div className="text-[10px] text-ide-text-muted/60 uppercase tracking-wider">Level</div>
             <div className="text-ide-accent font-bold tabular-nums">{level}</div>
@@ -1993,7 +2331,7 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
       </div>
 
       <div className="absolute inset-x-4 bottom-8 flex items-center justify-center pointer-events-none z-10">
-        <div className="bg-ide-sidebar border border-ide-border rounded-lg px-4 py-2 text-[13px] text-ide-text">{'↑↓←→'} 移动 · <span className="text-ide-accent">空格</span> 选择升级 · ESC 暂停</div>
+        <div className="bg-ide-sidebar border border-ide-border rounded-lg px-4 py-2 text-[13px] text-ide-text">{'↑↓←→'} 移动 · <span className="text-ide-accent">空格</span> 冲刺 / 选择升级 · ESC 暂停</div>
       </div>
     </div>
   )
