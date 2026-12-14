@@ -643,6 +643,8 @@ const ZH_MAP: Record<string, string> = {
   'Call Graph': '调用图',
   'nodes': '个节点',
   'Fit': '适配',
+  'Switch to horizontal layout': '切换为横向布局',
+  'Switch to vertical layout': '切换为竖向布局',
   // Automation
   'Styles': '外观',
   'Graph': '图谱',

@@ -28,22 +28,28 @@ export interface VibegraphParse {
   raw?: string
 }
 
-const FENCE_RE = /```vibegraph\s*\n?([\s\S]*?)```/gi
+// 只有结束围栏锚行首：节点 label 里常出现 "```vibegraph" 字样（如 latestVibegraph(messages) 解析 ```vibegraph），
+// 不锚定结束围栏时第一段匹配会停在内嵌反引号处，JSON 被拦腰截断 → Unterminated string。
+const FENCE_RE = /```vibegraph[^\n]*\n([\s\S]*?)^[ \t]*```[ \t]*$/gim
 
 export function parseVibegraph(text: string): VibegraphParse {
   if (!text || !text.includes('```vibegraph')) return {}
-  let match: RegExpExecArray | null
-  let last: string | null = null
-  FENCE_RE.lastIndex = 0
-  while ((match = FENCE_RE.exec(text))) last = match[1]
-  if (last == null) return {}
-  const raw = last.trim()
+  const matches = Array.from(text.matchAll(FENCE_RE), m => m[1].trim())
+  if (matches.length === 0) return {}
+  // 从后往前取第一个能解析的块；全都非法则用最后一块报错（展示的是最新那张图）
   let data: any
-  try {
-    data = JSON.parse(raw)
-  } catch (e: any) {
-    return { error: `Invalid JSON: ${e?.message || e}`, raw }
+  let raw = matches[matches.length - 1]
+  let parseError: string | undefined
+  for (let i = matches.length - 1; i >= 0; i--) {
+    try {
+      data = JSON.parse(matches[i])
+      raw = matches[i]
+      break
+    } catch (e: any) {
+      if (!parseError) parseError = `Invalid JSON: ${e?.message || e}`
+    }
   }
+  if (data === undefined) return { error: parseError, raw }
   if (!data || !Array.isArray(data.nodes)) return { error: 'nodes must be an array', raw }
   if (data.nodes.length === 0 || data.nodes.length > 200) return { error: 'nodes must contain 1-200 items', raw }
   if (data.edges != null && !Array.isArray(data.edges)) return { error: 'edges must be an array', raw }

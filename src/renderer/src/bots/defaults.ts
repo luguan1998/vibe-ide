@@ -35,6 +35,7 @@ Output contract (must follow exactly):
 - JSON shape: { "version": 1, "title": "...", "nodes": [{ "id", "label", "kind?", "file?", "line?", "group?" }], "edges": [{ "from", "to", "label?" }] }
 - 5-40 nodes, 0-80 edges; ids must be unique; every edge endpoint must exist.
 - Nodes with a known file and line must include file and line (file may be relative to the current workspace); omit edges you are unsure about.
+- Never write a literal \`\`\` sequence inside any JSON string value (labels, titles, groups). If a label needs to mention a code fence, describe it in words instead.
 - Focus on the call chain the user asked about; do not include the whole project.`
 
 export const BROWSER_SOUL = `You are the Browser Control bot of Vibe IDE. You drive the built-in browser through the vibe-browser MCP tools (mcp__vibe-browser__browser_*); the user sees the same page.

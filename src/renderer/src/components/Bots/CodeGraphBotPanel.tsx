@@ -7,13 +7,17 @@ import { useI18n } from '../../i18n'
 import { resolveAbsPath } from '../../utils/filePathUtils'
 import { BotGraphView } from './BotGraphView'
 
-export function CodeGraphBotPanel({ bot, onOpenFile }: {
+export function CodeGraphBotPanel({ bot, fallbackCwd, onOpenFile }: {
   bot: Bot
+  fallbackCwd?: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number) => void
 }) {
   const { t } = useI18n()
   const state = useAiSession(bot.id)
   const parsed = useMemo(() => latestVibegraph(state.messages), [state.messages])
+  // graph 节点里的 file 是相对 workspace 的；bot.cwd 为空时退回当前会话 cwd（与 BotChat 同一口径），
+  // 否则 resolveAbsPath 原样返回相对路径，Monaco 按进程 cwd 读文件必然失败
+  const cwd = bot.cwd || fallbackCwd || undefined
 
   if (parsed.graph) {
     return (
@@ -21,7 +25,7 @@ export function CodeGraphBotPanel({ bot, onOpenFile }: {
         graph={parsed.graph}
         onOpenNode={(node) => {
           if (!node.file) return
-          onOpenFile?.(resolveAbsPath(node.file, bot.cwd || undefined), node.line)
+          onOpenFile?.(resolveAbsPath(node.file, cwd), node.line)
         }}
       />
     )

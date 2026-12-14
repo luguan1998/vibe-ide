@@ -18,11 +18,12 @@ function kindLabel(bot: Bot, t: (k: string) => string): string {
   return t('Settings')
 }
 
-export function BotPanel({ bot, sessions, agentStatus, onOpenSession, onOpenFile, onEdit, onRestart,
+export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSession, onOpenFile, onEdit, onRestart,
   onOpenDiff, onBotCommand }: {
   bot: Bot
   sessions: SessionTab[]
   agentStatus: Record<string, 'running' | 'idle' | 'warn'>
+  fallbackCwd?: string | null
   onOpenSession: (sessionId: string) => void
   onOpenFile?: (fullPath: string, lineNumber?: number) => void
   onEdit: () => void
@@ -77,7 +78,7 @@ export function BotPanel({ bot, sessions, agentStatus, onOpenSession, onOpenFile
         ) : bot.kind === 'appearance' ? (
           <AppearanceBotPanel onOpenFile={onOpenFile} />
         ) : bot.kind === 'codegraph' ? (
-          <CodeGraphBotPanel bot={bot} onOpenFile={onOpenFile} />
+          <CodeGraphBotPanel bot={bot} fallbackCwd={fallbackCwd} onOpenFile={onOpenFile} />
         ) : (
           <CustomBotPanel bot={bot} onEdit={onEdit} onRestart={onRestart} />
         )}

@@ -457,9 +457,10 @@ export default function App() {
   const [activeAuxIndex, setActiveAuxIndex] = useState<Record<string, number>>({})  // 每个 session 当前 active 的 aux terminal 下标
   // Get cwd of the currently active session
   const activeSessionCwd = sessions.find(s => s.id === activeSessionId)?.cwd ?? null
-  // 右栏宽度按 cwd 记忆（仅内存，不落 localStorage）
+  // 右栏宽度按 cwd 记忆（仅内存，不落 localStorage）；Bot 面板按 bot id 独立记忆，
+  // 与 cwd 桶同理 —— 不同 Bot 的面板内容不同，共用一份宽度会互相牵动
   const [rightPanelWidthByCwd, setRightPanelWidthByCwd] = useState<Record<string, number>>({})
-  const rightPanelWidthKey = activeSessionCwd ?? ''
+  const rightPanelWidthKey = activeBotId ? `bot:${activeBotId}` : (activeSessionCwd ?? '')
   const rightPanelWidth = rightPanelWidthByCwd[rightPanelWidthKey] ?? RIGHT_PANEL_DEFAULT_W
   const setRightPanelWidth = useCallback((next: number) => {
     setRightPanelWidthByCwd(prev => {
@@ -576,7 +577,10 @@ export default function App() {
   if (!overlayKind && overlaySnapRef.current.key !== null) {
     overlaySnapRef.current = { key: null, right: false, base: 'terminal' }
   }
-  const overlayOnRight = overlayKind !== null && overlaySnapRef.current.right && !rightPanelCollapsed
+  // Bot 模式下右栏挂的是 BotPanel（不是 RightPanel），文件 overlay 没有落点 → 强制走中栏。
+  // 否则点调用图节点后 tab 已开、centerView 已切 'files'，但右栏被 BotPanel 占着、中栏又因
+  // overlayOnRight 不渲染 → 文件"打不开"（实为两边都不显示）。
+  const overlayOnRight = overlayKind !== null && overlaySnapRef.current.right && !rightPanelCollapsed && !activeBot
   const overlayOnRightRef = useRef(false); overlayOnRightRef.current = overlayOnRight
   // 宽栏预览被收窄/收起时，文件视图退回 term/AI 背后（tab 保活，不再挡住中栏）
   const wasOverlayOnRightRef = useRef(false)
@@ -4357,6 +4361,7 @@ export default function App() {
               bot={activeBot}
               sessions={stableSessions}
               agentStatus={agentStatus}
+              fallbackCwd={activeSessionCwd}
               onOpenSession={(sessionId) => { void handleOpenBotSession(activeBot.id, sessionId) }}
               onOpenFile={handleOpenFileFromSearch}
               onEdit={() => setBotModal({ bot: activeBot })}

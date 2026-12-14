@@ -6,6 +6,10 @@ const KIND_VARS: Record<string, string> = {
   type_alias: 'var(--ide-success)', component: 'var(--ide-accent)',
   enum: 'var(--ide-text-muted)', module: 'var(--ide-text-muted)',
   property: 'var(--ide-text-muted)',
+  // vibegraph（Bot 调用图）里的自由 kind：按语义归到主题色，避免全部退成灰色
+  store: 'var(--ide-warning)', ipc: 'var(--ide-success)', renderer: 'var(--ide-accent)',
+  engine: 'var(--ide-warning)', automation: 'var(--ide-success)', hook: 'var(--ide-warning)',
+  file: 'var(--ide-text-muted)', tool: 'var(--ide-text-muted)',
 }
 const FALLBACK_VAR = 'var(--ide-text-muted)'
 

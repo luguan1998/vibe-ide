@@ -267,8 +267,9 @@ body .session-item {
   box-shadow: none !important;
 }
 
-/* 扁平行（带 cwd）原本有 3px 左边框：去掉边框、补回内边距，文字不横跳 */
-.session-item--active:has(.session-item__cwd) {
+/* 扁平行（带 cwd）原本有 3px 左边框：去掉边框、补回内边距，文字不横跳。
+   限定 .session-group：Bot 行不在组内且无左边框，补内边距会让选中时整行右移 */
+.session-group .session-item--active:has(.session-item__cwd) {
   border-left-width: 0 !important;
   padding-left: calc(1rem + 3px) !important;
 }
