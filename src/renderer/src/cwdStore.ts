@@ -10,14 +10,19 @@ function normKey(p: string): string {
   return p.replace(/\\/g, '/').replace(/\/+$/, '')
 }
 
-// 展示组序：groupOrder 定序；有会话的组或「关掉最后一个会话后保留的空组」才显示
+// 展示组序：groupOrder 定序；有会话的组在前，无会话但保留的空组统一排到最后
 export function orderGroups(sessionKeys: string[], order: string[], emptyKeys: string[]): string[] {
   const present = new Set(sessionKeys)
   const kept = new Set(emptyKeys)
   const seen = new Set<string>()
   const out: string[] = []
   for (const k of order.concat(sessionKeys)) {
-    if (!k || seen.has(k) || (!present.has(k) && !kept.has(k))) continue
+    if (!k || seen.has(k) || !present.has(k)) continue
+    seen.add(k)
+    out.push(k)
+  }
+  for (const k of order.concat(sessionKeys, emptyKeys)) {
+    if (!k || seen.has(k) || !kept.has(k)) continue
     seen.add(k)
     out.push(k)
   }

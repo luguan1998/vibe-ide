@@ -824,6 +824,14 @@ function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
       // CLI 旧版本可能不带 subtype，按 is_error 兜底
       const subtype = msg.subtype || (msg.is_error ? 'error_during_execution' : 'success')
       const session = aiSessions.get(sessionId)
+      // --resume 目标不存在时 CLI 会先吐一条 error result 再退出：不转发给渲染层，
+      // 只打标记交给 exit 分支重置会话，否则 UI 会先闪一帧报错对话再回到空态
+      const resultText = [msg.result, ...(Array.isArray(msg.errors) ? msg.errors : [])]
+        .filter((x: any) => typeof x === 'string').join('\n')
+      if (resultText.includes('No conversation found with session ID')) {
+        if (session) session.resumeTargetMissing = true
+        break
+      }
       // User-initiated cancel: treat result as aborted, not error
       const wasCancelled = session?.cancelRequested
       if (wasCancelled) session!.cancelRequested = false

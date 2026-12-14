@@ -807,6 +807,16 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
       return next
     })
   }
+  const [emptyGroupsCollapsed, setEmptyGroupsCollapsed] = useState(() => {
+    try { return localStorage.getItem('vibe-ide-empty-groups-collapsed') === '1' } catch { return false }
+  })
+  const toggleEmptyGroupsCollapsed = () => {
+    setEmptyGroupsCollapsed(v => {
+      const next = !v
+      try { localStorage.setItem('vibe-ide-empty-groups-collapsed', next ? '1' : '0') } catch {}
+      return next
+    })
+  }
 
   const setCwdMascot = (cwd: string, name: string) => {
     const next = { ...cwdMascots, [cwd]: name }
@@ -939,6 +949,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   const recentDirs = useRecentDirs()
   const favCwds = useFavCwds()
   const prevSessionIdsRef = useRef<Set<string>>(new Set())
+  const didMountRef = useRef(false)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [newName, setNewName] = useState('')
   const [showAppendCmdModal, setShowAppendCmdModal] = useState(false)
@@ -1091,11 +1102,16 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
 
   // Track new sessions to record their cwd as recent directories
   useEffect(() => {
-    for (const s of sessions) {
-      if (!prevSessionIdsRef.current.has(s.id) && !s.sshConnectionId && !s.sshHostId) {
-        cwdStore.addRecentDir(s.cwd)
-      }
+    const added = sessions.filter(s => !prevSessionIdsRef.current.has(s.id) && !s.sshConnectionId && !s.sshHostId)
+    for (const s of added) cwdStore.addRecentDir(s.cwd)
+    if (didMountRef.current && added.length > 0) {
+      setProjectsCollapsed(v => {
+        if (!v) return v
+        try { localStorage.setItem('vibe-ide-projects-collapsed', '0') } catch {}
+        return false
+      })
     }
+    didMountRef.current = true
     prevSessionIdsRef.current = new Set(sessions.map(s => s.id))
   }, [sessions])
 
@@ -1105,7 +1121,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   const emptyGroups = useEmptyGroups()
   // SSH 会话不进 cwd 分组：每个 SSH 会话单独一条，避免远端路径被当成工作区目录
   const sshSessions = useMemo(() => sessions.filter(isSshSession), [sessions])
-  const sessionGroups = useMemo(() => {
+  const { sessionGroups, emptySessionGroups } = useMemo(() => {
     const map = new Map<string, SessionTab[]>()
     for (const s of sessions) {
       if (isSshSession(s)) continue
@@ -1113,7 +1129,12 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
       if (!map.has(key)) map.set(key, [])
       map.get(key)!.push(s)
     }
-    return orderGroups([...map.keys()], groupOrder, emptyGroups).map(cwd => ({ cwd, sessions: map.get(cwd) ?? [] }))
+    const groups = orderGroups([...map.keys()], groupOrder, emptyGroups)
+      .map(cwd => ({ cwd, sessions: map.get(cwd) ?? [] }))
+    return {
+      sessionGroups: groups.filter(g => g.sessions.length > 0),
+      emptySessionGroups: groups.filter(g => g.sessions.length === 0),
+    }
   }, [sessions, groupOrder, emptyGroups])
 
   const groupRefs = useRef<(HTMLDivElement | null)[]>([])
@@ -1662,6 +1683,229 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
     </div>
   )
 
+  const renderGroupCard = (group: { cwd: string; sessions: SessionTab[] }, gi: number | null, spaced: boolean) => {
+    const dirName = cwdTitle(group.cwd)
+    const groupHasActive = activeSessionId && group.sessions.some(s => s.id === activeSessionId)
+    const groupMascotRunning = group.sessions.some(s => agentStatus[s.id] === 'running')
+    const groupMenuAnchor = groupMenu?.cwd === group.cwd ? groupMenu : null
+    return (
+      <div
+        key={group.cwd}
+        ref={el => { if (gi !== null) groupRefs.current[gi] = el }}
+        className={`bg-ide-sidebar border border-ide-border rounded-lg overflow-hidden session-group ${spaced ? 'mt-3' : ''}`}
+        onDragOver={(e) => {
+          if (dragGroupIndex !== null || dragSessionId === null || group.sessions.length === 0) return
+          const dragged = sessions.find(s => s.id === dragSessionId)
+          if (!dragged || sessionGroupKey(dragged) !== group.cwd) return
+          e.preventDefault()
+          e.stopPropagation()
+          const rect = e.currentTarget.getBoundingClientRect()
+          const first = group.sessions[0]
+          const last = group.sessions[group.sessions.length - 1]
+          // 拖到组头部区域 → 插到第一项前；其余空白 → 插到组尾；目标即被拖项时视为无效
+          if (e.clientY < rect.top + 28) {
+            if (first.id === dragSessionId) { setDropSessionId(null); return }
+            setDropSessionId(first.id)
+            setDropBefore(true)
+          } else {
+            if (last.id === dragSessionId) { setDropSessionId(null); return }
+            setDropSessionId(last.id)
+            setDropBefore(false)
+          }
+        }}
+        onDrop={(e) => {
+          if (dragGroupIndex !== null || dragSessionId === null) return
+          e.preventDefault()
+          e.stopPropagation()
+          if (dropSessionId !== null && dropSessionId !== dragSessionId) {
+            onReorderSessionInGroup?.(dragSessionId, dropSessionId, dropBefore)
+          }
+          clearDragState()
+        }}
+      >
+        {/* Folder header */}
+        <div
+          draggable={gi !== null && !!onReorderGroup}
+          className={`group h-7 pl-4 pr-3 shrink-0 select-none flex items-center justify-between border-b border-ide-border text-ide-text-muted cursor-grab active:cursor-grabbing session-group__header ${
+            gi !== null && dragGroupIndex === gi ? 'opacity-40' : ''
+          }`}
+          onDragStart={() => { if (gi !== null) setDragGroupIndex(gi) }}
+          onDragEnd={() => {
+            setDragGroupIndex(null)
+            setDropGroupIndex(null)
+          }}
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span
+              className="relative shrink-0 w-4 h-4 flex items-center justify-center rounded select-none transition-colors cursor-pointer hover:bg-ide-hover"
+              title={t('Edit')}
+              draggable={false}
+              onClick={(e) => {
+                e.stopPropagation()
+                e.preventDefault()
+                setContextMenu(null)
+                setEmptyAreaMenu(null)
+                setCloneSubmenu(null)
+                setGroupQuickNewSubmenu(null)
+                setGroupMenu(null)
+                setEmojiMenu({ x: e.clientX, y: e.clientY, cwd: group.cwd })
+              }}
+            >
+              <PixelMascot
+                seed={group.cwd}
+                name={cwdMascots[group.cwd]}
+                color={mascotColorValue(cwdMascotColors[group.cwd])}
+                active={groupMascotRunning}
+                className="size-3.5"
+              />
+            </span>
+            <span
+              className={`text-xs font-medium truncate min-w-0 cursor-pointer transition-all session-group__path ${
+                groupHasActive || cwdLinkSession === group.cwd ? 'text-ide-text' : 'text-ide-text-muted'
+              } ${
+                cwdLinkSession === group.cwd
+                  ? 'underline bg-ide-accent/15 rounded px-0.5'
+                  : ''
+              }`}
+              title={group.cwd}
+              onMouseEnter={() => setCwdLinkSession(group.cwd)}
+              onMouseLeave={() => setCwdLinkSession(null)}
+              onClick={(e) => {
+                e.stopPropagation()
+                if (cwdLinkSession === group.cwd) {
+                  window.api.file.openExplorer(group.cwd)
+                }
+              }}
+            >{dirName}</span>
+          </div>
+          <div className="flex items-center">
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                setContextMenu(null)
+                setEmptyAreaMenu(null)
+                setCloneSubmenu(null)
+                setGroupQuickNewSubmenu(null)
+                const r = e.currentTarget.getBoundingClientRect()
+                setGroupMenu(groupMenu?.cwd === group.cwd ? null : { x: r.left, y: r.bottom + 4, cwd: group.cwd })
+              }}
+              className="w-5 h-5 rounded text-ide-text-muted opacity-0 group-hover:opacity-100 hover:bg-ide-hover hover:text-ide-text transition-all shrink-0 flex items-center justify-center"
+              title={t('Settings')}
+            >
+              <Ellipsis size={13} />
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                setGroupMenu(null)
+                if (groupQuickNewSubmenuTimerRef.current) { clearTimeout(groupQuickNewSubmenuTimerRef.current); groupQuickNewSubmenuTimerRef.current = null }
+                setGroupQuickNewSubmenu(null)
+                onNewSessionHere?.(group.cwd, newMode)
+              }}
+              onMouseEnter={(e) => {
+                clearTimer(hoverTimerRef)
+                setGroupMenu(null)
+                setHoverPreview(null)
+                if (groupQuickNewSubmenuTimerRef.current) { clearTimeout(groupQuickNewSubmenuTimerRef.current); groupQuickNewSubmenuTimerRef.current = null }
+                const r = e.currentTarget.getBoundingClientRect()
+                setGroupQuickNewSubmenu({ x: r.right + 4, y: r.top, cwd: group.cwd })
+              }}
+              onMouseLeave={() => {
+                groupQuickNewSubmenuTimerRef.current = setTimeout(() => setGroupQuickNewSubmenu(null), 150)
+              }}
+              className="w-5 h-5 rounded text-ide-text-muted opacity-0 group-hover:opacity-100 hover:bg-ide-accent hover:text-white transition-all shrink-0 flex items-center justify-center"
+              title={t('New Session')}
+            >
+              <Plus size={13} />
+            </button>
+            {groupMenuAnchor && (
+              <div
+                className="fixed pointer-events-auto bg-ide-bg border border-ide-border rounded shadow-lg py-1 z-50 min-w-[132px]"
+                ref={groupMenuPos.ref}
+                style={groupMenuPos.style}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
+                  onClick={(e) => {
+                    const headerEl = e.currentTarget.closest('.session-group__header')
+                    const rect = headerEl?.getBoundingClientRect()
+                    const padLeft = headerEl ? parseFloat(getComputedStyle(headerEl).paddingLeft) || 0 : 0
+                    setGroupMenu(null)
+                    setEmojiMenu({ x: rect ? rect.left + padLeft : groupMenuAnchor.x, y: groupMenuAnchor.y, cwd: group.cwd })
+                  }}
+                >
+                  <Pencil size={14} className="text-ide-text-muted" />
+                  <span>{t('Rename')}</span>
+                </button>
+                <button
+                  className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
+                  onClick={() => {
+                    setGroupMenu(null)
+                    window.api.file.openTerminal(group.cwd)
+                  }}
+                >
+                  {renderModeIcon('term')}
+                  <span>{t('Open New Terminal')}</span>
+                </button>
+                <button
+                  className="w-full px-3 py-1.5 text-left text-sm text-ide-danger hover:bg-ide-hover flex items-center gap-2"
+                  onClick={() => {
+                    setGroupMenu(null)
+                    if (group.sessions.length === 0) { cwdStore.removeGroup(group.cwd); return }
+                    setGroupCloseAsk({ cwd: group.cwd, count: group.sessions.length })
+                  }}
+                >
+                  <X size={14} className="text-ide-danger" />
+                  <span>{t('Close Workspace')}</span>
+                </button>
+              </div>
+            )}
+            {groupQuickNewSubmenu && groupQuickNewSubmenu.cwd === group.cwd && (
+              <div
+                className="fixed bg-ide-bg border border-ide-border rounded shadow-lg py-1 z-50 w-[168px]"
+                ref={groupQuickNewSubmenuPos.ref}
+                style={groupQuickNewSubmenuPos.style}
+                onMouseEnter={() => {
+                  if (groupQuickNewSubmenuTimerRef.current) { clearTimeout(groupQuickNewSubmenuTimerRef.current); groupQuickNewSubmenuTimerRef.current = null }
+                }}
+                onMouseLeave={() => setGroupQuickNewSubmenu(null)}
+              >
+                {newModesSorted.map(mode => renderNewModeItem(mode, (m) => {
+                  if (onNewSessionHere) onNewSessionHere(group.cwd, m)
+                  setGroupQuickNewSubmenu(null)
+                }))}
+                <button
+                  className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
+                  onClick={() => { setGroupQuickNewSubmenu(null); setShowNewModeModal(true) }}
+                >
+                  <Heart size={14} className="text-ide-text-muted shrink-0" />
+                  <span>{t('Preference')}</span>
+                  <span className="ml-auto w-3.5 h-3.5 shrink-0" />
+                </button>
+                <div className="border-t border-ide-border my-1" />
+                <button
+                  className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
+                  onClick={() => { onNewTermCommand?.(group.cwd, 'git pull'); setGroupQuickNewSubmenu(null) }}
+                >
+                  <ArrowDownToLine size={14} className="text-ide-accent shrink-0" />
+                  <span className="font-mono truncate">git pull</span>
+                  <span className="ml-auto w-3.5 h-3.5 shrink-0" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        {/* Sessions under this folder */}
+        <div>
+        {group.sessions.map((session) => {
+          return renderSessionItem(session, { showCwd: false, outerClass: 'pl-4 pr-3 py-1 cursor-grab active:cursor-grabbing transition-colors min-h-[44px] h-auto', nameClass: 'line-clamp-2 break-all', minHeightClass: 'min-h-[44px]' })
+        })}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div ref={panelRef} className={`flex flex-col relative session-panel${compact ? '' : ' h-full'}`} style={{ fontFamily: 'var(--ide-session-font)' }}>
       {/* App 信息行：放在 .session-panel 内部，好让各主题既有的面板底（玻璃/贴图）自动覆盖到这一栏 */}
@@ -1798,228 +2042,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
             {t('No sessions yet')}
           </div>
         ) : (
-          sessionGroups.map((group, gi) => {
-            const dirName = cwdTitle(group.cwd)
-            const groupHasActive = activeSessionId && group.sessions.some(s => s.id === activeSessionId)
-            const groupMascotRunning = group.sessions.some(s => agentStatus[s.id] === 'running')
-            const groupMenuAnchor = groupMenu?.cwd === group.cwd ? groupMenu : null
-            return (
-              <div
-                key={group.cwd}
-                ref={el => { groupRefs.current[gi] = el }}
-                className={`bg-ide-sidebar border border-ide-border rounded-lg overflow-hidden session-group ${gi > 0 ? 'mt-3' : ''}`}
-                onDragOver={(e) => {
-                  if (dragGroupIndex !== null || dragSessionId === null || group.sessions.length === 0) return
-                  const dragged = sessions.find(s => s.id === dragSessionId)
-                  if (!dragged || sessionGroupKey(dragged) !== group.cwd) return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  const rect = e.currentTarget.getBoundingClientRect()
-                  const first = group.sessions[0]
-                  const last = group.sessions[group.sessions.length - 1]
-                  // 拖到组头部区域 → 插到第一项前；其余空白 → 插到组尾；目标即被拖项时视为无效
-                  if (e.clientY < rect.top + 28) {
-                    if (first.id === dragSessionId) { setDropSessionId(null); return }
-                    setDropSessionId(first.id)
-                    setDropBefore(true)
-                  } else {
-                    if (last.id === dragSessionId) { setDropSessionId(null); return }
-                    setDropSessionId(last.id)
-                    setDropBefore(false)
-                  }
-                }}
-                onDrop={(e) => {
-                  if (dragGroupIndex !== null || dragSessionId === null) return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  if (dropSessionId !== null && dropSessionId !== dragSessionId) {
-                    onReorderSessionInGroup?.(dragSessionId, dropSessionId, dropBefore)
-                  }
-                  clearDragState()
-                }}
-              >
-                {/* Folder header */}
-                <div
-                  draggable={!!onReorderGroup}
-                  className={`group h-7 pl-4 pr-3 shrink-0 select-none flex items-center justify-between border-b border-ide-border text-ide-text-muted cursor-grab active:cursor-grabbing session-group__header ${
-                    dragGroupIndex === gi ? 'opacity-40' : ''
-                  }`}
-                  onDragStart={() => { setDragGroupIndex(gi) }}
-                  onDragEnd={() => {
-                    setDragGroupIndex(null)
-                    setDropGroupIndex(null)
-                  }}
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span
-                      className="relative shrink-0 w-4 h-4 flex items-center justify-center rounded select-none transition-colors cursor-pointer hover:bg-ide-hover"
-                      title={t('Edit')}
-                      draggable={false}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        e.preventDefault()
-                        setContextMenu(null)
-                        setEmptyAreaMenu(null)
-                        setCloneSubmenu(null)
-                        setGroupQuickNewSubmenu(null)
-                        setGroupMenu(null)
-                        setEmojiMenu({ x: e.clientX, y: e.clientY, cwd: group.cwd })
-                      }}
-                    >
-                      <PixelMascot
-                        seed={group.cwd}
-                        name={cwdMascots[group.cwd]}
-                        color={mascotColorValue(cwdMascotColors[group.cwd])}
-                        active={groupMascotRunning}
-                        className="size-3.5"
-                      />
-                    </span>
-                    <span
-                      className={`text-xs font-medium truncate min-w-0 cursor-pointer transition-all session-group__path ${
-                        groupHasActive || cwdLinkSession === group.cwd ? 'text-ide-text' : 'text-ide-text-muted'
-                      } ${
-                        cwdLinkSession === group.cwd
-                          ? 'underline bg-ide-accent/15 rounded px-0.5'
-                          : ''
-                      }`}
-                      title={group.cwd}
-                      onMouseEnter={() => setCwdLinkSession(group.cwd)}
-                      onMouseLeave={() => setCwdLinkSession(null)}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        if (cwdLinkSession === group.cwd) {
-                          window.api.file.openExplorer(group.cwd)
-                        }
-                      }}
-                    >{dirName}</span>
-                  </div>
-                  <div className="flex items-center">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setContextMenu(null)
-                        setEmptyAreaMenu(null)
-                        setCloneSubmenu(null)
-                        setGroupQuickNewSubmenu(null)
-                        const r = e.currentTarget.getBoundingClientRect()
-                        setGroupMenu(groupMenu?.cwd === group.cwd ? null : { x: r.left, y: r.bottom + 4, cwd: group.cwd })
-                      }}
-                      className="w-5 h-5 rounded text-ide-text-muted opacity-0 group-hover:opacity-100 hover:bg-ide-hover hover:text-ide-text transition-all shrink-0 flex items-center justify-center"
-                      title={t('Settings')}
-                    >
-                      <Ellipsis size={13} />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setGroupMenu(null)
-                        if (groupQuickNewSubmenuTimerRef.current) { clearTimeout(groupQuickNewSubmenuTimerRef.current); groupQuickNewSubmenuTimerRef.current = null }
-                        setGroupQuickNewSubmenu(null)
-                        onNewSessionHere?.(group.cwd, newMode)
-                      }}
-                      onMouseEnter={(e) => {
-                        clearTimer(hoverTimerRef)
-                        setGroupMenu(null)
-                        setHoverPreview(null)
-                        if (groupQuickNewSubmenuTimerRef.current) { clearTimeout(groupQuickNewSubmenuTimerRef.current); groupQuickNewSubmenuTimerRef.current = null }
-                        const r = e.currentTarget.getBoundingClientRect()
-                        setGroupQuickNewSubmenu({ x: r.right + 4, y: r.top, cwd: group.cwd })
-                      }}
-                      onMouseLeave={() => {
-                        groupQuickNewSubmenuTimerRef.current = setTimeout(() => setGroupQuickNewSubmenu(null), 150)
-                      }}
-                      className="w-5 h-5 rounded text-ide-text-muted opacity-0 group-hover:opacity-100 hover:bg-ide-accent hover:text-white transition-all shrink-0 flex items-center justify-center"
-                      title={t('New Session')}
-                    >
-                      <Plus size={13} />
-                    </button>
-                    {groupMenuAnchor && (
-                      <div
-                        className="fixed pointer-events-auto bg-ide-bg border border-ide-border rounded shadow-lg py-1 z-50 min-w-[132px]"
-                        ref={groupMenuPos.ref}
-                        style={groupMenuPos.style}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
-                          onClick={(e) => {
-                            const headerEl = e.currentTarget.closest('.session-group__header')
-                            const rect = headerEl?.getBoundingClientRect()
-                            const padLeft = headerEl ? parseFloat(getComputedStyle(headerEl).paddingLeft) || 0 : 0
-                            setGroupMenu(null)
-                            setEmojiMenu({ x: rect ? rect.left + padLeft : groupMenuAnchor.x, y: groupMenuAnchor.y, cwd: group.cwd })
-                          }}
-                        >
-                          <Pencil size={14} className="text-ide-text-muted" />
-                          <span>{t('Rename')}</span>
-                        </button>
-                        <button
-                          className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
-                          onClick={() => {
-                            setGroupMenu(null)
-                            window.api.file.openTerminal(group.cwd)
-                          }}
-                        >
-                          {renderModeIcon('term')}
-                          <span>{t('Open New Terminal')}</span>
-                        </button>
-                        <button
-                          className="w-full px-3 py-1.5 text-left text-sm text-ide-danger hover:bg-ide-hover flex items-center gap-2"
-                          onClick={() => {
-                            setGroupMenu(null)
-                            if (group.sessions.length === 0) { cwdStore.removeGroup(group.cwd); return }
-                            setGroupCloseAsk({ cwd: group.cwd, count: group.sessions.length })
-                          }}
-                        >
-                          <X size={14} className="text-ide-danger" />
-                          <span>{t('Close Workspace')}</span>
-                        </button>
-                      </div>
-                    )}
-                    {groupQuickNewSubmenu && groupQuickNewSubmenu.cwd === group.cwd && (
-                      <div
-                        className="fixed bg-ide-bg border border-ide-border rounded shadow-lg py-1 z-50 w-[168px]"
-                        ref={groupQuickNewSubmenuPos.ref}
-                        style={groupQuickNewSubmenuPos.style}
-                        onMouseEnter={() => {
-                          if (groupQuickNewSubmenuTimerRef.current) { clearTimeout(groupQuickNewSubmenuTimerRef.current); groupQuickNewSubmenuTimerRef.current = null }
-                        }}
-                        onMouseLeave={() => setGroupQuickNewSubmenu(null)}
-                      >
-                        {newModesSorted.map(mode => renderNewModeItem(mode, (m) => {
-                          if (onNewSessionHere) onNewSessionHere(group.cwd, m)
-                          setGroupQuickNewSubmenu(null)
-                        }))}
-                        <button
-                          className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
-                          onClick={() => { setGroupQuickNewSubmenu(null); setShowNewModeModal(true) }}
-                        >
-                          <Heart size={14} className="text-ide-text-muted shrink-0" />
-                          <span>{t('Preference')}</span>
-                          <span className="ml-auto w-3.5 h-3.5 shrink-0" />
-                        </button>
-                        <div className="border-t border-ide-border my-1" />
-                        <button
-                          className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
-                          onClick={() => { onNewTermCommand?.(group.cwd, 'git pull'); setGroupQuickNewSubmenu(null) }}
-                        >
-                          <ArrowDownToLine size={14} className="text-ide-accent shrink-0" />
-                          <span className="font-mono truncate">git pull</span>
-                          <span className="ml-auto w-3.5 h-3.5 shrink-0" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                {/* Sessions under this folder */}
-                <div>
-                {group.sessions.map((session) => {
-                  return renderSessionItem(session, { showCwd: false, outerClass: 'pl-4 pr-3 py-1 cursor-grab active:cursor-grabbing transition-colors min-h-[44px] h-auto', nameClass: 'line-clamp-2 break-all', minHeightClass: 'min-h-[44px]' })
-                })}
-                </div>
-              </div>
-            )
-          })
+          sessionGroups.map((group, gi) => renderGroupCard(group, gi, gi > 0))
         )}
         {dropGroupIndex !== null && dropGroupIndex === sessionGroups.length && dropGroupIndex !== dragGroupIndex && (
           <div className="session-drop-tail mt-1" />
@@ -2028,7 +2051,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
           <div className="group-drop-overlay" style={{ top: groupMarkerTop }} />
         )}
         {/* 悬停列表空白处才浮出：新建工作区（虚线框），占位常在避免 hover 时列表跳动；显隐判定见 globals.css */}
-        {sessionGroups.length > 0 && (
+        {(sessionGroups.length > 0 || emptySessionGroups.length > 0) && (
           <div className="session-panel__new-workspace pt-2 transition-opacity">
             <div className="h-8 flex items-stretch rounded-lg border border-dashed border-ide-border hover:border-ide-accent overflow-hidden transition-colors">
               <button
@@ -2049,6 +2072,20 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
             </div>
           </div>
         )}
+        </div>
+      )}
+
+      <div className="mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
+        <button onClick={toggleEmptyGroupsCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
+          <span className="shrink-0 w-4 h-4 flex items-center justify-center">
+            {emptyGroupsCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+          </span>
+          <span>{t('No Sessions')}</span>
+        </button>
+      </div>
+      {!emptyGroupsCollapsed && emptySessionGroups.length > 0 && (
+        <div className="mb-2 overflow-y-auto max-h-[30%] shrink-0 flex flex-col pb-1 session-panel__list session-panel__empty-groups">
+          {emptySessionGroups.map((group, i) => renderGroupCard(group, null, i > 0))}
         </div>
       )}
 

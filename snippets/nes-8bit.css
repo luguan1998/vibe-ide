@@ -92,9 +92,6 @@ html, body, #root {
   margin-top: 0.5rem !important;
 }
 /* 组间距 — app 默认 mt-3(12px) 被标题栏的 -0.6rem 上提吃掉大半，视觉上几乎贴住 */
-.session-group + .session-group {
-  margin-top: 1.25rem !important;
-}
 /* 分组标题栏 — 嵌在上边框上（仿 nes-container with-title）
    左沿对齐组内会话行图标：标题 x = 2px 边框 + margin-left + 6.4px padding，须 = 行内 2px 边框 + 18px padding（改一处必须同改 .session-item 的 padding-left） */
 .session-group__header {

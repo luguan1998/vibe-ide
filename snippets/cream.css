@@ -97,7 +97,6 @@
 
 /* 会话分组 — 平头小标题（cream 风格，无大写无背景）*/
 .session-group { border: none !important; background: transparent !important; }
-.session-group + .session-group { margin-top: 4px !important; }
 .session-group__header { border: none !important; background: transparent !important; }
 .session-group__header > div:first-child {
   border: none !important;

@@ -770,6 +770,9 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
 .session-group + .session-group {
   margin-top: 4px;
 }
+.session-panel__empty-groups .session-group + .session-group {
+  margin-top: 2px;
+}
 .session-group__header {
   position: relative;
   height: 34px;

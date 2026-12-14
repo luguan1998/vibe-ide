@@ -3122,7 +3122,7 @@ export default function App() {
   const sessionActivityAt = useCallback((s: SessionTab) => (
     agentStatus[s.id] === 'running' ? Number.MAX_SAFE_INTEGER : (idleSinceMap[s.id] ?? s.createdAt)
   ), [agentStatus, idleSinceMap])
-  // 空白处整理：各组清理默认命名会话并按最近回复时间倒序；整理后无会话的 cwd 排到最前，其余组相对顺序不变
+  // 空白处整理：各组清理默认命名会话并按最近回复时间倒序；整理后无会话的 cwd 排到最后，其余组相对顺序不变
   const handleTidyAllSessions = useCallback(async () => {
     const all = sessionsRef.current
     const idSet = new Set(
@@ -3134,7 +3134,7 @@ export default function App() {
     const present = new Set(all.filter(s => !idSet.has(s.id)).map(sessionGroupKey))
     const empty = effectiveGroupOrder.filter(k => !present.has(k))
     const extras = [...present].filter(k => !effectiveGroupOrder.includes(k))
-    const nextOrder = [...empty, ...effectiveGroupOrder.filter(k => present.has(k)), ...extras]
+    const nextOrder = [...effectiveGroupOrder.filter(k => present.has(k)), ...extras, ...empty]
     for (const k of empty) cwdStore.keepEmptyGroup(k)
     setSessions(prev => {
       const grouped = new Map<string, SessionTab[]>()

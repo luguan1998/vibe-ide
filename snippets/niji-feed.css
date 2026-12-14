@@ -123,9 +123,6 @@
   border: none !important;
   background: transparent !important;
 }
-.session-group + .session-group {
-  margin-top: 10px !important;
-}
 .session-group__header {
   border: none !important;
   background: transparent !important;
