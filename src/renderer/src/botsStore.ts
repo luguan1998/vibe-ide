@@ -161,7 +161,7 @@ export const botsStore = {
   },
   setResumeSessionId(id: string, resumeSessionId: string): void {
     const bot = bots.find(b => b.id === id)
-    if (!bot || bot.resumeSessionId) return
+    if (!bot || bot.resumeSessionId === resumeSessionId) return
     emit(bots.map(b => (b.id === id ? { ...b, resumeSessionId } : b)))
   },
   setCwdIfEmpty(id: string, cwd: string): void {

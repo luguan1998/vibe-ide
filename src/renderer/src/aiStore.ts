@@ -1,5 +1,7 @@
 import { useSyncExternalStore, useCallback } from 'react'
 import type { AiBackend, AiMessage, AiSessionState, AiSlashCommand, AiPermissionMode, AiPermissionRequest, UserTurn, AiBotCreateOptions } from '@shared/types'
+import { BOT_CONTEXT_WINDOW_TURNS, BOT_CONTEXT_PRESSURE_PERCENT } from '@shared/types'
+import { botsStore } from './botsStore'
 
 // ── 纯函数 & 常量(从 AiTab.tsx 抽出,供 store 与组件共用)──
 
@@ -212,6 +214,21 @@ export function readAiCliConfig(): { cliCommand?: string; configDir?: string } {
   }
 }
 
+const rotatingBotSessions = new Set<string>()
+
+async function rotateBotSession(sid: string): Promise<void> {
+  rotatingBotSessions.add(sid)
+  aiStore.updateSession(sid, (s) => ({ ...s, ready: false, contextPercent: null }))
+  try {
+    const res = await window.api.ai.rotateBot(sid)
+    if (!res?.success) aiStore.updateSession(sid, (s) => ({ ...s, ready: true }))
+  } catch {
+    aiStore.updateSession(sid, (s) => ({ ...s, ready: true }))
+  } finally {
+    rotatingBotSessions.delete(sid)
+  }
+}
+
 export const aiStore = {
   subscribe(cb: () => void) {
     listeners.add(cb)
@@ -250,7 +267,14 @@ export const aiStore = {
     const cwd = sessionStates[sid]?.cwd
     if (!cwd) return
     window.api.ai.listUserTurns(sid, cwd).then((turns: UserTurn[]) => {
-      aiStore.updateSession(sid, (s) => ({ ...s, userTurns: turns || [] }))
+      const list = turns || []
+      aiStore.updateSession(sid, (s) => ({ ...s, userTurns: list }))
+      if (!botsStore.getBot(sid)) return
+      const st = sessionStates[sid]
+      if (!st || !st.ready || st.busy || rotatingBotSessions.has(sid)) return
+      const full = list.length >= BOT_CONTEXT_WINDOW_TURNS
+      const pressured = (st.contextPercent ?? 0) >= BOT_CONTEXT_PRESSURE_PERCENT
+      if (full || pressured) void rotateBotSession(sid)
     }).catch(() => { /* ignore */ })
   },
   // 斜杠/+ 菜单打开时按需扫盘（CLI 空会话不发 init，slash_commands 拿不到）。
