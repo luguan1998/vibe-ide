@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  AlertCircle, Bell, CheckCircle2, Clock3, Loader2, Mail, Minus,
+  AlertCircle, Bell, CheckCircle2, Clock3, Mail, Minus,
   Pause, Pencil, Play, Plus, Radio, Sparkles, Trash2, Zap,
 } from 'lucide-react'
 import type { BotMailboxInfo } from '@shared/types'
@@ -64,8 +64,30 @@ function scheduleText(trigger: BotTrigger, t: (k: string) => string): string {
   return t('Weekly at {time}').replace('{time}', s.time || '09:00')
 }
 
+function schedulePeriod(s: TriggerSchedule): number {
+  if (s.preset === 'minutes') return (s.interval || 30) * 60_000
+  if (s.preset === 'hours') return (s.interval || 1) * 3_600_000
+  if (s.preset === 'daily') return 86_400_000
+  return 7 * 86_400_000
+}
+
+function formatRemaining(ms: number): string {
+  const mins = Math.ceil(ms / 60000)
+  if (mins < 60) return `${Math.max(1, mins)}m`
+  const hours = Math.round(mins / 60)
+  if (hours < 48) return `${hours}h`
+  return `${Math.round(hours / 24)}d`
+}
+
+const TRIGGER_TONE: Record<TriggerKind, string> = {
+  schedule: 'var(--ide-accent)',
+  once: 'var(--ide-warning)',
+  session: 'var(--ide-success)',
+  external: 'var(--ide-text-muted)',
+}
+
 function statusMeta(trigger: BotTrigger, t: (k: string) => string) {
-  if (trigger.lastStatus === 'running') return { icon: <Loader2 size={10} className="animate-spin" />, text: t('Running'), tone: 'text-ide-accent' }
+  if (trigger.lastStatus === 'running') return { icon: <span className="bot-status-dot" />, text: t('Running'), tone: 'text-ide-accent' }
   if (trigger.lastStatus === 'done') return { icon: <CheckCircle2 size={10} />, text: t('Done'), tone: 'text-ide-success' }
   if (trigger.lastStatus === 'failed') return { icon: <AlertCircle size={10} />, text: t('Failed'), tone: 'text-ide-danger' }
   if (trigger.lastStatus === 'missed') return { icon: <Clock3 size={10} />, text: t('Missed'), tone: 'text-ide-warning' }
@@ -107,7 +129,8 @@ function SectionHeader({ title, count, action }: { title: string; count: number;
 function WaitCard({ wait, onEdit }: { wait: BotWait; onEdit: () => void }) {
   const { t } = useI18n()
   return (
-    <div className="group rounded-xl border border-ide-border/60 bg-ide-bg/30 px-2.5 py-2 hover:border-ide-border hover:bg-ide-hover/30 transition-colors">
+    <div className="bot-quest-card group px-2.5 py-2">
+      <span className="bot-quest-card__bar" style={{ background: 'rgb(var(--ide-accent) / 0.85)' }} />
       <div className="flex items-start gap-2">
         <span className="mt-0.5 w-6 h-6 rounded-lg bg-ide-accent/10 text-ide-accent flex items-center justify-center shrink-0">
           <Radio size={12} className={wait.enabled ? 'animate-pulse' : 'opacity-50'} />
@@ -137,9 +160,10 @@ function WaitCard({ wait, onEdit }: { wait: BotWait; onEdit: () => void }) {
   )
 }
 
-function TriggerCard({ bot, trigger, onEdit, onDelete }: {
+function TriggerCard({ bot, trigger, now, onEdit, onDelete }: {
   bot: Bot
   trigger: BotTrigger
+  now: number
   onEdit: () => void
   onDelete: () => void
 }) {
@@ -153,9 +177,14 @@ function TriggerCard({ bot, trigger, onEdit, onDelete }: {
       : trigger.kind === 'once'
         ? formatAt(trigger.runAt)
         : scheduleText(trigger, t)
+  const period = trigger.schedule ? schedulePeriod(trigger.schedule) : 0
+  const remainMs = trigger.kind === 'schedule' && trigger.nextRunAt ? trigger.nextRunAt - now : 0
+  const showProgress = trigger.enabled && trigger.kind === 'schedule' && !!trigger.nextRunAt && period > 0
+  const progress = showProgress ? Math.max(0, Math.min(1, 1 - remainMs / period)) : 0
 
   return (
-    <div className={`group rounded-xl border bg-ide-bg/30 px-2.5 py-2 transition-colors ${trigger.enabled ? 'border-ide-border/60 hover:border-ide-border hover:bg-ide-hover/30' : 'border-ide-border/40 opacity-60 hover:opacity-80'}`}>
+    <div className={`bot-quest-card group px-2.5 py-2${trigger.enabled ? '' : ' bot-quest-card--off'}`}>
+      <span className="bot-quest-card__bar" style={{ background: `rgb(${TRIGGER_TONE[trigger.kind]} / 0.85)` }} />
       <div className="flex items-start gap-2">
         <span className={`mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${trigger.enabled ? 'bg-ide-accent/10 text-ide-accent' : 'bg-ide-hover text-ide-text-muted'}`}>
           <TriggerIcon kind={trigger.kind} />
@@ -175,7 +204,10 @@ function TriggerCard({ bot, trigger, onEdit, onDelete }: {
               <span>{trigger.enabled ? t('Waiting for next run') : t('Paused')}</span>
             )}
             {trigger.enabled && trigger.kind === 'schedule' && trigger.nextRunAt && (
-              <span className="truncate">· {t('Next {time}').replace('{time}', formatAt(trigger.nextRunAt))}</span>
+              <span className="truncate">
+                · {t('Next {time}').replace('{time}', formatAt(trigger.nextRunAt))}
+                {remainMs > 0 ? ` · ${t('in {time}').replace('{time}', formatRemaining(remainMs))}` : ''}
+              </span>
             )}
           </div>
         </div>
@@ -201,6 +233,13 @@ function TriggerCard({ bot, trigger, onEdit, onDelete }: {
           />
         </div>
       </div>
+      {showProgress && (
+        <div className="mt-1.5 pl-8">
+          <div className="h-0.5 rounded-full bg-ide-border/50 overflow-hidden">
+            <div className="h-full rounded-full bg-ide-accent/70 transition-[width] duration-500" style={{ width: `${Math.round(progress * 100)}%` }} />
+          </div>
+        </div>
+      )}
       {trigger.lastMessage && (
         <div className="mt-1.5 pl-8 text-[11px] text-ide-text-muted/70 truncate">{trigger.lastMessage}</div>
       )}
@@ -699,7 +738,13 @@ export function BotAutomationPanel({ bot, sessions }: { bot: Bot; sessions: Sess
   const paused = !!bot.automationPaused
   const [editing, setEditing] = useState<{ trigger?: BotTrigger; wait?: BotWait } | null>(null)
   const [mailbox, setMailbox] = useState<BotMailboxInfo | null>(null)
+  const [now, setNow] = useState(() => Date.now())
   const activeCount = triggers.filter(x => x.enabled).length + waits.filter(x => x.enabled).length
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 15000)
+    return () => clearInterval(id)
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -759,6 +804,7 @@ export function BotAutomationPanel({ bot, sessions }: { bot: Bot; sessions: Sess
                   key={x.id}
                   bot={bot}
                   trigger={x}
+                  now={now}
                   onEdit={() => setEditing({ trigger: x })}
                   onDelete={() => botsStore.removeTrigger(bot.id, x.id)}
                 />
@@ -768,9 +814,9 @@ export function BotAutomationPanel({ bot, sessions }: { bot: Bot; sessions: Sess
         )}
 
         {waits.length === 0 && triggers.length === 0 && (
-          <div className="mx-1 mt-2 rounded-xl border border-dashed border-ide-border/70 px-4 py-8 flex flex-col items-center text-center gap-2">
-            <div className="w-10 h-10 rounded-full bg-ide-accent/10 text-ide-accent flex items-center justify-center">
-              <Sparkles size={18} />
+          <div className="mx-1 mt-2 rounded-2xl border border-dashed border-ide-border/70 bg-ide-bg/20 px-4 py-9 flex flex-col items-center text-center gap-2">
+            <div className="w-12 h-12 rounded-2xl bg-ide-accent/10 text-ide-accent flex items-center justify-center ring-1 ring-inset ring-ide-accent/20 shadow-sm">
+              <Sparkles size={20} />
             </div>
             <div className="text-sm text-ide-text">{t('No automation yet')}</div>
             <div className="max-w-[260px] text-[11px] leading-relaxed text-ide-text-muted">

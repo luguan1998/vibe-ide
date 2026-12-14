@@ -122,8 +122,8 @@ function PermissionBlock({ sessionId, pending, onOpenSession }: {
       <div className="flex items-start gap-1.5">
         <AlertTriangle size={11} className="mt-0.5 shrink-0 text-ide-warning" />
         <div className="min-w-0 flex-1">
-          <div className="text-[12px] font-medium text-ide-warning">{pending.tool}</div>
-          {detail && <div className="mt-0.5 text-[12px] text-ide-text-muted break-all line-clamp-2">{detail}</div>}
+          <div className="text-[11px] font-medium text-ide-warning">{pending.tool}</div>
+          {detail && <div className="mt-0.5 text-[11px] text-ide-text-muted break-all line-clamp-2">{detail}</div>}
         </div>
       </div>
       <div className="mt-1.5 flex items-center gap-1">
@@ -131,13 +131,13 @@ function PermissionBlock({ sessionId, pending, onOpenSession }: {
           <>
             <button
               onClick={() => aiStore.handlePermissionResponse(sessionId, pending.requestId, true, pending.tool, pending.toolInput)}
-              className="px-2 py-0.5 rounded text-[12px] bg-ide-accent text-white hover:bg-ide-accent-hover transition-colors"
+              className="px-2 py-0.5 rounded text-[11px] bg-ide-accent text-white hover:bg-ide-accent-hover transition-colors"
             >
               {t('Allow')}
             </button>
             <button
               onClick={() => aiStore.handlePermissionResponse(sessionId, pending.requestId, false, pending.tool, pending.toolInput)}
-              className="px-2 py-0.5 rounded text-[12px] text-ide-text-muted hover:text-ide-danger hover:bg-ide-danger/10 transition-colors"
+              className="px-2 py-0.5 rounded text-[11px] text-ide-text-muted hover:text-ide-danger hover:bg-ide-danger/10 transition-colors"
             >
               {t('Deny')}
             </button>
@@ -145,7 +145,7 @@ function PermissionBlock({ sessionId, pending, onOpenSession }: {
         )}
         <button
           onClick={() => onOpenSession(sessionId)}
-          className="px-2 py-0.5 rounded text-[12px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+          className="px-2 py-0.5 rounded text-[11px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
         >
           {t('Open')}
         </button>
@@ -168,7 +168,8 @@ function TaskCard({ view, agentStatus, summaryByPath, onOpenSession, onStop }: {
   const branch = meta?.branch || first.worktreeBranch || ''
   const repo = baseName(meta?.repoRoot || first.cwd)
   return (
-    <div className="group rounded-lg border border-ide-border/60 bg-ide-bg/30 hover:bg-ide-hover/30 transition-colors overflow-hidden">
+    <div className="group bot-quest-card">
+      <span className="bot-quest-card__bar" style={{ background: `rgb(${view.status === 'needs' ? 'var(--ide-warning)' : view.status === 'running' ? 'var(--ide-accent)' : 'var(--ide-text-muted)'} / ${view.status === 'idle' ? 0.35 : 0.85})` }} />
       <div className="flex items-start gap-2 px-2 py-1.5">
         <span className="mt-0.5 shrink-0 w-4 flex items-center justify-center">
           {view.status === 'needs'
@@ -181,20 +182,20 @@ function TaskCard({ view, agentStatus, summaryByPath, onOpenSession, onStop }: {
         </span>
         <button onClick={() => onOpenSession(first.id)} className="flex-1 min-w-0 text-left">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="truncate text-sm text-ide-text">{view.title}</span>
+            <span className="truncate text-xs font-medium text-ide-text">{view.title}</span>
           </div>
-          <div className="truncate text-[12px] text-ide-text-muted">
+          <div className="truncate text-[11px] text-ide-text-muted">
             {repo}{branch ? ` · ${branch}` : ''}
           </div>
           {view.runningTool && (
-            <div className="mt-0.5 flex items-center gap-1 text-[12px] text-ide-accent">
+            <div className="mt-0.5 flex items-center gap-1 text-[11px] text-ide-accent">
               <Loader2 size={9} className="animate-spin" />
               <span className="truncate">{view.runningTool.tool}</span>
               <span className="shrink-0 text-ide-text-muted">{Math.max(1, Math.round(view.runningTool.elapsed))}s</span>
             </div>
           )}
           {(view.filesCount > 0 || view.context !== null || !!formatCost(view.cost)) && (
-            <div className="mt-0.5 flex items-center gap-2 text-[12px] text-ide-text-muted">
+            <div className="mt-0.5 flex items-center gap-2 text-[11px] text-ide-text-muted">
               {view.filesCount > 0 && (
                 <span>
                   {view.filesCount} {t('files')}
@@ -276,16 +277,16 @@ function ReviewSection({ summaries, sessions, onOpenSession, onOpenDiff, onRefre
     >
       <div className="space-y-1">
         {rows.length === 0 && (
-          <div className="px-2 py-1 text-[12px] text-ide-text-muted">{t('No changes')}</div>
+          <div className="px-2 py-1 text-[11px] text-ide-text-muted">{t('No changes')}</div>
         )}
         {conflicts.size > 0 && (
-          <div className="mx-1 flex items-center gap-1.5 rounded-md border border-ide-warning/40 bg-ide-warning/5 px-2 py-1 text-[12px] text-ide-warning">
+          <div className="mx-1 flex items-center gap-1.5 rounded-md border border-ide-warning/40 bg-ide-warning/5 px-2 py-1 text-[11px] text-ide-warning">
             <AlertTriangle size={11} className="shrink-0" />
             {t('{n} files changed in multiple worktrees').replace('{n}', String(conflicts.size))}
           </div>
         )}
         {sharedCount > 0 && (
-          <div className="mx-1 flex items-center gap-1.5 rounded-md border border-ide-warning/40 bg-ide-warning/5 px-2 py-1 text-[12px] text-ide-warning">
+          <div className="mx-1 flex items-center gap-1.5 rounded-md border border-ide-warning/40 bg-ide-warning/5 px-2 py-1 text-[11px] text-ide-warning">
             <AlertTriangle size={11} className="shrink-0" />
             {t('{n} workspaces shared by multiple sessions').replace('{n}', String(sharedCount))}
           </div>
@@ -299,10 +300,10 @@ function ReviewSection({ summaries, sessions, onOpenSession, onOpenDiff, onRefre
                 className="w-full flex items-center gap-1.5 px-2 py-1.5 text-left hover:bg-ide-hover transition-colors"
               >
                 <FolderGit2 size={11} className="shrink-0 text-ide-text-muted" />
-                <span className="truncate text-[12px] text-ide-text">{baseName(sum.repoRoot)}</span>
-                {sum.branch && <span className="shrink-0 text-[12px] text-ide-text-muted">{sum.branch}</span>}
+                <span className="truncate text-[11px] text-ide-text">{baseName(sum.repoRoot)}</span>
+                {sum.branch && <span className="shrink-0 text-[11px] text-ide-text-muted">{sum.branch}</span>}
                 <div className="flex-1" />
-                <span className="shrink-0 text-[12px] text-ide-text-muted">
+                <span className="shrink-0 text-[11px] text-ide-text-muted">
                   {sum.filesCount} {t('files')}
                   <span className="text-ide-success"> +{sum.additions}</span>
                   <span className="text-ide-danger"> -{sum.deletions}</span>
@@ -324,7 +325,7 @@ function ReviewSection({ summaries, sessions, onOpenSession, onOpenDiff, onRefre
                     className="w-full flex items-center gap-1.5 pl-5 pr-2 py-0.5 text-left hover:bg-ide-hover transition-colors disabled:cursor-default"
                   >
                     <FileDiff size={10} className="shrink-0 text-ide-text-muted" />
-                    <span className="truncate text-[12px] text-ide-text-muted">{f.path}</span>
+                    <span className="truncate text-[11px] text-ide-text-muted">{f.path}</span>
                     <div className="flex-1" />
                     {f.additions > 0 && <span className="shrink-0 text-[11px] text-ide-success">+{f.additions}</span>}
                     {f.deletions > 0 && <span className="shrink-0 text-[11px] text-ide-danger">-{f.deletions}</span>}
@@ -370,7 +371,7 @@ function ActivitySection({ events, sessions }: { events: BotActivityEvent[]; ses
       action={rows.length > 0 ? (
         <button
           onClick={() => setClearedAt(Date.now())}
-          className="text-[12px] text-ide-text-muted hover:text-ide-text transition-colors"
+          className="text-[11px] text-ide-text-muted hover:text-ide-text transition-colors"
         >
           {t('Clear')}
         </button>
@@ -378,10 +379,10 @@ function ActivitySection({ events, sessions }: { events: BotActivityEvent[]; ses
     >
       <div className="space-y-px">
         {rows.length === 0 && (
-          <div className="px-2 py-1 text-[12px] text-ide-text-muted">{t('No activity yet')}</div>
+          <div className="px-2 py-1 text-[11px] text-ide-text-muted">{t('No activity yet')}</div>
         )}
         {rows.map((ev, i) => (
-          <div key={`${ev.ts}-${ev.sessionId}-${i}`} className="flex items-center gap-1.5 px-2 py-0.5 text-[12px]">
+          <div key={`${ev.ts}-${ev.sessionId}-${i}`} className="flex items-center gap-1.5 px-2 py-0.5 text-[11px]">
             <span className={`w-1 h-1 rounded-full shrink-0 ${
               ev.kind === 'turn_end' ? 'bg-ide-success/60'
                 : ev.kind === 'process_exit' ? 'bg-ide-danger/60'
@@ -489,24 +490,35 @@ export function DispatchBotPanel({ sessions, agentStatus, onOpenSession, onOpenD
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="shrink-0 flex items-center gap-2.5 px-2.5 py-1.5 border-b border-ide-border/60 text-[12px] text-ide-text-muted">
-        <span className="text-ide-warning">{needs.length} {t('Needs you')}</span>
-        <span className="text-ide-accent">{running.length} {t('Running')}</span>
-        <span>{idle.length} {t('Idle')}</span>
+      <div className="shrink-0 flex items-center flex-wrap gap-1.5 px-2.5 py-2 border-b border-ide-border/60 text-[11px] text-ide-text-muted">
+        <span className={`bot-stat-pill${needs.length ? ' text-ide-warning' : ' opacity-50'}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-ide-warning" />
+          {needs.length} {t('Needs you')}
+        </span>
+        <span className={`bot-stat-pill${running.length ? ' text-ide-accent' : ' opacity-50'}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-ide-accent" />
+          {running.length} {t('Running')}
+        </span>
+        <span className={`bot-stat-pill${idle.length ? '' : ' opacity-50'}`}>
+          <span className="w-1.5 h-1.5 rounded-full bg-ide-text-muted/60" />
+          {idle.length} {t('Idle')}
+        </span>
         <div className="flex-1" />
         {maxContext !== null && (
-          <span className={maxContext >= 85 ? 'text-ide-danger' : maxContext >= 65 ? 'text-ide-warning' : ''}>
+          <span className={`bot-stat-pill ${maxContext >= 85 ? 'text-ide-danger' : maxContext >= 65 ? 'text-ide-warning' : ''}`}>
             {Math.round(maxContext)}%
           </span>
         )}
-        {formatCost(totalCost) && <span>{formatCost(totalCost)}</span>}
+        {formatCost(totalCost) && <span className="bot-stat-pill">{formatCost(totalCost)}</span>}
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-1.5">
         {views.length === 0 && (
           <div className="flex flex-col items-center justify-center py-10 gap-2 text-ide-text-muted">
-            <MessageSquare size={18} />
-            <span className="text-[12px]">{t('No sessions yet')}</span>
+            <span className="w-12 h-12 rounded-2xl bg-ide-hover text-ide-text-muted flex items-center justify-center ring-1 ring-inset ring-ide-border/60">
+              <MessageSquare size={18} />
+            </span>
+            <span className="text-[11px]">{t('No sessions yet')}</span>
           </div>
         )}
 

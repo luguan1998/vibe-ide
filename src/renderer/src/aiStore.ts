@@ -667,6 +667,11 @@ function initListeners() {
         messages = merged
           ? [...merged, ...flushedMsg]
           : [...s0.messages, ...flushedMsg, msg]
+      } else if (isMainResult && msg.type === 'result'
+        && msg.costUsd == null && msg.numTurns == null
+        && msg.subtype !== 'error_max_tokens' && msg.subtype !== 'error_during_execution'
+        && !msg.isAborted && !msg.error) {
+        messages = flushedMsg.length > 0 ? [...s0.messages, ...flushedMsg] : s0.messages
       } else {
         const tail: AiMessage[] = [...flushedMsg, isAssistant ? { ...msg, thinkingDurationMs: thinkDuration } : msg]
         // 插话时本地气泡先入列、被中断那一轮的 abort result 后到。不回插到气泡之前，

@@ -2892,13 +2892,6 @@ export default function App() {
     setCenterView('terminal')
   }, [applySessionTabPolicy, ensureSessionLoaded])
 
-  const handleExitBot = useCallback(() => {
-    setActiveBotId(null)
-    setCenterView('terminal')
-    const current = sessionsRef.current.find(s => s.id === activeSessionIdRef.current)
-    if (!current) setActiveSessionId(sessionsRef.current[0]?.id ?? null)
-  }, [])
-
   const restartBotChat = useCallback((botId: string, clearHistory: boolean) => {
     window.api.ai.destroy(botId)
     aiStore.clearSession(botId)
@@ -4204,7 +4197,6 @@ export default function App() {
                 bot={activeBot}
                 isActive={centerView === 'bots'}
                 preferredCwd={activeSessionCwd}
-                onExit={handleExitBot}
                 onOpenFile={handleOpenFileFromAiTab}
               />
             </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronLeft, FolderOpen, Loader2 } from 'lucide-react'
+import { Check, ChevronDown, FolderOpen, Loader2 } from 'lucide-react'
 import type { Bot } from '../../bots/types'
 import { botsStore } from '../../botsStore'
 import { cwdStore, useRecentDirs } from '../../cwdStore'
@@ -7,16 +7,9 @@ import { isLocalAbsPath } from '../../utils/filePathUtils'
 import { aiStore, useAiSession } from '../../aiStore'
 import { useI18n } from '../../i18n'
 import { BotAvatar } from '../../bots/BotAvatar'
+import { BOT_KIND_ICONS, BOT_KIND_LABELS } from '../../bots/kindMeta'
 import { FolderIcon } from '../FileIcons'
 import AiTab from '../AiTab'
-
-const KIND_LABEL: Record<Bot['kind'], string> = {
-  dispatch: 'Dispatcher',
-  appearance: 'Appearance',
-  codegraph: 'Code Graph',
-  browser: 'Browser Control',
-  custom: 'Custom',
-}
 
 function folderName(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() || p
@@ -68,8 +61,8 @@ function CwdSelect({ cwd, extra, onPick }: { cwd: string; extra?: string | null;
         type="button"
         onClick={() => setOpen(v => !v)}
         title={cwd}
-        className="ai-tab__cwd-btn flex items-center gap-1 h-6 max-w-full px-1.5 rounded-md text-[11px]
-                   text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+        className="ai-tab__cwd-btn flex items-center gap-1 h-6 max-w-full px-2 rounded-full text-[11px]
+                   text-ide-text-muted border border-ide-border/50 bg-ide-bg/40 hover:text-ide-text hover:bg-ide-hover hover:border-ide-border transition-colors"
       >
         <FolderIcon name={folderName(cwd)} className="w-3.5 h-3.5" />
         <span className="truncate">{folderName(cwd)}</span>
@@ -117,11 +110,10 @@ function CwdSelect({ cwd, extra, onPick }: { cwd: string; extra?: string | null;
   )
 }
 
-export function BotChat({ bot, isActive, preferredCwd, onExit, onOpenFile }: {
+export function BotChat({ bot, isActive, preferredCwd, onOpenFile }: {
   bot: Bot
   isActive: boolean
   preferredCwd?: string | null
-  onExit: () => void
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
 }) {
   const { t } = useI18n()
@@ -141,25 +133,25 @@ export function BotChat({ bot, isActive, preferredCwd, onExit, onOpenFile }: {
     return () => { cancelled = true }
   }, [bot.id, bot.cwd, bot.kind, preferredCwd])
 
+  const KindIcon = BOT_KIND_ICONS[bot.kind]
+
   const header = useMemo(() => (
-    <div className="ai-tab__header flex items-center justify-between px-2 py-1 border-b border-ide-border shrink-0 acrylic-titlebar-clean">
-      <div className="flex items-center gap-1.5 min-w-0">
-        <button
-          onClick={onExit}
-          className="w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
-          title={t('Back to sessions')}
-        >
-          <ChevronLeft size={14} />
-        </button>
-        <span className="w-6 h-6 rounded-md overflow-hidden bg-ide-accent/15 flex items-center justify-center text-sm shrink-0"><BotAvatar avatar={bot.avatar} className="w-6 h-6" emojiClassName="text-sm" /></span>
-        <span className="text-xs font-medium text-ide-text truncate">{bot.name}</span>
-        <span className="text-[10px] text-ide-text-muted shrink-0">{t(KIND_LABEL[bot.kind])}</span>
+    <div className="ai-tab__header bot-chat__header flex items-center justify-between pl-4 pr-3 py-1.5 border-b border-ide-border shrink-0 acrylic-titlebar-clean">
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="shrink-0 w-8 h-8 bot-slot__avatar">
+          <BotAvatar avatar={bot.avatar} className="w-full h-full object-cover" emojiClassName="text-lg" />
+        </span>
+        <span className="text-[13px] font-semibold text-ide-text truncate">{bot.name}</span>
+        <span className="bot-kind-chip">
+          <KindIcon size={10} />
+          {t(BOT_KIND_LABELS[bot.kind])}
+        </span>
       </div>
-      <div className="flex items-center gap-1.5 text-[10px] text-ide-text-muted/60">
-        {state.busy && <Loader2 size={12} className="animate-spin text-ide-accent" />}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {state.busy && <span className="bot-status-dot" title={t('Working')} />}
       </div>
     </div>
-  ), [bot.avatar, bot.kind, bot.name, onExit, state.busy, t])
+  ), [KindIcon, bot.avatar, bot.kind, bot.name, state.busy, t])
 
   const changeCwd = (dir: string) => {
     const next = dir.trim()
@@ -197,7 +189,7 @@ export function BotChat({ bot, isActive, preferredCwd, onExit, onOpenFile }: {
       onOpenFile={onOpenFile}
       resumeSessionId={bot.resumeSessionId}
       variant="bot"
-      bot={{ id: bot.id, kind: bot.kind, soul: bot.soul }}
+      bot={{ id: bot.id, kind: bot.kind, soul: bot.soul, name: bot.name }}
       botHeader={header}
       botAvatar={bot.avatar}
       cwdSelector={<CwdSelect cwd={cwd} extra={preferredCwd} onPick={changeCwd} />}

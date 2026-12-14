@@ -33,26 +33,39 @@ export function AppearanceBotPanel({ onOpenFile }: {
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="shrink-0 px-3 py-2 border-b border-ide-border flex items-center gap-2">
         <span className="text-xs font-medium text-ide-text">{t('CSS Snippets')}</span>
+        {data && data.snippets.length > 0 && (
+          <span className="shrink-0 text-[10px] px-1.5 py-px rounded-full bg-ide-hover text-ide-text-muted tabular-nums">{data.snippets.length}</span>
+        )}
         <div className="flex-1" />
         <button
           onClick={load}
           title={t('Reload CSS')}
-          className="h-6 w-6 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+          className="h-6 w-6 rounded-md flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
         >
           <RefreshCw size={12} />
         </button>
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
+      <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5">
         {!data || data.snippets.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-xs text-ide-text-muted/70 px-4 text-center">
-            {t('Ask the bot to change the interface. CSS snippets will appear here.')}
+          <div className="h-full flex flex-col items-center justify-center gap-2 px-4 text-center">
+            <span className="w-12 h-12 rounded-2xl bg-ide-accent/10 text-ide-accent flex items-center justify-center ring-1 ring-inset ring-ide-accent/20">
+              <FileCode2 size={18} />
+            </span>
+            <div className="max-w-[220px] text-[11px] leading-relaxed text-ide-text-muted/70">
+              {t('Ask the bot to change the interface. CSS snippets will appear here.')}
+            </div>
           </div>
         ) : data.snippets.map(s => (
           <div
             key={s.name}
-            className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-ide-hover transition-colors group"
+            className={`group relative flex items-center gap-2 pl-3 pr-2 py-2 rounded-xl border transition-colors overflow-hidden ${
+              s.enabled ? 'border-ide-border/60 bg-ide-bg/30 hover:border-ide-border hover:bg-ide-hover/40' : 'border-ide-border/40 opacity-70 hover:opacity-90 hover:bg-ide-hover/30'
+            }`}
           >
-            <FileCode2 size={13} className="shrink-0 text-ide-text-muted/60" />
+            {s.enabled && <span className="absolute left-0 top-0 bottom-0 w-0.5 bg-ide-accent/80" />}
+            <span className={`shrink-0 w-6 h-6 rounded-lg flex items-center justify-center ${s.enabled ? 'bg-ide-accent/10 text-ide-accent' : 'bg-ide-hover text-ide-text-muted/70'}`}>
+              <FileCode2 size={12} />
+            </span>
             <button
               onClick={() => onOpenFile?.(joinPath(data.dir, s.name))}
               className="flex-1 min-w-0 text-left"

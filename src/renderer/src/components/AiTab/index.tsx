@@ -37,7 +37,7 @@ interface AiTabProps {
   autoApprove: boolean
   permissionMode: AiPermissionMode
   variant?: 'session' | 'bot'
-  bot?: { id: string; kind: BotKind; soul: string }
+  bot?: { id: string; kind: BotKind; soul: string; name?: string }
   botHeader?: React.ReactNode
   botAvatar?: string
   cwdSelector?: React.ReactNode
@@ -85,6 +85,13 @@ export interface AiTabHandle {
   revealTurnIndex: (turnIdx: number) => void
 }
 const EDGE_HOVER_PX = 48
+const BOT_TAGLINES: Record<BotKind, string> = {
+  dispatch: 'Observes, delegates and reports across all your sessions',
+  appearance: 'Reshapes the interface with CSS snippets',
+  codegraph: 'Explores code and draws its call graph',
+  browser: 'Drives the built-in browser by your side',
+  custom: 'Follows the soul you wrote for it',
+}
 const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, cwdSelector, quickPrompts, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -1273,9 +1280,10 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
 
   // 分支/恢复会话的首屏：历史还没读回来时别渲染空态（大图标+居中输入），
   // 否则新开的分支会话会先闪一帧空页面再跳到对话
-  const awaitingHistory = !state.ready && !!resumeSessionId && state.messages.length === 0
+  const awaitingHistory = variant !== 'bot' && !state.ready && !!resumeSessionId && state.messages.length === 0
   const showEmptyCenter = state.messages.length === 0 && !state.streaming
   const emptyExamplePrompts = variant === 'bot' ? BOT_EXAMPLE_PROMPTS : EXAMPLE_PROMPTS
+  const botPromptItems = variant === 'bot' ? [...emptyExamplePrompts, ...(quickPrompts || [])] : []
   const pickExamplePrompt = (item: (typeof emptyExamplePrompts)[number]) => {
     if (variant === 'bot') {
       setInputValue(t(item.prompt))
@@ -1724,11 +1732,11 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
             )}
           </div>
         </div>
-        {(variant === 'bot' || cwdSelector || quickPrompts) && (
+        {(variant === 'bot' ? !showEmptyCenter : (cwdSelector || quickPrompts)) && (
           <div className="ai-tab__cwd-row flex items-center gap-1.5 min-w-0 mt-1.5">
             <div className="flex-1 min-w-0 flex items-center">{cwdSelector}</div>
             <div className="shrink-0 flex items-center gap-1.5">
-              {(variant === 'bot' ? [...emptyExamplePrompts, ...(quickPrompts || [])] : []).map((item, i) => (
+              {(variant === 'bot' && !showEmptyCenter ? botPromptItems : []).map((item, i) => (
                 <button
                   key={`${i}-${item.label}`}
                   type="button"
@@ -1948,10 +1956,12 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
         />
       ) : showEmptyCenter ? (
         <>
-        <div className="ai-tab__empty flex-1 flex flex-col items-center justify-center min-h-0 px-2 gap-3 animate-fade-in">
-            <div className="ai-tab__empty-icon animate-zap-glow text-ide-accent">
+        <div className={`ai-tab__empty flex-1 flex flex-col items-center justify-center min-h-0 px-2 ${variant === 'bot' ? 'bot-empty-fade gap-2.5' : 'animate-fade-in gap-3'}`}>
+            <div className={`ai-tab__empty-icon text-ide-accent ${variant === 'bot' ? '' : 'animate-zap-glow'}`}>
               {variant === 'bot' ? (
-                <BotAvatar avatar={botAvatar} className="w-16 h-16 rounded-lg" emojiClassName="text-6xl select-none" />
+                <div className="bot-empty__avatar">
+                  <BotAvatar avatar={botAvatar} className="w-full h-full rounded-[14px] object-cover" emojiClassName="text-6xl select-none" />
+                </div>
               ) : isPi ? (
                 <PiLogoIcon size={64} />
               ) : (
@@ -1970,7 +1980,13 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
               </svg>
               )}
             </div>
-            {variant !== 'bot' && (
+            {variant === 'bot' ? (
+            <>
+              {bot?.name && <div className="bot-empty__name">{bot.name}</div>}
+              {bot && <div className="bot-empty__tagline">{t(BOT_TAGLINES[bot.kind])}</div>}
+              {cwdSelector && <div className="flex items-center justify-center">{cwdSelector}</div>}
+            </>
+            ) : (
             <div className="ai-tab__empty-gui flex items-center gap-2">
               <button
                 onClick={() => toggleGuiTool('computerUse')}
@@ -2010,7 +2026,25 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
             </div>
             )}
             {inputArea}
-            {emptyExamplePrompts.length > 0 && variant !== 'bot' && (
+            {variant === 'bot' ? (
+              botPromptItems.length > 0 && (
+                <div className="bot-prompt-cards">
+                  {botPromptItems.map((item, i) => (
+                    <button
+                      key={`${i}-${item.label}`}
+                      type="button"
+                      onClick={() => pickExamplePrompt(item)}
+                      title={t(item.prompt)}
+                      className="bot-prompt-card"
+                    >
+                      <Sparkles size={11} className="shrink-0 text-ide-accent" />
+                      <span className="truncate text-[11px] font-medium text-ide-text">{t(item.label)}</span>
+                    </button>
+                  ))}
+                </div>
+              )
+            ) : (
+            emptyExamplePrompts.length > 0 && (
             <div className={`ai-tab__empty-prompts flex flex-wrap justify-center gap-1.5 ${PANEL_MAX_W}`}>
               {emptyExamplePrompts.map((item, i) => (
                 <button
@@ -2022,6 +2056,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                 </button>
               ))}
             </div>
+            )
             )}
           </div>
         </>

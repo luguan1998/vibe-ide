@@ -256,7 +256,7 @@ export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsg
             className={`ai-tab__turn-summary flex items-center gap-1 text-sm leading-none text-ide-text-muted/50 transition-colors ${turnExpandable ? 'hover:text-ide-text' : 'cursor-default'}`}
           >
             {turnSummaryAvatar
-              ? <BotAvatar avatar={turnSummaryAvatar} className="shrink-0 -ml-px w-[13px] h-[13px] rounded-sm" emojiClassName="shrink-0 -ml-px text-[13px]" />
+              ? <BotAvatar avatar={turnSummaryAvatar} className="shrink-0 -ml-px mr-1 w-[18px] h-[18px] rounded-md object-cover" emojiClassName="shrink-0 -ml-px mr-1 text-[18px]" />
               : <span className="shrink-0 -ml-px">✻</span>}
             <span>{turnSummary}</span>
             {turnExpandable && <ChevronRight size={12} className={`shrink-0 transition-transform ${turnExpanded ? 'rotate-90' : ''}`} />}

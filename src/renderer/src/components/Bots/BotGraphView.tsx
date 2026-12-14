@@ -380,22 +380,24 @@ export function BotGraphView({ graph, onOpenNode }: {
   }
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col" data-bot-graph="1">
+    <div className="flex-1 min-h-0 flex flex-col relative" data-bot-graph="1">
       <div className="shrink-0 h-8 px-2 flex items-center gap-1 border-b border-ide-border">
         <Workflow size={13} className="shrink-0 text-ide-accent" />
         <span className="text-[11px] text-ide-text truncate flex-1 min-w-0">{graph.title || t('Call Graph')}</span>
         <span className="shrink-0 text-[10px] text-ide-text-muted/50 tabular-nums">{graph.nodes.length} {t('nodes')} · {graph.edges.length} {t('edges')}</span>
-        <div className="shrink-0 w-px h-3 bg-ide-border/70 mx-0.5" />
+      </div>
+
+      <div className="bot-graph-toolbar absolute right-2 top-10 z-10">
         <button
           onClick={() => { userScaledRef.current = false; setVertical(v => !v) }}
-          className="w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:bg-ide-hover hover:text-ide-text"
+          className="bot-graph-toolbar__btn"
           title={vertical ? t('Switch to horizontal layout') : t('Switch to vertical layout')}
         >
           {vertical ? <ArrowDownUp size={11} /> : <ArrowLeftRight size={11} />}
         </button>
-        <button onClick={() => zoom(s => Math.max(0.35, s - 0.1))} className="w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:bg-ide-hover hover:text-ide-text" title={t('Zoom Out')}><Minus size={11} /></button>
-        <button onClick={() => zoom(s => Math.min(2.5, s + 0.1))} className="w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:bg-ide-hover hover:text-ide-text" title={t('Zoom In')}><Plus size={11} /></button>
-        <button onClick={() => { userScaledRef.current = false; fit('all') }} className="w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:bg-ide-hover hover:text-ide-text" title={t('Fit')}><Maximize2 size={11} /></button>
+        <button onClick={() => zoom(s => Math.max(0.35, s - 0.1))} className="bot-graph-toolbar__btn" title={t('Zoom Out')}><Minus size={11} /></button>
+        <button onClick={() => zoom(s => Math.min(2.5, s + 0.1))} className="bot-graph-toolbar__btn" title={t('Zoom In')}><Plus size={11} /></button>
+        <button onClick={() => { userScaledRef.current = false; fit('all') }} className="bot-graph-toolbar__btn" title={t('Fit')}><Maximize2 size={11} /></button>
       </div>
 
       <div
@@ -432,6 +434,7 @@ export function BotGraphView({ graph, onOpenNode }: {
                   <g key={`e-${i}`} opacity={hovered ? (active ? 1 : 0.18) : 0.9}>
                     <path
                       d={e.d}
+                      className={active ? 'bot-graph-edge--active' : undefined}
                       fill="none"
                       stroke={active ? 'rgb(var(--ide-accent))' : 'rgb(var(--ide-border))'}
                       strokeWidth={active ? 1.6 : 1.2}
@@ -474,12 +477,15 @@ export function BotGraphView({ graph, onOpenNode }: {
               return (
                 <div
                   key={n.id}
-                  className={`absolute flex items-center rounded-lg border bg-ide-panel transition-colors ${
+                  className={`bot-graph-node absolute flex items-center rounded-[10px] border bg-ide-panel ${
                     n.file ? 'cursor-pointer' : 'cursor-default'
-                  } ${active ? 'border-ide-accent bg-ide-hover shadow-sm' : adj ? 'border-ide-accent/45' : 'border-ide-border'} ${
+                  } ${active ? 'border-ide-accent bg-ide-hover' : adj ? 'border-ide-accent/45' : 'border-ide-border'} ${
                     dim ? 'opacity-40' : ''
                   }`}
-                  style={{ left: x, top: y, width: w, height: h, paddingLeft: PAD_L, paddingRight: PAD_R, gap: ICON_GAP }}
+                  style={{
+                    left: x, top: y, width: w, height: h, paddingLeft: PAD_L, paddingRight: PAD_R, gap: ICON_GAP,
+                    backgroundImage: `linear-gradient(${kindStyle.backgroundColor}, ${kindStyle.backgroundColor})`,
+                  }}
                   onMouseEnter={() => setHovered(n.id)}
                   onMouseLeave={() => setHovered(prev => (prev === n.id ? null : prev))}
                   onClick={() => { if (n.file && !draggedRef.current) onOpenNode(n) }}

@@ -87,27 +87,27 @@ function BotRow({ bot, active, dragging, dropBefore, dragId, onSelect, onNew, on
         onDrop()
       }}
       onDragEnd={onDragEnd}
-      className={`group relative flex items-center gap-2.5 px-2 py-3 cursor-grab active:cursor-grabbing select-none border-b border-ide-border/40 last:border-b-0 transition-colors session-item${
-        active ? ' session-item--active' : ''
-      }${state.busy ? ' session-item--running' : ''} ${
-        active ? 'bg-ide-accent/10' : 'hover:bg-ide-hover/60'
+      className={`group bot-slot flex items-center gap-2.5 px-2 py-2 cursor-grab active:cursor-grabbing select-none${
+        active ? ' bot-slot--active' : state.busy ? ' bot-slot--running' : ''
       }${dragging ? ' opacity-40' : ''}${
         dropBefore === null ? '' : dropBefore
           ? ' session-item__drop-marker session-item__drop-marker--before'
           : ' session-item__drop-marker session-item__drop-marker--after'
       }`}
     >
-      <span className="relative shrink-0 w-9 h-9 flex items-center justify-center text-2xl leading-none select-none">
-        <BotAvatar avatar={bot.avatar} className="w-9 h-9 rounded-md" emojiClassName="text-2xl" />
+      <span className="relative shrink-0 w-10 h-10">
+        <span className={`bot-slot__avatar w-full h-full${state.busy && !active ? ' bot-slot__avatar--running' : ''}`}>
+          <BotAvatar avatar={bot.avatar} className="w-full h-full object-cover" emojiClassName="text-2xl" />
+        </span>
         {needs && (
-          <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-ide-danger ring-2 ring-ide-sidebar" />
+          <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-ide-danger ring-2 ring-ide-sidebar" />
         )}
       </span>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
-          <span className={`text-sm font-medium truncate session-item__name ${active ? 'text-ide-accent' : 'text-ide-text'}`}>{bot.name}</span>
+          <span className={`min-w-0 text-sm font-medium truncate ${active ? 'text-ide-accent' : 'text-ide-text'}`}>{bot.name}</span>
           <div className="flex-1" />
-          <span className="session-item__actions shrink-0 flex items-center gap-1.5 text-[11px] tabular-nums transition-opacity group-hover:opacity-0">
+          <span className="shrink-0 flex items-center gap-1.5 text-[11px] tabular-nums">
             {state.busy && <Loader2 size={10} className="animate-spin text-ide-accent" />}
             {activeTriggers > 0 && (
               <span className="flex items-center gap-0.5 text-ide-accent/80" title={t('Active automation')}>
@@ -115,19 +115,19 @@ function BotRow({ bot, active, dragging, dropBefore, dragId, onSelect, onNew, on
                 <span>{activeTriggers}</span>
               </span>
             )}
-            <span className="text-ide-text-muted">{wechatTime(lastAt)}</span>
+            <span className={`text-ide-text-muted${menuOpen ? ' hidden' : ' group-hover:hidden'}`}>{wechatTime(lastAt)}</span>
           </span>
+          <button
+            onClick={(e) => { e.stopPropagation(); setMenuOpen(v => !v) }}
+            className={`shrink-0 w-5 h-5 rounded-md items-center justify-center text-ide-text-muted hover:bg-ide-hover hover:text-ide-text transition-colors ${menuOpen ? 'flex' : 'hidden group-hover:flex'}`}
+          >
+            <MoreHorizontal size={13} />
+          </button>
         </div>
-        <div className="mt-0.5 text-xs text-ide-text-muted/80 truncate session-item__cwd">
+        <div className="mt-0.5 text-[11px] text-ide-text-muted/80 truncate">
           {preview || t('No messages yet')}
         </div>
       </div>
-      <button
-        onClick={(e) => { e.stopPropagation(); setMenuOpen(v => !v) }}
-        className={`absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded flex items-center justify-center bg-ide-bg shadow-sm text-ide-text-muted hover:bg-ide-hover hover:text-ide-text transition-opacity ${menuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
-      >
-        <MoreHorizontal size={13} />
-      </button>
 
       {menuOpen && (
         <>
@@ -189,12 +189,25 @@ export function BotsSection({ bots, activeBotId, onSelectBot, onRequestNew, onRe
 
   return (
     <div className="mx-2 mt-1 mb-1">
-      <div className="flex items-center h-7 pl-2 pr-2 text-sm font-medium text-ide-text-muted select-none">
+      <div className="group flex items-center h-7 pl-2 pr-1.5 text-sm font-medium text-ide-text-muted select-none">
         <button onClick={toggleCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
           <span className="shrink-0 w-4 h-4 flex items-center justify-center">
             {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
           </span>
           <span>{t('Bots')}</span>
+        </button>
+        {bots.length > 0 && (
+          <span className="ml-1.5 min-w-[16px] h-4 px-1 rounded-full bg-ide-hover text-[10px] leading-4 text-center tabular-nums text-ide-text-muted">
+            {bots.length}
+          </span>
+        )}
+        <div className="flex-1" />
+        <button
+          onClick={onRequestNew}
+          title={t('New Bot')}
+          className="hidden group-hover:flex w-5 h-5 rounded-md items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+        >
+          <Plus size={13} />
         </button>
       </div>
 
@@ -207,7 +220,7 @@ export function BotsSection({ bots, activeBotId, onSelectBot, onRequestNew, onRe
             <Plus size={13} /> {t('New Bot')}
           </button>
         ) : (
-          <div className="mt-0.5">
+          <div className="mt-1 flex flex-col gap-1">
             {bots.map(bot => (
               <BotRow
                 key={bot.id}
