@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n'
 import { loadFilterRules } from '../../utils/fileFilter'
 import { aiStore, useAiSession, EMPTY_SESSION, enrichSlashCommands, SLASH_COMMAND_DESCRIPTIONS, readAiCliConfig, takePendingSend } from '../../aiStore'
 import { BOT_EXAMPLE_PROMPTS, EXAMPLE_PROMPTS } from '../examplePrompts'
-import { ArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2, Heading } from 'lucide-react'
+import { ArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Paperclip, Slash, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2, Heading } from 'lucide-react'
 import { formatConversationMarkdown, buildSessionDigest } from '../../utils/aiConversationFormatter'
 import { toFileUrl } from '../../utils/filePathUtils'
 import { StreamingMarkdown } from './markdown'
@@ -292,6 +292,8 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     })
   }, [])
   const [dragOverInput, setDragOverInput] = useState(false)
+  const [plusMenuOpen, setPlusMenuOpen] = useState(false)
+  const plusMenuRef = useRef<HTMLDivElement>(null)
   const [slashMenuOpen, setSlashMenuOpen] = useState(false)
   const [slashFilter, setSlashFilter] = useState('')
   const [slashSelectedIndex, setSlashSelectedIndex] = useState(0)
@@ -480,6 +482,22 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   }, [isActive])
 
   useEffect(() => {
+    if (!plusMenuOpen) return
+    const onClick = (e: MouseEvent) => {
+      if (plusMenuRef.current && !plusMenuRef.current.contains(e.target as Node)) setPlusMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setPlusMenuOpen(false); e.stopPropagation() }
+    }
+    document.addEventListener('mousedown', onClick)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onClick)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [plusMenuOpen])
+
+  useEffect(() => {
     if (!state.busy) return
     setPredictOpen(false)
     setPredictions([])
@@ -586,6 +604,21 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     addImagePaths(images)
     insertPathsAtCursor(paths)
   }, [insertPathsAtCursor, addImagePaths])
+
+  const pickFiles = useCallback(async () => {
+    const res = await window.api.file.pickFiles(workspacePath || undefined)
+    const paths = res?.paths || []
+    if (paths.length === 0) return
+    const images: { path: string; name: string }[] = []
+    const others: string[] = []
+    for (const p of paths) {
+      const name = p.split(/[\\/]/).pop() || p
+      if (IMAGE_EXT_RE.test(name)) images.push({ path: p, name })
+      else others.push(p)
+    }
+    addImagePaths(images)
+    insertPathsAtCursor(others)
+  }, [workspacePath, insertPathsAtCursor, addImagePaths])
 
   // 剪贴板图片（截图工具）没有磁盘路径 → 存到 userData/pasted-images 再转 @path 文本，界面只显示缩略气泡
   const saveClipboardImage = useCallback(async (file: File) => {
@@ -1431,31 +1464,51 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   )
 
   const plusButton = (
-    <button
-      type="button"
-      onClick={() => {
-        if (slashMenuOpen) {
-          setSlashMenuOpen(false)
-          setSlashFilter('')
-          setSlashSelectedIndex(0)
-          return
-        }
-        if (inputValue === '') setInputValue('/')
-        setSlashMenuOpen(true)
-        setSlashFilter('')
-        setSlashSelectedIndex(0)
-        inputRef.current?.focus({ preventScroll: true })
-      }}
-      className={`ai-tab__plus-btn shrink-0 w-7 h-7 flex items-center justify-center rounded-lg
-                  transition-colors ${
-                    slashMenuOpen
-                      ? 'bg-ide-accent/15 text-ide-accent'
-                      : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'
-                  }`}
-      title={t('Commands')}
-    >
-      <Plus size={14} strokeWidth={2} />
-    </button>
+    <div ref={plusMenuRef} className="ai-tab__plus relative shrink-0">
+      <button
+        type="button"
+        onClick={() => { setPlusMenuOpen(v => !v) }}
+        className={`ai-tab__plus-btn w-7 h-7 flex items-center justify-center rounded-lg transition-colors ${
+          plusMenuOpen
+            ? 'bg-ide-accent/15 text-ide-accent'
+            : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'
+        }`}
+        title={t('Commands')}
+      >
+        <Plus size={14} strokeWidth={2} />
+      </button>
+      {plusMenuOpen && (
+        <div className="ai-tab__plus-menu absolute bottom-full left-0 mb-1.5 z-30
+                        bg-ide-sidebar border border-ide-border rounded-lg
+                        shadow-lg min-w-[130px] py-0.5 animate-fade-in">
+          <button
+            type="button"
+            onClick={() => { setPlusMenuOpen(false); void pickFiles() }}
+            className="ai-tab__plus-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 text-[11px] text-ide-text hover:bg-ide-hover transition-colors"
+            title={t('Attach files')}
+          >
+            <Paperclip size={13} strokeWidth={2} className="shrink-0" />
+            <span className="truncate">{t('Attach files')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPlusMenuOpen(false)
+              if (inputValue === '') setInputValue('/')
+              setSlashMenuOpen(true)
+              setSlashFilter('')
+              setSlashSelectedIndex(0)
+              inputRef.current?.focus({ preventScroll: true })
+            }}
+            className="ai-tab__plus-menu-item w-full flex items-center gap-2 px-2.5 py-1.5 text-[11px] text-ide-text hover:bg-ide-hover transition-colors"
+            title={t('Commands')}
+          >
+            <Slash size={13} strokeWidth={2} className="shrink-0" />
+            <span className="truncate">{t('Commands')}</span>
+          </button>
+        </div>
+      )}
+    </div>
   )
 
   const sendStopButton = state.busy ? (
@@ -1654,11 +1707,11 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
             </div>
 
             {/* Bottom toolbar */}
-            <div className="ai-tab__input-toolbar flex items-center gap-2 px-2 pt-0 pb-1.5
+            <div className="ai-tab__input-toolbar flex items-center gap-2 px-3 pt-0 pb-1.5
                             border-t border-ide-border/30">
               {/* LEFT: plus + mode selector + predict */}
-              <div className="ai-tab__toolbar-left flex items-center gap-2 min-w-0">
-                <div className="ai-tab__toolbar-controls flex items-center gap-0 min-w-0">
+              <div className="ai-tab__toolbar-left flex items-center gap-1 min-w-0">
+                <div className="ai-tab__toolbar-controls flex items-center gap-1 min-w-0">
                   {plusButton}
                   {isPi ? (
                     <PiThinkingLevelSelector
@@ -1678,7 +1731,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                 <button
                   type="button"
                   onClick={togglePredictAuto}
-                  className={`ai-tab__predict flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] shrink-0
+                  className={`ai-tab__predict items-center justify-center w-7 h-7 rounded-lg shrink-0
                              transition-colors ${
                                predictAuto
                                  ? 'ai-tab__predict--on text-ide-accent bg-ide-accent/15'
@@ -1687,15 +1740,14 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                   title={predictAuto ? t('Auto predict on, click to turn off') : t('Turn on auto predict after each reply')}
                 >
                   {predictLoading
-                    ? <Loader2 size={12} className="shrink-0 animate-spin" />
-                    : <Sparkles size={12} strokeWidth={2} fill={predictAuto ? 'currentColor' : 'none'} className="shrink-0" />}
-                  <span className="ai-tab__toolbar-label">{t('Predict')}</span>
+                    ? <Loader2 size={14} className="shrink-0 animate-spin" />
+                    : <Sparkles size={14} strokeWidth={2} fill={predictAuto ? 'currentColor' : 'none'} className="shrink-0" />}
                 </button>
                 <button
                   type="button"
                   onClick={() => { void generateTitle() }}
                   disabled={!canGenerateTitle || titleLoading}
-                  className={`ai-tab__title-btn flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] shrink-0
+                  className={`ai-tab__title-btn items-center justify-center w-7 h-7 rounded-lg shrink-0
                              transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                                titleError
                                  ? 'text-ide-danger'
@@ -1704,9 +1756,8 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                   title={titleError || (canGenerateTitle ? t('Generate title from conversation') : titleHint)}
                 >
                   {titleLoading
-                    ? <Loader2 size={12} className="shrink-0 animate-spin" />
-                    : <Heading size={12} strokeWidth={2} className="shrink-0" />}
-                  <span className="ai-tab__toolbar-label">{titleError ? t('Retry') : t('Title')}</span>
+                    ? <Loader2 size={14} className="shrink-0 animate-spin" />
+                    : <Heading size={14} strokeWidth={2} className="shrink-0" />}
                 </button>
               </div>
 

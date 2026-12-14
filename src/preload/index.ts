@@ -121,6 +121,7 @@ const api = {
     startDrag: (filePath: string) => ipcRenderer.send(IPC_CHANNELS.FILE_START_DRAG, filePath),
     find: (cwd: string, filename: string, skipPatterns?: string[]) => ipcRenderer.invoke(IPC_CHANNELS.FILE_FIND, cwd, filename, skipPatterns),
     searchByName: (cwd: string, query: string, skipPatterns?: string[], nameOnly?: boolean) => ipcRenderer.invoke(IPC_CHANNELS.FILE_SEARCH_BY_NAME, cwd, query, skipPatterns, nameOnly),
+    pickFiles: (defaultPath?: string) => ipcRenderer.invoke(IPC_CHANNELS.FILE_PICK_FILES, defaultPath) as Promise<{ paths: string[] }>,
         onChanged: (callback: () => void) => {
       const handler = () => callback()
       ipcRenderer.on(IPC_CHANNELS.FS_CHANGED, handler)

@@ -251,6 +251,7 @@ const ZH_MAP: Record<string, string> = {
   'Open a shell in this workspace': '下方直接点击输入命令',
   'Please select a workspace first': '请先选择工作目录',
   'Commands': '命令',
+  'Attach files': '添加文件',
   'Cmd': '命令',
   'File': '文件',
 

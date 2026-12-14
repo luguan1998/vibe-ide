@@ -1,4 +1,4 @@
-import { app, clipboard, ipcMain, nativeImage, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell, type OpenDialogOptions } from 'electron'
 import { readFiles as readClipboardFiles, writeFiles as writeClipboardFiles } from 'clipboard-files'
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
@@ -611,6 +611,16 @@ export function registerFileHandlers(): void {
     } catch (err: any) {
       return { error: err.message }
     }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.FILE_PICK_FILES, async (event, defaultPath?: string) => {
+    const parentWin = BrowserWindow.fromWebContents(event.sender) ?? undefined
+    const opts: OpenDialogOptions = {
+      properties: ['openFile', 'multiSelections'],
+      defaultPath: defaultPath || undefined,
+    }
+    const result = parentWin ? await dialog.showOpenDialog(parentWin, opts) : await dialog.showOpenDialog(opts)
+    return { paths: result.canceled ? [] : result.filePaths }
   })
 
   // Get file tree

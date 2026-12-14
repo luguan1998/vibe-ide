@@ -4,11 +4,11 @@ import { DEFAULT_AI_CONTEXT_WINDOW } from '@shared/types'
 import { FileIcon, FolderIcon } from '../FileIcons'
 import { aiStore } from '../../aiStore'
 import { useI18n } from '../../i18n'
-import { Bot, Brain, Check, Pencil, Plus, X, Sparkles, RefreshCw, Loader2 } from 'lucide-react'
-const MODE_OPTIONS: { value: AiPermissionMode; label: string; icon: string; desc: string }[] = [
-  { value: 'plan', label: 'Plan', icon: '📋', desc: 'Plan mode — read-only: analyzes and proposes a plan, no file changes' },
-  { value: 'acceptEdits', label: 'Edit', icon: '🖌️', desc: 'Edit mode — auto-approves file edits; other actions still ask' },
-  { value: 'bypassPermissions', label: 'Bypass', icon: '🔓', desc: 'Bypass mode — full permissions; all actions run without asking' },
+import { Bot, Brain, Check, Pencil, Plus, X, Sparkles, RefreshCw, Loader2, ClipboardList, SquarePen, ShieldAlert, type LucideIcon } from 'lucide-react'
+const MODE_OPTIONS: { value: AiPermissionMode; label: string; icon: LucideIcon; desc: string }[] = [
+  { value: 'plan', label: 'Plan', icon: ClipboardList, desc: 'Plan mode — read-only: analyzes and proposes a plan, no file changes' },
+  { value: 'acceptEdits', label: 'Edit', icon: SquarePen, desc: 'Edit mode — auto-approves file edits; other actions still ask' },
+  { value: 'bypassPermissions', label: 'Bypass', icon: ShieldAlert, desc: 'Bypass mode — full permissions; all actions run without asking' },
 ]
 
 // ── ContextBar ──────────────────────────────────────────────────────
@@ -643,6 +643,7 @@ export function ModeSelector({
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const current = MODE_OPTIONS.find(o => o.value === value)
+  const CurrentIcon = current?.icon
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -666,35 +667,37 @@ export function ModeSelector({
       <button
         type="button"
         onClick={() => setOpen(v => !v)}
-        className="ai-tab__mode-btn flex items-center gap-1 px-2 py-1.5 text-xs rounded-lg
+        className="ai-tab__mode-btn flex items-center justify-center w-7 h-7 rounded-lg
                    text-ide-text-muted hover:text-ide-text hover:bg-ide-hover
                    transition-colors"
         title={t(current?.desc ?? '')}
       >
-        <span className="text-sm shrink-0">{current?.icon}</span>
-        <span className="ai-tab__mode-label max-w-[60px] truncate">{current?.label}</span>
+        {CurrentIcon && <CurrentIcon size={14} strokeWidth={2} className="shrink-0" />}
       </button>
       {open && (
         <div className="ai-tab__mode-dropdown absolute bottom-full left-0 mb-1.5 z-30
                         bg-ide-sidebar border border-ide-border rounded-lg
                         shadow-lg min-w-[130px] py-0.5 animate-fade-in">
-          {MODE_OPTIONS.map(opt => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => { onChange(opt.value); setOpen(false) }}
-              title={t(opt.desc)}
-              className={`ai-tab__mode-option w-full flex items-center gap-2 px-2.5 py-1.5 text-[11px] transition-colors ${
-                opt.value === value
-                  ? 'ai-tab__mode-option--selected bg-ide-accent/15 text-ide-accent'
-                  : 'text-ide-text hover:bg-ide-hover'
-              }`}
-            >
-              <span className="text-xs shrink-0">{opt.icon}</span>
-              <span className="truncate">{opt.label}</span>
-              {opt.value === value && <Check size={10} className="ml-auto shrink-0" />}
-            </button>
-          ))}
+          {MODE_OPTIONS.map(opt => {
+            const Icon = opt.icon
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => { onChange(opt.value); setOpen(false) }}
+                title={t(opt.desc)}
+                className={`ai-tab__mode-option w-full flex items-center gap-2 px-2.5 py-1.5 text-[11px] transition-colors ${
+                  opt.value === value
+                    ? 'ai-tab__mode-option--selected bg-ide-accent/15 text-ide-accent'
+                    : 'text-ide-text hover:bg-ide-hover'
+                }`}
+              >
+                <Icon size={13} strokeWidth={2} className="shrink-0" />
+                <span className="truncate">{t(opt.label)}</span>
+                {opt.value === value && <Check size={10} className="ml-auto shrink-0" />}
+              </button>
+            )
+          })}
         </div>
       )}
     </div>

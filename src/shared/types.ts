@@ -88,6 +88,7 @@ export const IPC_CHANNELS = {
   FILE_GET_DRIVES: 'file:getDrives',
   FILE_FIND: 'file:find',
   FILE_SEARCH_BY_NAME: 'file:searchByName',
+  FILE_PICK_FILES: 'file:pickFiles',
 
   // Claude config (model/provider groups switcher)
   CLAUDE_CONFIG_DIR: 'claudeConfig:dir',

@@ -141,6 +141,7 @@ declare global {
         startDrag: (filePath: string) => void
         find: (cwd: string, filename: string, skipPatterns?: string[]) => Promise<any>
         searchByName: (cwd: string, query: string, skipPatterns?: string[], nameOnly?: boolean) => Promise<any>
+        pickFiles: (defaultPath?: string) => Promise<{ paths: string[] }>
         onChanged: (callback: () => void) => any
         removeChangedListener: (handler?: any) => void
       }
