@@ -41,10 +41,10 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
 
   return (
     <div className="flex flex-col h-full right-panel relative">
-      <div className="shrink-0 mx-1 mt-1 mb-1 flex items-center rounded-lg bg-ide-hover p-0.5">
+      <div className="bot-panel-tabs shrink-0 mx-1 mt-1 mb-1 flex items-center rounded-xl p-1 gap-0.5">
         <button
           onClick={() => setTab('automation')}
-          className={`bot-panel-tab flex-1 flex items-center justify-center gap-1.5 h-7 rounded-md text-[11px] font-medium ${tab === 'automation' ? 'bot-panel-tab--active bg-ide-sidebar text-ide-accent shadow-sm' : 'text-ide-text-muted hover:text-ide-text'}`}
+          className={`bot-panel-tab flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg text-[11px] font-medium ${tab === 'automation' ? 'bot-panel-tab--active text-ide-accent' : 'text-ide-text-muted hover:text-ide-text'}`}
         >
           <Clock3 size={12} />
           {t('Automation')}
@@ -56,7 +56,7 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
         </button>
         <button
           onClick={() => setTab('panel')}
-          className={`bot-panel-tab flex-1 flex items-center justify-center gap-1.5 h-7 rounded-md text-[11px] font-medium ${tab === 'panel' ? 'bot-panel-tab--active bg-ide-sidebar text-ide-accent shadow-sm' : 'text-ide-text-muted hover:text-ide-text'}`}
+          className={`bot-panel-tab flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg text-[11px] font-medium ${tab === 'panel' ? 'bot-panel-tab--active text-ide-accent' : 'text-ide-text-muted hover:text-ide-text'}`}
         >
           <LayoutPanelLeft size={12} />
           {kindLabel(bot, t)}

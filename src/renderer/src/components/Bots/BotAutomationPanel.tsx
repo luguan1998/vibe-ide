@@ -117,9 +117,9 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean
 
 function SectionHeader({ title, count, action }: { title: string; count: number; action?: ReactNode }) {
   return (
-    <div className="flex items-center gap-1.5 px-1 pb-1">
-      <span className="text-[12px] font-medium text-ide-text-muted">{title}</span>
-      <span className="text-[11px] text-ide-text-muted/60">{count}</span>
+    <div className="bot-section-head">
+      <span className="bot-section-head__title">{title}</span>
+      <span className="bot-section-head__count">{count}</span>
       <div className="flex-1" />
       {action}
     </div>
@@ -132,7 +132,7 @@ function WaitCard({ wait, onEdit }: { wait: BotWait; onEdit: () => void }) {
     <div className="bot-quest-card group px-2.5 py-2">
       <span className="bot-quest-card__bar" style={{ background: 'rgb(var(--ide-accent) / 0.85)' }} />
       <div className="flex items-start gap-2">
-        <span className="mt-0.5 w-6 h-6 rounded-lg bg-ide-accent/10 text-ide-accent flex items-center justify-center shrink-0">
+        <span className={`mt-0.5 shrink-0 w-6 h-6 bot-quest-card__icon${wait.enabled ? ' bot-quest-card__icon--accent' : ''}`}>
           <Radio size={12} className={wait.enabled ? 'animate-pulse' : 'opacity-50'} />
         </span>
         <div className="min-w-0 flex-1">
@@ -186,7 +186,7 @@ function TriggerCard({ bot, trigger, now, onEdit, onDelete }: {
     <div className={`bot-quest-card group px-2.5 py-2${trigger.enabled ? '' : ' bot-quest-card--off'}`}>
       <span className="bot-quest-card__bar" style={{ background: `rgb(${TRIGGER_TONE[trigger.kind]} / 0.85)` }} />
       <div className="flex items-start gap-2">
-        <span className={`mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${trigger.enabled ? 'bg-ide-accent/10 text-ide-accent' : 'bg-ide-hover text-ide-text-muted'}`}>
+        <span className={`mt-0.5 shrink-0 w-6 h-6 bot-quest-card__icon ${trigger.enabled ? 'bot-quest-card__icon--accent' : ''}`}>
           <TriggerIcon kind={trigger.kind} />
         </span>
         <div className="min-w-0 flex-1">
@@ -756,10 +756,13 @@ export function BotAutomationPanel({ bot, sessions }: { bot: Bot; sessions: Sess
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-ide-border/60">
+      <div className="bot-panel-head shrink-0 flex items-center gap-2 px-3 py-2">
+        <span className="bot-head-icon">
+          <Clock3 size={13} />
+        </span>
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-sm font-medium text-ide-text truncate">{t('Automation')}</span>
-          <span className="shrink-0 text-[10px] px-1.5 py-px rounded-full bg-ide-hover text-ide-text-muted">{activeCount}</span>
+          <span className="text-xs font-medium text-ide-text truncate">{t('Automation')}</span>
+          <span className="bot-kind-chip tabular-nums">{activeCount}</span>
         </div>
         <div className="flex-1" />
         <button
@@ -771,7 +774,7 @@ export function BotAutomationPanel({ bot, sessions }: { bot: Bot; sessions: Sess
         </button>
         <button
           onClick={() => setEditing({})}
-          className="h-7 px-2.5 rounded-md flex items-center gap-1 text-[11px] font-medium bg-ide-accent/15 text-ide-accent hover:bg-ide-accent/20 transition-colors"
+          className="bot-btn-accent h-7 px-2.5 rounded-lg flex items-center gap-1 text-[11px] font-medium"
         >
           <Plus size={12} />{t('New trigger')}
         </button>
@@ -814,17 +817,17 @@ export function BotAutomationPanel({ bot, sessions }: { bot: Bot; sessions: Sess
         )}
 
         {waits.length === 0 && triggers.length === 0 && (
-          <div className="mx-1 mt-2 rounded-2xl border border-dashed border-ide-border/70 bg-ide-bg/20 px-4 py-9 flex flex-col items-center text-center gap-2">
-            <div className="w-12 h-12 rounded-2xl bg-ide-accent/10 text-ide-accent flex items-center justify-center ring-1 ring-inset ring-ide-accent/20 shadow-sm">
+          <div className="mx-1 mt-2 rounded-2xl border border-dashed border-ide-border/70 bg-ide-bg/20 px-4 py-9 flex flex-col items-center text-center gap-2.5">
+            <span className="bot-panel-empty__emblem">
               <Sparkles size={20} />
-            </div>
+            </span>
             <div className="text-sm text-ide-text">{t('No automation yet')}</div>
             <div className="max-w-[260px] text-[11px] leading-relaxed text-ide-text-muted">
               {t('Let this bot wake up on a schedule, or when a session it dispatched finishes. Triggers are sent as normal messages.')}
             </div>
             <button
               onClick={() => setEditing({})}
-              className="mt-1 h-7 px-3 rounded-md text-[11px] font-medium bg-ide-accent/15 text-ide-accent hover:bg-ide-accent/20 transition-colors"
+              className="bot-btn-accent mt-1 h-7 px-3 rounded-lg text-[11px] font-medium"
             >
               {t('Create your first trigger')}
             </button>

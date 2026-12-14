@@ -4,7 +4,7 @@ import type { Bot, BotKind } from '../../bots/types'
 import { defaultAvatar, defaultSoul } from '../../bots/defaults'
 import { isImageAvatar, loadBotAvatars, useBotAvatars } from '../../bots/avatarStore'
 import { BotAvatar } from '../../bots/BotAvatar'
-import { BOT_KIND_ICONS, BOT_KIND_LABELS } from '../../bots/kindMeta'
+import { BOT_KIND_HINTS, BOT_KIND_ICONS, BOT_KIND_LABELS, BOT_KINDS } from '../../bots/kindMeta'
 import { ModalOverlay } from '../ModalOverlay'
 import { useI18n } from '../../i18n'
 
@@ -14,16 +14,6 @@ export interface BotDraft {
   avatar: string
   soul: string
   cwd: string
-}
-
-const KINDS: BotKind[] = ['dispatch', 'appearance', 'codegraph', 'browser', 'custom']
-
-const KIND_HINTS: Record<BotKind, string> = {
-  dispatch: 'Coordinates your sessions',
-  appearance: 'Tweaks the UI with CSS snippets',
-  codegraph: 'Draws call graphs of code',
-  browser: 'Drives the built-in browser',
-  custom: 'Follows your own soul and rules',
 }
 
 export function BotCreateModal({ bot, onClose, onSubmit }: {
@@ -119,7 +109,7 @@ export function BotCreateModal({ bot, onClose, onSubmit }: {
               <div>
                 <div className="mb-1 text-[11px] font-medium text-ide-text-muted">{t('Type')}</div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {KINDS.map(k => {
+                  {BOT_KINDS.map(k => {
                     const Icon = BOT_KIND_ICONS[k]
                     const selected = kind === k
                     return (
@@ -140,7 +130,7 @@ export function BotCreateModal({ bot, onClose, onSubmit }: {
                           <span className={`block text-[11px] font-medium truncate ${selected ? 'text-ide-accent' : 'text-ide-text'}`}>
                             {t(BOT_KIND_LABELS[k])}
                           </span>
-                          <span className="block text-[10px] text-ide-text-muted truncate">{t(KIND_HINTS[k])}</span>
+                          <span className="block text-[10px] text-ide-text-muted truncate">{t(BOT_KIND_HINTS[k])}</span>
                         </span>
                       </button>
                     )

@@ -19,6 +19,7 @@ import type { MentionItem } from './inputArea'
 import { ClaudeLogoIcon } from '../ClaudeLogoIcon'
 import { PiLogoIcon } from '../PiLogoIcon'
 import { BotAvatar } from '../../bots/BotAvatar'
+import { BOT_KIND_TAGLINES } from '../../bots/kindMeta'
 import type { AiBackend } from '@shared/types'
 import { CONTENT_MAX_W, PANEL_MAX_W, SIDE_GAP_RATIO_DEFAULT, SIDE_GAP_RATIO_MIN, SIDE_GAP_RATIO_MAX, SIDE_GAP_MIN_PX, CONTENT_MIN_W, CONTENT_W_FALLBACK, MSG_GAP } from './layout'
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i
@@ -85,13 +86,6 @@ export interface AiTabHandle {
   revealTurnIndex: (turnIdx: number) => void
 }
 const EDGE_HOVER_PX = 48
-const BOT_TAGLINES: Record<BotKind, string> = {
-  dispatch: 'Observes, delegates and reports across all your sessions',
-  appearance: 'Reshapes the interface with CSS snippets',
-  codegraph: 'Explores code and draws its call graph',
-  browser: 'Drives the built-in browser by your side',
-  custom: 'Follows the soul you wrote for it',
-}
 const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, cwdSelector, quickPrompts, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -1736,7 +1730,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
           <div className="ai-tab__cwd-row flex items-center gap-1.5 min-w-0 mt-1.5">
             <div className="flex-1 min-w-0 flex items-center">{cwdSelector}</div>
             <div className="shrink-0 flex items-center gap-1.5">
-              {(variant === 'bot' && !showEmptyCenter ? botPromptItems : []).map((item, i) => (
+              {(variant === 'bot' ? botPromptItems : []).map((item, i) => (
                 <button
                   key={`${i}-${item.label}`}
                   type="button"
@@ -1983,7 +1977,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
             {variant === 'bot' ? (
             <>
               {bot?.name && <div className="bot-empty__name">{bot.name}</div>}
-              {bot && <div className="bot-empty__tagline">{t(BOT_TAGLINES[bot.kind])}</div>}
+              {bot && <div className="bot-empty__tagline">{t(BOT_KIND_TAGLINES[bot.kind])}</div>}
               {cwdSelector && <div className="flex items-center justify-center">{cwdSelector}</div>}
             </>
             ) : (

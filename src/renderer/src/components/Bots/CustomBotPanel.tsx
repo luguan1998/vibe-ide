@@ -15,7 +15,7 @@ export function CustomBotPanel({ bot, onEdit, onRestart }: {
   const KindIcon = BOT_KIND_ICONS[bot.kind]
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div className="shrink-0 px-3 py-2 border-b border-ide-border flex items-center gap-2">
+      <div className="bot-panel-head shrink-0 px-3 py-2 flex items-center gap-2">
         <span className="shrink-0 w-7 h-7 bot-slot__avatar">
           <BotAvatar avatar={bot.avatar} className="w-full h-full object-cover" emojiClassName="text-sm" />
         </span>

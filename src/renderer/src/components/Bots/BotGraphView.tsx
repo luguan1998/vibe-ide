@@ -381,10 +381,13 @@ export function BotGraphView({ graph, onOpenNode }: {
 
   return (
     <div className="flex-1 min-h-0 flex flex-col relative" data-bot-graph="1">
-      <div className="shrink-0 h-8 px-2 flex items-center gap-1 border-b border-ide-border">
-        <Workflow size={13} className="shrink-0 text-ide-accent" />
-        <span className="text-[11px] text-ide-text truncate flex-1 min-w-0">{graph.title || t('Call Graph')}</span>
-        <span className="shrink-0 text-[10px] text-ide-text-muted/50 tabular-nums">{graph.nodes.length} {t('nodes')} · {graph.edges.length} {t('edges')}</span>
+      <div className="bot-panel-head shrink-0 h-10 px-2.5 flex items-center gap-2">
+        <span className="bot-head-icon bot-head-icon--sm">
+          <Workflow size={12} />
+        </span>
+        <span className="text-xs font-medium text-ide-text truncate flex-1 min-w-0">{graph.title || t('Call Graph')}</span>
+        <span className="bot-stat-pill bot-stat-pill--sm tabular-nums">{graph.nodes.length} {t('nodes')}</span>
+        <span className="bot-stat-pill bot-stat-pill--sm tabular-nums">{graph.edges.length} {t('edges')}</span>
       </div>
 
       <div className="bot-graph-toolbar absolute right-2 top-10 z-10">
@@ -402,11 +405,8 @@ export function BotGraphView({ graph, onOpenNode }: {
 
       <div
         ref={wrapRef}
-        className="flex-1 min-h-0 overflow-auto bg-ide-bg/30"
+        className="bot-graph-canvas flex-1 min-h-0 overflow-auto"
         style={{
-          // 点阵底纹给画布一点纵深；颜色取主题边框色，避免硬编码
-          backgroundImage: 'radial-gradient(rgb(var(--ide-border) / 0.6) 1px, transparent 1px)',
-          backgroundSize: '14px 14px',
           cursor: panning ? 'grabbing' : 'grab',
         }}
         onMouseDown={startPan}

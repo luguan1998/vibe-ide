@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
-  AlertTriangle, ChevronDown, ChevronRight, FileDiff, FolderGit2, Loader2,
+  AlertTriangle, ChevronDown, ChevronRight, Coins, FileDiff, FolderGit2, Loader2,
   MessageSquare, RefreshCw, Square, TerminalSquare,
 } from 'lucide-react'
 import type { AiPermissionRequest, BotActivityEvent, GitWorkspaceSummary } from '@shared/types'
@@ -22,6 +22,13 @@ function firstLine(text: string | undefined | null, max = 90): string {
 function formatCost(n: number): string {
   if (!n) return ''
   return n >= 0.01 ? `$${n.toFixed(2)}` : `$${n.toFixed(3)}`
+}
+
+function contextMeta(value: number | null): { tone: string; meter: string } {
+  if (value === null) return { tone: '', meter: '' }
+  if (value >= 85) return { tone: 'text-ide-danger', meter: 'bot-meter--danger' }
+  if (value >= 65) return { tone: 'text-ide-warning', meter: 'bot-meter--warn' }
+  return { tone: '', meter: '' }
 }
 
 function formatTime(ts: number): string {
@@ -95,11 +102,11 @@ function Section({ title, tone, count, defaultOpen = true, action, children }: {
   const [open, setOpen] = useState(defaultOpen)
   return (
     <div>
-      <div className="flex items-center gap-1 px-1 pb-0.5">
+      <div className="bot-section-head">
         <button onClick={() => setOpen(v => !v)} className="flex items-center gap-1 min-w-0 text-left">
           {open ? <ChevronDown size={11} className="text-ide-text-muted" /> : <ChevronRight size={11} className="text-ide-text-muted" />}
-          <span className={`text-[12px] font-medium ${tone || 'text-ide-text-muted'}`}>{title}</span>
-          {count !== undefined && <span className="text-[12px] text-ide-text-muted">· {count}</span>}
+          <span className={`bot-section-head__title ${tone || ''}`}>{title}</span>
+          {count !== undefined && <span className="bot-section-head__count">{count}</span>}
         </button>
         <div className="flex-1" />
         {action}
@@ -118,7 +125,7 @@ function PermissionBlock({ sessionId, pending, onOpenSession }: {
   const isQuestion = pending.tool === 'AskUserQuestion' || pending.tool === 'ExitPlanMode'
   const detail = pending.command || pending.description || ''
   return (
-    <div className="mx-2.5 mb-2 rounded-md border border-ide-warning/40 bg-ide-warning/5 px-2 py-1.5">
+    <div className="bot-permission mx-2.5 mb-2 px-2.5 py-2">
       <div className="flex items-start gap-1.5">
         <AlertTriangle size={11} className="mt-0.5 shrink-0 text-ide-warning" />
         <div className="min-w-0 flex-1">
@@ -126,18 +133,18 @@ function PermissionBlock({ sessionId, pending, onOpenSession }: {
           {detail && <div className="mt-0.5 text-[11px] text-ide-text-muted break-all line-clamp-2">{detail}</div>}
         </div>
       </div>
-      <div className="mt-1.5 flex items-center gap-1">
+      <div className="mt-2 flex items-center gap-1">
         {!isQuestion && (
           <>
             <button
               onClick={() => aiStore.handlePermissionResponse(sessionId, pending.requestId, true, pending.tool, pending.toolInput)}
-              className="px-2 py-0.5 rounded text-[11px] bg-ide-accent text-white hover:bg-ide-accent-hover transition-colors"
+              className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-ide-accent text-white hover:bg-ide-accent-hover transition-colors"
             >
               {t('Allow')}
             </button>
             <button
               onClick={() => aiStore.handlePermissionResponse(sessionId, pending.requestId, false, pending.tool, pending.toolInput)}
-              className="px-2 py-0.5 rounded text-[11px] text-ide-text-muted hover:text-ide-danger hover:bg-ide-danger/10 transition-colors"
+              className="px-2.5 py-1 rounded-md text-[11px] text-ide-text-muted hover:text-ide-danger hover:bg-ide-danger/10 transition-colors"
             >
               {t('Deny')}
             </button>
@@ -145,7 +152,7 @@ function PermissionBlock({ sessionId, pending, onOpenSession }: {
         )}
         <button
           onClick={() => onOpenSession(sessionId)}
-          className="px-2 py-0.5 rounded text-[11px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+          className="px-2.5 py-1 rounded-md text-[11px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
         >
           {t('Open')}
         </button>
@@ -167,18 +174,21 @@ function TaskCard({ view, agentStatus, summaryByPath, onOpenSession, onStop }: {
   const meta = summaryByPath.get(normPath(first.worktreePath || first.cwd))
   const branch = meta?.branch || first.worktreeBranch || ''
   const repo = baseName(meta?.repoRoot || first.cwd)
+  const statusCls = view.status === 'needs' ? 'bot-quest-card--needs' : view.status === 'running' ? 'bot-quest-card--running' : ''
+  const iconCls = view.status === 'needs' ? 'bot-quest-card__icon--needs' : view.status === 'running' ? 'bot-quest-card__icon--accent' : ''
+  const { tone: ctxTone, meter: ctxMeter } = contextMeta(view.context)
   return (
-    <div className="group bot-quest-card">
+    <div className={`group bot-quest-card ${statusCls}`}>
       <span className="bot-quest-card__bar" style={{ background: `rgb(${view.status === 'needs' ? 'var(--ide-warning)' : view.status === 'running' ? 'var(--ide-accent)' : 'var(--ide-text-muted)'} / ${view.status === 'idle' ? 0.35 : 0.85})` }} />
-      <div className="flex items-start gap-2 px-2 py-1.5">
-        <span className="mt-0.5 shrink-0 w-4 flex items-center justify-center">
+      <div className="flex items-start gap-2 pl-2.5 pr-2 py-2">
+        <span className={`mt-0.5 shrink-0 w-6 h-6 bot-quest-card__icon ${iconCls}`}>
           {view.status === 'needs'
-            ? <AlertTriangle size={12} className="text-ide-warning" />
+            ? <AlertTriangle size={12} />
             : view.status === 'running'
-              ? <Loader2 size={12} className="animate-spin text-ide-accent" />
+              ? <Loader2 size={12} className="animate-spin" />
               : first.kind === 'gui'
-                ? <MessageSquare size={12} className="text-ide-text-muted" />
-                : <TerminalSquare size={12} className="text-ide-text-muted" />}
+                ? <MessageSquare size={12} />
+                : <TerminalSquare size={12} />}
         </span>
         <button onClick={() => onOpenSession(first.id)} className="flex-1 min-w-0 text-left">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -188,27 +198,28 @@ function TaskCard({ view, agentStatus, summaryByPath, onOpenSession, onStop }: {
             {repo}{branch ? ` · ${branch}` : ''}
           </div>
           {view.runningTool && (
-            <div className="mt-0.5 flex items-center gap-1 text-[11px] text-ide-accent">
+            <div className="mt-1 flex items-center gap-1 text-[11px] text-ide-accent">
               <Loader2 size={9} className="animate-spin" />
               <span className="truncate">{view.runningTool.tool}</span>
-              <span className="shrink-0 text-ide-text-muted">{Math.max(1, Math.round(view.runningTool.elapsed))}s</span>
+              <span className="shrink-0 text-ide-text-muted tabular-nums">{Math.max(1, Math.round(view.runningTool.elapsed))}s</span>
             </div>
           )}
           {(view.filesCount > 0 || view.context !== null || !!formatCost(view.cost)) && (
-            <div className="mt-0.5 flex items-center gap-2 text-[11px] text-ide-text-muted">
+            <div className="mt-1 flex items-center gap-2 text-[11px] text-ide-text-muted">
               {view.filesCount > 0 && (
-                <span>
+                <span className="tabular-nums">
                   {view.filesCount} {t('files')}
                   <span className="text-ide-success"> +{view.additions}</span>
                   <span className="text-ide-danger"> -{view.deletions}</span>
                 </span>
               )}
               {view.context !== null && (
-                <span className={view.context >= 85 ? 'text-ide-danger' : view.context >= 65 ? 'text-ide-warning' : ''}>
-                  {Math.round(view.context)}%
+                <span className="inline-flex items-center gap-1">
+                  <span className={`bot-meter ${ctxMeter}`}><span style={{ width: `${Math.min(100, Math.max(0, view.context))}%` }} /></span>
+                  <span className={`tabular-nums ${ctxTone}`}>{Math.round(view.context)}%</span>
                 </span>
               )}
-              {formatCost(view.cost) && <span>{formatCost(view.cost)}</span>}
+              {formatCost(view.cost) && <span className="tabular-nums">{formatCost(view.cost)}</span>}
             </div>
           )}
         </button>
@@ -294,10 +305,10 @@ function ReviewSection({ summaries, sessions, onOpenSession, onOpenDiff, onRefre
         {rows.map(sum => {
           const session = sessionForPath(sum.cwd)
           return (
-            <div key={sum.cwd} className="rounded-md border border-ide-border/50 overflow-hidden">
+            <div key={sum.cwd} className="bot-review-group">
               <button
                 onClick={() => session && onOpenSession(session.id)}
-                className="w-full flex items-center gap-1.5 px-2 py-1.5 text-left hover:bg-ide-hover transition-colors"
+                className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-left hover:bg-ide-hover/70 transition-colors"
               >
                 <FolderGit2 size={11} className="shrink-0 text-ide-text-muted" />
                 <span className="truncate text-[11px] text-ide-text">{baseName(sum.repoRoot)}</span>
@@ -322,7 +333,7 @@ function ReviewSection({ summaries, sessions, onOpenSession, onOpenDiff, onRefre
                       deletions: f.deletions,
                     })}
                     disabled={!onOpenDiff}
-                    className="w-full flex items-center gap-1.5 pl-5 pr-2 py-0.5 text-left hover:bg-ide-hover transition-colors disabled:cursor-default"
+                    className="w-full flex items-center gap-1.5 pl-6 pr-2.5 py-1 text-left hover:bg-ide-hover/70 transition-colors disabled:cursor-default"
                   >
                     <FileDiff size={10} className="shrink-0 text-ide-text-muted" />
                     <span className="truncate text-[11px] text-ide-text-muted">{f.path}</span>
@@ -334,7 +345,7 @@ function ReviewSection({ summaries, sessions, onOpenSession, onOpenDiff, onRefre
                 )
               })}
               {sum.filesCount > 6 && (
-                <div className="pl-5 pr-2 py-0.5 text-[11px] text-ide-text-muted">+{sum.filesCount - 6}</div>
+                <div className="pl-6 pr-2.5 py-0.5 text-[11px] text-ide-text-muted">+{sum.filesCount - 6}</div>
               )}
             </div>
           )
@@ -487,38 +498,57 @@ export function DispatchBotPanel({ sessions, agentStatus, onOpenSession, onOpenD
     if (session.kind === 'gui') window.api.ai.cancel(session.id)
     else window.api.terminal.write(session.id, '\x03')
   }
+  const { tone: ctxTone, meter: ctxMeter } = contextMeta(maxContext)
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="shrink-0 flex items-center flex-wrap gap-1.5 px-2.5 py-2 border-b border-ide-border/60 text-[11px] text-ide-text-muted">
-        <span className={`bot-stat-pill${needs.length ? ' text-ide-warning' : ' opacity-50'}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-ide-warning" />
-          {needs.length} {t('Needs you')}
-        </span>
-        <span className={`bot-stat-pill${running.length ? ' text-ide-accent' : ' opacity-50'}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-ide-accent" />
-          {running.length} {t('Running')}
-        </span>
-        <span className={`bot-stat-pill${idle.length ? '' : ' opacity-50'}`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-ide-text-muted/60" />
-          {idle.length} {t('Idle')}
-        </span>
-        <div className="flex-1" />
-        {maxContext !== null && (
-          <span className={`bot-stat-pill ${maxContext >= 85 ? 'text-ide-danger' : maxContext >= 65 ? 'text-ide-warning' : ''}`}>
-            {Math.round(maxContext)}%
-          </span>
+      <div className="bot-hud shrink-0">
+        <div className="grid grid-cols-3 gap-1.5">
+          <div className={`bot-hud-tile bot-hud-tile--warn${needs.length ? '' : ' bot-hud-tile--off'}`}>
+            <span className="bot-hud-tile__num tabular-nums">{needs.length}</span>
+            <span className="bot-hud-tile__label">
+              <span className="bot-hud-tile__gem" />
+              <span className="truncate">{t('Needs you')}</span>
+            </span>
+          </div>
+          <div className={`bot-hud-tile bot-hud-tile--accent${running.length ? '' : ' bot-hud-tile--off'}`}>
+            <span className="bot-hud-tile__num tabular-nums">{running.length}</span>
+            <span className="bot-hud-tile__label">
+              <span className="bot-hud-tile__gem" />
+              <span className="truncate">{t('Running')}</span>
+            </span>
+          </div>
+          <div className={`bot-hud-tile${idle.length ? '' : ' bot-hud-tile--off'}`}>
+            <span className="bot-hud-tile__num tabular-nums">{idle.length}</span>
+            <span className="bot-hud-tile__label">
+              <span className="bot-hud-tile__gem" />
+              <span className="truncate">{t('Idle')}</span>
+            </span>
+          </div>
+        </div>
+        {(maxContext !== null || formatCost(totalCost)) && (
+          <div className="mt-1.5 flex items-center gap-1.5">
+            {maxContext !== null && (
+              <span className="bot-stat-pill">
+                <span className={`bot-meter ${ctxMeter}`}><span style={{ width: `${Math.min(100, Math.max(0, maxContext))}%` }} /></span>
+                <span className={`tabular-nums ${ctxTone}`}>{Math.round(maxContext)}%</span>
+              </span>
+            )}
+            {formatCost(totalCost) && (
+              <span className="bot-stat-pill tabular-nums">
+                <Coins size={10} className="shrink-0 opacity-70" />
+                {formatCost(totalCost)}
+              </span>
+            )}
+          </div>
         )}
-        {formatCost(totalCost) && <span className="bot-stat-pill">{formatCost(totalCost)}</span>}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-1.5">
+      <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-3">
         {views.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-10 gap-2 text-ide-text-muted">
-            <span className="w-12 h-12 rounded-2xl bg-ide-hover text-ide-text-muted flex items-center justify-center ring-1 ring-inset ring-ide-border/60">
-              <MessageSquare size={18} />
-            </span>
-            <span className="text-[11px]">{t('No sessions yet')}</span>
+          <div className="flex flex-col items-center justify-center py-10 gap-2.5 text-center">
+            <span className="bot-panel-empty__emblem"><MessageSquare size={20} /></span>
+            <span className="text-[11px] text-ide-text-muted/80">{t('No sessions yet')}</span>
           </div>
         )}
 

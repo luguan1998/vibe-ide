@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Workflow } from 'lucide-react'
 import type { Bot } from '../../bots/types'
 import { latestVibegraph } from '../../bots/graphSchema'
 import { useAiSession } from '../../aiStore'
@@ -31,23 +31,32 @@ export function CodeGraphBotPanel({ bot, fallbackCwd, onOpenFile }: {
     )
   }
 
+  if (parsed.error) {
+    return (
+      <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2">
+        <div className="bot-permission px-2.5 py-2 flex items-center gap-2">
+          <AlertTriangle size={13} className="shrink-0 text-ide-warning" />
+          <div className="min-w-0 text-[11px] font-medium text-ide-warning break-words">{parsed.error}</div>
+        </div>
+        {parsed.raw && (
+          <pre className="bot-code-block max-h-56 overflow-auto p-2.5 text-left text-[10px] font-mono whitespace-pre-wrap break-words text-ide-text-muted">
+            {parsed.raw}
+          </pre>
+        )}
+      </div>
+    )
+  }
+
   return (
-    <div className="flex-1 min-h-0 flex flex-col items-center justify-center px-5 text-center gap-2">
-      {parsed.error ? (
-        <>
-          <AlertTriangle size={18} className="text-ide-warning" />
-          <div className="text-xs text-ide-warning">{parsed.error}</div>
-          {parsed.raw && (
-            <pre className="w-full max-h-56 overflow-auto text-left text-[10px] font-mono whitespace-pre-wrap break-words bg-ide-bg/60 border border-ide-border rounded-lg p-2 text-ide-text-muted">
-              {parsed.raw}
-            </pre>
-          )}
-        </>
-      ) : (
-        <div className="text-xs text-ide-text-muted/70">
+    <div className="flex-1 min-h-0 flex flex-col items-center justify-center px-5 text-center">
+      <div className="w-full max-w-[260px] rounded-2xl border border-dashed border-ide-border/65 bg-ide-bg/20 px-4 py-7 flex flex-col items-center gap-3">
+        <span className="bot-panel-empty__emblem">
+          <Workflow size={20} />
+        </span>
+        <div className="text-[11px] leading-relaxed text-ide-text-muted/75">
           {t('Ask the bot to draw a call graph. The latest graph will appear here.')}
         </div>
-      )}
+      </div>
     </div>
   )
 }
