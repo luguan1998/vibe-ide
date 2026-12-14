@@ -225,6 +225,7 @@ declare global {
         mailboxInfo: () => Promise<import('@shared/types').BotMailboxInfo | null>
         onExternalEvent: (callback: (event: import('@shared/types').BotExternalEvent) => void) => any
         removeExternalEventListener: (handler?: any) => void
+        avatars: () => Promise<import('@shared/types').BotAvatarImage[]>
       }
       ssh: {
         hosts: () => Promise<import('@shared/types').SshHost[]>

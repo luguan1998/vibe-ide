@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { FolderOpen, X } from 'lucide-react'
 import type { Bot, BotKind } from '../../bots/types'
 import { defaultAvatar, defaultSoul } from '../../bots/defaults'
+import { isImageAvatar, loadBotAvatars, useBotAvatars } from '../../bots/avatarStore'
+import { BotAvatar } from '../../bots/BotAvatar'
 import { ModalOverlay } from '../ModalOverlay'
 import { useI18n } from '../../i18n'
 
@@ -27,16 +29,23 @@ export function BotCreateModal({ bot, onClose, onSubmit }: {
   onSubmit: (draft: BotDraft) => void
 }) {
   const { t } = useI18n()
+  const avatarImages = useBotAvatars()
+  const initialAvatar = (b: Bot | null | undefined) => {
+    const v = b?.avatar
+    return v && isImageAvatar(v) ? v : defaultAvatar(b?.kind ?? 'custom')
+  }
   const [name, setName] = useState(bot?.name ?? '')
   const [kind, setKind] = useState<BotKind>(bot?.kind ?? 'custom')
-  const [avatar, setAvatar] = useState(bot?.avatar || defaultAvatar(bot?.kind ?? 'custom'))
+  const [avatar, setAvatar] = useState(initialAvatar(bot))
   const [soul, setSoul] = useState(bot?.soul ?? defaultSoul('custom'))
   const [cwd, setCwd] = useState(bot?.cwd ?? '')
+
+  useEffect(() => { loadBotAvatars() }, [])
 
   useEffect(() => {
     setName(bot?.name ?? '')
     setKind(bot?.kind ?? 'custom')
-    setAvatar(bot?.avatar || defaultAvatar(bot?.kind ?? 'custom'))
+    setAvatar(initialAvatar(bot))
     setSoul(bot?.soul ?? defaultSoul('custom'))
     setCwd(bot?.cwd ?? '')
   }, [bot?.id])
@@ -44,7 +53,7 @@ export function BotCreateModal({ bot, onClose, onSubmit }: {
   const submit = () => {
     const trimmed = name.trim()
     if (!trimmed) return
-    onSubmit({ name: trimmed, kind, avatar: avatar.trim() || defaultAvatar(kind), soul, cwd: cwd.trim() })
+    onSubmit({ name: trimmed, kind, avatar: avatar || defaultAvatar(kind), soul, cwd: cwd.trim() })
   }
 
   const pickCwd = async () => {
@@ -76,12 +85,22 @@ export function BotCreateModal({ bot, onClose, onSubmit }: {
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
           <div className="flex gap-3">
             <label className="w-16 shrink-0 pt-1.5 text-xs text-ide-text-muted">{t('Avatar')}</label>
-            <input
-              value={avatar}
-              onChange={e => setAvatar(e.target.value)}
-              maxLength={4}
-              className="w-16 h-8 px-2 rounded-md bg-ide-bg border border-ide-border text-center text-base text-ide-text outline-none focus:border-ide-accent"
-            />
+            <div className="flex-1 min-w-0 flex flex-wrap gap-1.5">
+              {avatarImages.map(img => (
+                <button
+                  key={img.name}
+                  type="button"
+                  title={img.name}
+                  onClick={() => setAvatar(img.name)}
+                  className={`w-9 h-9 rounded-md overflow-hidden border transition-colors${avatar === img.name ? ' border-ide-accent ring-1 ring-ide-accent' : ' border-ide-border hover:border-ide-accent/60'}`}
+                >
+                  <BotAvatar avatar={img.name} className="w-full h-full" />
+                </button>
+              ))}
+              {avatarImages.length === 0 && (
+                <span className="text-[11px] text-ide-text-muted/70 leading-8">{t('No avatars')}</span>
+              )}
+            </div>
           </div>
           <div className="flex gap-3">
             <label className="w-16 shrink-0 pt-1.5 text-xs text-ide-text-muted">{t('Name')}</label>

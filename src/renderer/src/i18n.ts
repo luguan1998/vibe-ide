@@ -218,6 +218,7 @@ const ZH_MAP: Record<string, string> = {
   'Session Icons': '会话图标（按会话分配）',
   'One per line': '每行一个',
   'No emojis': '无表情',
+  'No avatars': '无头像图片',
   'Click to change pixel icon': '点击换像素图标',
   'Default color': '默认配色',
   'Type Icon': '类型图标',

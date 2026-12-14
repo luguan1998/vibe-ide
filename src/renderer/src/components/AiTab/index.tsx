@@ -18,6 +18,7 @@ import { SlashCommandAutocomplete, MentionAutocomplete, ContextBar, ModelBadge, 
 import type { MentionItem } from './inputArea'
 import { ClaudeLogoIcon } from '../ClaudeLogoIcon'
 import { PiLogoIcon } from '../PiLogoIcon'
+import { BotAvatar } from '../../bots/BotAvatar'
 import type { AiBackend } from '@shared/types'
 import { CONTENT_MAX_W, PANEL_MAX_W, SIDE_GAP_RATIO_DEFAULT, SIDE_GAP_RATIO_MIN, SIDE_GAP_RATIO_MAX, SIDE_GAP_MIN_PX, CONTENT_MIN_W, CONTENT_W_FALLBACK, MSG_GAP } from './layout'
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i
@@ -1912,7 +1913,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
         <div className="ai-tab__empty flex-1 flex flex-col items-center justify-center min-h-0 px-2 gap-3 animate-fade-in">
             <div className="ai-tab__empty-icon animate-zap-glow text-ide-accent">
               {variant === 'bot' ? (
-                <span className="text-6xl leading-none select-none">{botAvatar || '🤖'}</span>
+                <BotAvatar avatar={botAvatar} className="w-16 h-16 rounded-lg" emojiClassName="text-6xl select-none" />
               ) : isPi ? (
                 <PiLogoIcon size={64} />
               ) : (

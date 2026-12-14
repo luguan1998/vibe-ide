@@ -614,6 +614,7 @@ const api = {
       if (handler) ipcRenderer.removeListener(IPC_CHANNELS.BOT_EXTERNAL_EVENT, handler)
       else ipcRenderer.removeAllListeners(IPC_CHANNELS.BOT_EXTERNAL_EVENT)
     },
+    avatars: () => ipcRenderer.invoke(IPC_CHANNELS.BOT_AVATARS) as Promise<import('../shared/types').BotAvatarImage[]>,
   },
 
   // SSH

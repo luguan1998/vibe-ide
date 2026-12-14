@@ -3,12 +3,27 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, unlink
 import { basename, dirname, join } from 'path'
 import { randomBytes } from 'crypto'
 import { IPC_CHANNELS } from '../shared/types'
-import type { SnippetInfo, SnippetsLoadResult } from '../shared/types'
+import type { SnippetInfo, SnippetsLoadResult, BotAvatarImage } from '../shared/types'
 
 export function getSnippetsDir(): string {
   return app.isPackaged
     ? join(dirname(app.getPath('exe')), 'snippets')
     : join(app.getAppPath(), 'snippets')
+}
+
+const AVATAR_FILE_RE = /^avatar-.+\.(webp|png|jpe?g|gif|svg)$/i
+
+export function listBotAvatars(): BotAvatarImage[] {
+  const dir = join(getSnippetsDir(), 'assets')
+  if (!existsSync(dir)) return []
+  try {
+    return readdirSync(dir)
+      .filter(f => AVATAR_FILE_RE.test(f))
+      .sort()
+      .map(f => ({ name: f, url: 'file:///' + join(dir, f).replace(/\\/g, '/') }))
+  } catch {
+    return []
+  }
 }
 
 function snippetsJsonPath(): string {

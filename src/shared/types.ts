@@ -214,6 +214,7 @@ export const IPC_CHANNELS = {
   BOT_EVENT: 'bot:event',                 // push: live session activity event
   BOT_EXTERNAL_EVENT: 'bot:externalEvent', // push: local webhook event
   BOT_MAILBOX_INFO: 'bot:mailboxInfo',     // invoke: webhook endpoint info
+  BOT_AVATARS: 'bot:avatars',              // invoke: snippets/assets/avatar-* image list
 
   // App
   APP_VERSION: 'app:version',
@@ -608,6 +609,11 @@ export interface BotExternalEvent {
 export interface BotMailboxInfo {
   url: string
   token: string
+}
+
+export interface BotAvatarImage {
+  name: string
+  url: string
 }
 
 export interface CommitOptions {

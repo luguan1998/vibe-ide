@@ -4,6 +4,7 @@ import type { Bot } from '../../bots/types'
 import { botsStore } from '../../botsStore'
 import { useAiSession } from '../../aiStore'
 import { useI18n } from '../../i18n'
+import { BotAvatar } from '../../bots/BotAvatar'
 import AiTab from '../AiTab'
 
 const KIND_LABEL: Record<Bot['kind'], string> = {
@@ -48,7 +49,7 @@ export function BotChat({ bot, isActive, preferredCwd, onExit, onOpenFile }: {
         >
           <ChevronLeft size={14} />
         </button>
-        <span className="w-6 h-6 rounded-md bg-ide-accent/15 flex items-center justify-center text-sm shrink-0">{bot.avatar || '🤖'}</span>
+        <span className="w-6 h-6 rounded-md overflow-hidden bg-ide-accent/15 flex items-center justify-center text-sm shrink-0"><BotAvatar avatar={bot.avatar} className="w-6 h-6" emojiClassName="text-sm" /></span>
         <span className="text-xs font-medium text-ide-text truncate">{bot.name}</span>
         <span className="text-[10px] text-ide-text-muted/60 shrink-0">{t(KIND_LABEL[bot.kind])}</span>
       </div>

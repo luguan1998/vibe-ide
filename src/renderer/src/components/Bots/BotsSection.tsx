@@ -10,6 +10,7 @@ import { useBotWaits } from '../../botAutomation'
 import { useAiSession } from '../../aiStore'
 import { useI18n } from '../../i18n'
 import { ModalOverlay } from '../ModalOverlay'
+import { BotAvatar } from '../../bots/BotAvatar'
 
 const COLLAPSE_KEY = 'vibe-ide-bots-collapsed'
 
@@ -97,7 +98,7 @@ function BotRow({ bot, active, dragging, dropBefore, dragId, onSelect, onNew, on
       }`}
     >
       <span className="relative shrink-0 w-9 h-9 flex items-center justify-center text-2xl leading-none select-none">
-        {bot.avatar || '🤖'}
+        <BotAvatar avatar={bot.avatar} className="w-9 h-9 rounded-md" emojiClassName="text-2xl" />
         {needs && (
           <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-ide-danger ring-2 ring-ide-sidebar" />
         )}

@@ -103,7 +103,7 @@ export const DEFAULT_BOTS: Bot[] = [
     id: 'bot-dispatch',
     name: 'Dispatcher',
     kind: 'dispatch',
-    avatar: '🧭',
+    avatar: 'avatar-blue-beret.webp',
     soul: DISPATCH_SOUL,
     cwd: '',
     createdAt: 0,
@@ -113,7 +113,7 @@ export const DEFAULT_BOTS: Bot[] = [
     id: 'bot-appearance',
     name: 'Appearance',
     kind: 'appearance',
-    avatar: '🎨',
+    avatar: 'avatar-orange-daisy.webp',
     soul: APPEARANCE_SOUL,
     cwd: '',
     createdAt: 0,
@@ -123,7 +123,7 @@ export const DEFAULT_BOTS: Bot[] = [
     id: 'bot-codegraph',
     name: 'Code Graph',
     kind: 'codegraph',
-    avatar: '🕸️',
+    avatar: 'avatar-white-horn.webp',
     soul: CODEGRAPH_SOUL,
     cwd: '',
     createdAt: 0,
@@ -140,9 +140,9 @@ export function defaultSoul(kind: BotKind): string {
 }
 
 export function defaultAvatar(kind: BotKind): string {
-  if (kind === 'dispatch') return '🧭'
-  if (kind === 'appearance') return '🎨'
-  if (kind === 'codegraph') return '🕸️'
-  if (kind === 'browser') return '🌐'
-  return '🤖'
+  if (kind === 'dispatch') return 'avatar-blue-beret.webp'
+  if (kind === 'appearance') return 'avatar-orange-daisy.webp'
+  if (kind === 'codegraph') return 'avatar-white-horn.webp'
+  if (kind === 'browser') return 'avatar-blue-whale.webp'
+  return 'avatar-star-cat.webp'
 }

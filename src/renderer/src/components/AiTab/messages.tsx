@@ -13,6 +13,7 @@ import { CONTENT_MAX_W, PANEL_MAX_W, MSG_GAP } from './layout'
 import { isRealUserInput, mapRealUserTurns, type RevertTurnRef } from './revertTurns'
 import { ClaudeLogoIcon } from '../ClaudeLogoIcon'
 import { PiLogoIcon } from '../PiLogoIcon'
+import { BotAvatar } from '../../bots/BotAvatar'
 interface TodoItem {
   id: string
   subject: string
@@ -255,7 +256,7 @@ export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsg
             className={`ai-tab__turn-summary flex items-center gap-1 text-sm leading-none text-ide-text-muted/50 transition-colors ${turnExpandable ? 'hover:text-ide-text' : 'cursor-default'}`}
           >
             {turnSummaryAvatar
-              ? <span className="shrink-0 -ml-px text-[13px] leading-none">{turnSummaryAvatar}</span>
+              ? <BotAvatar avatar={turnSummaryAvatar} className="shrink-0 -ml-px w-[13px] h-[13px] rounded-sm" emojiClassName="shrink-0 -ml-px text-[13px]" />
               : <span className="shrink-0 -ml-px">✻</span>}
             <span>{turnSummary}</span>
             {turnExpandable && <ChevronRight size={12} className={`shrink-0 transition-transform ${turnExpanded ? 'rotate-90' : ''}`} />}

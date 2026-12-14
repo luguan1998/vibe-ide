@@ -9,6 +9,7 @@ import { I18nProvider } from './i18n'
 import ErrorBoundary from './components/ErrorBoundary'
 import { getMonaco } from './utils/monacoSingleton'
 import { applySnippetsCss } from './utils/snippetsApply'
+import { loadBotAvatars } from './bots/avatarStore'
 import './styles/base.css'
 import './styles/globals.css'
 
@@ -59,6 +60,10 @@ function MonacoThemeSync(): null {
 
 async function bootstrap() {
   startBotAutomation()
+
+  try {
+    await loadBotAvatars()
+  } catch { /* 头像列表失败不阻断启动 */ }
 
   try {
     const { css } = await window.api.snippets.load()
