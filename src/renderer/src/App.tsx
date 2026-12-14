@@ -3726,13 +3726,6 @@ export default function App() {
     })
   }, [openFileView])
 
-  const handleBotCommand = useCallback((text: string) => {
-    const bot = activeBotRef.current
-    if (!bot) return
-    setCenterView('bots')
-    queuePendingSend(bot.id, text)
-  }, [])
-
   const handlePreviewMarkdown = useCallback((fullPath: string, _fileName: string) => {
     openFileView(fullPath, { mode: 'auto' })
   }, [openFileView])
@@ -4367,7 +4360,6 @@ export default function App() {
               onEdit={() => setBotModal({ bot: activeBot })}
               onRestart={() => restartBotChat(activeBot.id, true)}
               onOpenDiff={handleOpenDispatchDiff}
-              onBotCommand={handleBotCommand}
             />
           ) : (
           <RightPanel

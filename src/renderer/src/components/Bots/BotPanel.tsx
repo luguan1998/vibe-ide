@@ -19,7 +19,7 @@ function kindLabel(bot: Bot, t: (k: string) => string): string {
 }
 
 export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSession, onOpenFile, onEdit, onRestart,
-  onOpenDiff, onBotCommand }: {
+  onOpenDiff }: {
   bot: Bot
   sessions: SessionTab[]
   agentStatus: Record<string, 'running' | 'idle' | 'warn'>
@@ -29,7 +29,6 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
   onEdit: () => void
   onRestart: () => void
   onOpenDiff?: (file: { fullPath: string; relPath: string; gitRoot: string; additions: number; deletions: number }) => void
-  onBotCommand?: (text: string) => void
 }) {
   const { t } = useI18n()
   const waits = useBotWaits(bot.id)
@@ -73,7 +72,6 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
             agentStatus={agentStatus}
             onOpenSession={onOpenSession}
             onOpenDiff={onOpenDiff}
-            onBotCommand={onBotCommand}
           />
         ) : bot.kind === 'appearance' ? (
           <AppearanceBotPanel onOpenFile={onOpenFile} />

@@ -621,6 +621,7 @@ const ZH_MAP: Record<string, string> = {
   'Avatar': '头像',
   'Type': '类型',
   'Working Directory': '工作目录',
+  'No recent directories': '暂无最近目录',
   'Defaults to home directory': '默认使用用户主目录',
   'Soul': 'Soul',
   'Soul is appended to the bot system prompt. Changes apply to the next new conversation.': 'Soul 会追加到 Bot 的系统提示词。修改后从下一次新对话开始生效。',

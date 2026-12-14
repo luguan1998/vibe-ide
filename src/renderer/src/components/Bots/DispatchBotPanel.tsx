@@ -397,12 +397,11 @@ function ActivitySection({ events, sessions }: { events: BotActivityEvent[]; ses
   )
 }
 
-export function DispatchBotPanel({ sessions, agentStatus, onOpenSession, onOpenDiff, onBotCommand }: {
+export function DispatchBotPanel({ sessions, agentStatus, onOpenSession, onOpenDiff }: {
   sessions: SessionTab[]
   agentStatus: Record<string, 'running' | 'idle' | 'warn'>
   onOpenSession: (sessionId: string) => void
   onOpenDiff?: (file: { fullPath: string; relPath: string; gitRoot: string; additions: number; deletions: number }) => void
-  onBotCommand?: (text: string) => void
 }) {
   const { t } = useI18n()
   const [summaries, setSummaries] = useState<GitWorkspaceSummary[]>([])
@@ -488,12 +487,6 @@ export function DispatchBotPanel({ sessions, agentStatus, onOpenSession, onOpenD
     else window.api.terminal.write(session.id, '\x03')
   }
 
-  const commands: { label: string; prompt: string }[] = [
-    { label: t('Summarize'), prompt: t('Summarize progress across all sessions in 3 lines.') },
-    { label: t('Who is stuck'), prompt: t('Which sessions are stuck or waiting on me? List them with the reason.') },
-    { label: t('Close idle'), prompt: t('Close sessions that have been idle for a long time; explain each one first.') },
-  ]
-
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="shrink-0 flex items-center gap-2.5 px-2.5 py-1.5 border-b border-ide-border/60 text-[12px] text-ide-text-muted">
@@ -577,22 +570,6 @@ export function DispatchBotPanel({ sessions, agentStatus, onOpenSession, onOpenD
         />
         <ActivitySection events={events} sessions={sessions} />
       </div>
-
-      {onBotCommand && (
-        <div className="shrink-0 border-t border-ide-border px-2 py-2">
-          <div className="flex flex-wrap items-center gap-1">
-            {commands.map(c => (
-              <button
-                key={c.label}
-                onClick={() => onBotCommand(c.prompt)}
-                className="px-2 py-1 rounded-md border border-ide-border text-[12px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   )
 }

@@ -40,6 +40,8 @@ interface AiTabProps {
   bot?: { id: string; kind: BotKind; soul: string }
   botHeader?: React.ReactNode
   botAvatar?: string
+  cwdSelector?: React.ReactNode
+  quickPrompts?: { label: string; prompt: string }[]
   onPermissionModeChange: (mode: AiPermissionMode) => void
   backend: AiBackend
   onViewAi: () => void
@@ -83,7 +85,7 @@ export interface AiTabHandle {
   revealTurnIndex: (turnIdx: number) => void
 }
 const EDGE_HOVER_PX = 48
-const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
+const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, cwdSelector, quickPrompts, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
   const isActiveRef = useRef(isActive)
@@ -1274,6 +1276,25 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   const awaitingHistory = !state.ready && !!resumeSessionId && state.messages.length === 0
   const showEmptyCenter = state.messages.length === 0 && !state.streaming
   const emptyExamplePrompts = variant === 'bot' ? BOT_EXAMPLE_PROMPTS : EXAMPLE_PROMPTS
+  const pickExamplePrompt = (item: (typeof emptyExamplePrompts)[number]) => {
+    if (variant === 'bot') {
+      setInputValue(t(item.prompt))
+      requestAnimationFrame(() => {
+        const el = inputRef.current
+        if (!el) return
+        el.focus({ preventScroll: true })
+        el.setSelectionRange(el.value.length, el.value.length)
+      })
+      return
+    }
+    addAttachment({
+      id: `prompt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      kind: 'prompt',
+      label: t(item.label),
+      text: t(item.prompt),
+    })
+    inputRef.current?.focus({ preventScroll: true })
+  }
   // pi 的 select/input/editor 复用问答卡，但回执走 extension_ui_response（普通权限通道）；
   // claude 的 AskUserQuestion 只有「拒绝」需要特殊处理（实测回 deny 后模型仍会继续干活，
   // 所以拒绝要走暂停），其余权限一律走普通 control_response。
@@ -1703,6 +1724,23 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
             )}
           </div>
         </div>
+        {(variant === 'bot' || cwdSelector || quickPrompts) && (
+          <div className="ai-tab__cwd-row flex items-center gap-1.5 min-w-0 mt-1.5">
+            <div className="flex-1 min-w-0 flex items-center">{cwdSelector}</div>
+            <div className="shrink-0 flex items-center gap-1.5">
+              {(variant === 'bot' ? [...emptyExamplePrompts, ...(quickPrompts || [])] : []).map((item, i) => (
+                <button
+                  key={`${i}-${item.label}`}
+                  type="button"
+                  onClick={() => pickExamplePrompt(item)}
+                  className="ai-tab__example-btn shrink-0 px-2 py-0.5 text-[11px] border border-ide-border rounded-full text-ide-text-muted hover:text-ide-text hover:bg-ide-hover hover:border-ide-accent/30 transition-colors"
+                >
+                  {t(item.label)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
   )
@@ -1972,30 +2010,12 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
             </div>
             )}
             {inputArea}
-            {emptyExamplePrompts.length > 0 && (
+            {emptyExamplePrompts.length > 0 && variant !== 'bot' && (
             <div className={`ai-tab__empty-prompts flex flex-wrap justify-center gap-1.5 ${PANEL_MAX_W}`}>
               {emptyExamplePrompts.map((item, i) => (
                 <button
                   key={i}
-                  onClick={() => {
-                    if (variant === 'bot') {
-                      setInputValue(t(item.prompt))
-                      requestAnimationFrame(() => {
-                        const el = inputRef.current
-                        if (!el) return
-                        el.focus({ preventScroll: true })
-                        el.setSelectionRange(el.value.length, el.value.length)
-                      })
-                      return
-                    }
-                    addAttachment({
-                      id: `prompt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                      kind: 'prompt',
-                      label: t(item.label),
-                      text: t(item.prompt),
-                    })
-                    inputRef.current?.focus({ preventScroll: true })
-                  }}
+                  onClick={() => pickExamplePrompt(item)}
                   className="ai-tab__example-btn px-3 py-1.5 text-xs border border-ide-border rounded-full text-ide-text-muted hover:text-ide-text hover:bg-ide-hover hover:border-ide-accent/30 transition-colors"
                 >
                   {t(item.label)}
