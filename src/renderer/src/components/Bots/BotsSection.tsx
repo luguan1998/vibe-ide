@@ -196,8 +196,8 @@ export function BotsSection({ bots, activeBotId, onSelectBot, onRequestNew, onRe
           </span>
           <span>{t('Bots')}</span>
         </button>
-        {bots.length > 0 && (
-          <span className="bot-section-head__count ml-1.5">
+        {collapsed && bots.length > 0 && (
+          <span className="section-head__count ml-1.5">
             {bots.length}
           </span>
         )}

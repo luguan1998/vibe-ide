@@ -1683,7 +1683,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
     </div>
   )
 
-  const renderGroupCard = (group: { cwd: string; sessions: SessionTab[] }, gi: number | null, spaced: boolean) => {
+  const renderGroupCard = (group: { cwd: string; sessions: SessionTab[] }, gi: number | null) => {
     const dirName = cwdTitle(group.cwd)
     const groupHasActive = activeSessionId && group.sessions.some(s => s.id === activeSessionId)
     const groupMascotRunning = group.sessions.some(s => agentStatus[s.id] === 'running')
@@ -1692,7 +1692,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
       <div
         key={group.cwd}
         ref={el => { if (gi !== null) groupRefs.current[gi] = el }}
-        className={`bg-ide-sidebar border border-ide-border rounded-lg overflow-hidden session-group ${spaced ? 'mt-3' : ''}`}
+        className="session-group"
         onDragOver={(e) => {
           if (dragGroupIndex !== null || dragSessionId === null || group.sessions.length === 0) return
           const dragged = sessions.find(s => s.id === dragSessionId)
@@ -1726,7 +1726,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         {/* Folder header */}
         <div
           draggable={gi !== null && !!onReorderGroup}
-          className={`group h-7 pl-4 pr-3 shrink-0 select-none flex items-center justify-between border-b border-ide-border text-ide-text-muted cursor-grab active:cursor-grabbing session-group__header ${
+          className={`group shrink-0 select-none flex items-center justify-between cursor-grab active:cursor-grabbing session-group__header ${
             gi !== null && dragGroupIndex === gi ? 'opacity-40' : ''
           }`}
           onDragStart={() => { if (gi !== null) setDragGroupIndex(gi) }}
@@ -2002,6 +2002,9 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
           </span>
           <span>{t('Projects')}</span>
         </button>
+        {projectsCollapsed && sessionGroups.length > 0 && (
+          <span className="section-head__count ml-1.5">{sessionGroups.length}</span>
+        )}
       </div>
 
       {/* Session List */}
@@ -2042,7 +2045,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
             {t('No sessions yet')}
           </div>
         ) : (
-          sessionGroups.map((group, gi) => renderGroupCard(group, gi, gi > 0))
+          sessionGroups.map((group, gi) => renderGroupCard(group, gi))
         )}
         {dropGroupIndex !== null && dropGroupIndex === sessionGroups.length && dropGroupIndex !== dragGroupIndex && (
           <div className="session-drop-tail mt-1" />
@@ -2075,18 +2078,27 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         </div>
       )}
 
-      <div className="mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
-        <button onClick={toggleEmptyGroupsCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
-          <span className="shrink-0 w-4 h-4 flex items-center justify-center">
-            {emptyGroupsCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-          </span>
-          <span>{t('No Sessions')}</span>
-        </button>
-      </div>
-      {!emptyGroupsCollapsed && emptySessionGroups.length > 0 && (
-        <div className="mb-2 overflow-y-auto max-h-[30%] shrink-0 flex flex-col pb-1 session-panel__list session-panel__empty-groups">
-          {emptySessionGroups.map((group, i) => renderGroupCard(group, null, i > 0))}
-        </div>
+      {emptySessionGroups.length > 0 && (
+        <>
+          <div className="mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
+            <button onClick={toggleEmptyGroupsCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
+              <span className="shrink-0 w-4 h-4 flex items-center justify-center">
+                {emptyGroupsCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+              </span>
+              <span>{t('No Sessions')}</span>
+            </button>
+            {emptyGroupsCollapsed && (
+              <span className="section-head__count ml-1.5">{emptySessionGroups.length}</span>
+            )}
+          </div>
+          {!emptyGroupsCollapsed && (
+            <div className="mx-2 mb-2 max-h-[30%] shrink-0 flex flex-col overflow-hidden rounded-lg session-panel__list-wrapper">
+              <div className="flex-1 min-h-0 overflow-y-auto flex flex-col pb-2 session-panel__list session-panel__empty-groups">
+                {emptySessionGroups.map(group => renderGroupCard(group, null))}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* Custom Commands */}

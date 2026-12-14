@@ -106,7 +106,7 @@ function Section({ title, tone, count, defaultOpen = true, action, children }: {
         <button onClick={() => setOpen(v => !v)} className="flex items-center gap-1 min-w-0 text-left">
           {open ? <ChevronDown size={11} className="text-ide-text-muted" /> : <ChevronRight size={11} className="text-ide-text-muted" />}
           <span className={`bot-section-head__title ${tone || ''}`}>{title}</span>
-          {count !== undefined && <span className="bot-section-head__count">{count}</span>}
+          {count !== undefined && <span className="section-head__count">{count}</span>}
         </button>
         <div className="flex-1" />
         {action}

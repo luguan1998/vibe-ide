@@ -771,7 +771,24 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
   margin-top: 4px;
 }
 .session-panel__empty-groups .session-group + .session-group {
-  margin-top: 2px;
+  margin-top: 0;
+}
+.session-panel__empty-groups .session-group__header {
+  height: 32px;
+  border-radius: 8px;
+  background: rgb(var(--ide-bg));
+}
+.session-panel__empty-groups .session-group__header:hover {
+  background: rgb(var(--ide-hover) / 0.55);
+}
+.session-panel__empty-groups .session-group__path {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgb(var(--ide-text-muted));
+  transition: color .15s;
+}
+.session-panel__empty-groups .session-group__header:hover .session-group__path {
+  color: rgb(var(--ide-text));
 }
 .session-group__header {
   position: relative;
@@ -1488,7 +1505,7 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
   background: currentColor;
   opacity: 0.8;
 }
-.bot-section-head__count {
+.section-head__count {
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -119,7 +119,7 @@ function SectionHeader({ title, count, action }: { title: string; count: number;
   return (
     <div className="bot-section-head">
       <span className="bot-section-head__title">{title}</span>
-      <span className="bot-section-head__count">{count}</span>
+      <span className="section-head__count">{count}</span>
       <div className="flex-1" />
       {action}
     </div>
