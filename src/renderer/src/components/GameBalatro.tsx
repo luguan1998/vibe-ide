@@ -504,16 +504,15 @@ function effHandSizeFor(b: Boss | null, vouchers: number): number {
   return HAND_SIZE_BASE + vouchers - (b && b.effect === 'manacle' ? 1 : 0)
 }
 
-const ENH_MARK: Record<Enhancement, string> = { gold: '💰', glass: '❖', steel: '⚙', lucky: '🍀', bonus: '＋30', mult: '×4', stone: '🪨' }
 const ENH_DESC: Record<Enhancement, string> = { gold: '打出时 +$3', glass: '打出时 Mult ×2,25% 破碎', steel: '留在手牌 +1 Mult', lucky: '20% 概率 +20 Mult,否则 +$20', bonus: '打出时 +30 Chips', mult: '打出时 +4 Mult', stone: '无花色/点数,+50 Chips' }
-const ENH_BG: Record<Enhancement, string> = {
-  gold: 'linear-gradient(160deg,#ffd166,#c9993a)',
-  glass: 'rgba(190,228,222,0.85)',
-  steel: 'linear-gradient(160deg,#d7dde2,#9aa6b0)',
-  lucky: 'linear-gradient(160deg,#b8e6a8,#7cc26e)',
-  bonus: 'linear-gradient(160deg,#ffe08a,#c0782a)',
-  mult: 'linear-gradient(160deg,#ffc0b8,#b03028)',
-  stone: 'linear-gradient(160deg,#b8b8b8,#6a6a6a)',
+const ENH_LABEL: Record<Enhancement, { text: string; color: string }> = {
+  gold: { text: '金', color: '#e8b84c' },
+  glass: { text: '玻', color: '#a8e0d8' },
+  steel: { text: '钢', color: '#d7dde2' },
+  lucky: { text: '幸', color: '#8fe08a' },
+  bonus: { text: '+30', color: '#ffd166' },
+  mult: { text: '×4', color: '#ff8a80' },
+  stone: { text: '石', color: '#c8c8c8' },
 }
 
 function shopIcon(item: ShopItem): { bg: string; mark: string } {
@@ -534,41 +533,47 @@ function shopIcon(item: ShopItem): { bg: string; mark: string } {
   return { bg: 'linear-gradient(160deg,#3a3a4a,#1a1a24)', mark: '🎟️' }
 }
 
-function CardView({ card, selected, disabled, onClick }: { card: Card; selected: boolean; disabled: boolean; onClick: () => void }) {
+function CardFace({ card }: { card: Card }) {
   const info = SUIT_INFO[card.suit]
-  const isStone = card.enh === 'stone'
+  if (card.enh === 'stone') {
+    return (
+      <div className="relative w-full h-full rounded-[3px] overflow-hidden flex items-center justify-center" style={{ background: 'linear-gradient(145deg,#9a9a9a,#5c5c5c 42%,#7c7c7c 55%,#474747)' }}>
+        <div className="absolute inset-[3px] rounded-[2px] pointer-events-none" style={{ border: '1px solid rgba(255,255,255,0.18)' }} />
+        <span className="text-[11px] font-black tracking-[0.2em] pl-[0.2em]" style={{ color: 'rgba(0,0,0,0.45)', textShadow: '0 1px 0 rgba(255,255,255,0.25)' }}>石</span>
+      </div>
+    )
+  }
+  return (
+    <div className="relative w-full h-full rounded-[3px] overflow-hidden" style={{ background: `linear-gradient(160deg,#fcf8ec,${BAL.white} 45%,#e4dcc4)` }}>
+      {card.enh && <span className={`absolute inset-0 pointer-events-none bal-enh--${card.enh}`} />}
+      <div className="absolute top-[2px] left-[3px] flex flex-col items-center leading-none z-10" style={{ color: info.color }}>
+        <span className="text-[11px] font-black">{card.rank}</span>
+        <span className="text-[9px] leading-none">{info.sym}</span>
+      </div>
+      <div className="absolute inset-0 flex items-center justify-center leading-none" style={{ color: info.color }}>
+        <span className="text-[22px] leading-none">{info.sym}</span>
+      </div>
+    </div>
+  )
+}
+
+function EditionSheen({ edition }: { edition: Edition }) {
+  return <span aria-hidden="true" className={`absolute inset-0 rounded-[inherit] pointer-events-none bal-sheen--${edition}`} />
+}
+
+function CardView({ card, selected, disabled, onClick }: { card: Card; selected: boolean; disabled: boolean; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className="relative w-12 h-[66px] rounded-[4px] transition-all duration-100 cursor-pointer select-none shrink-0"
+      className="relative w-12 h-[66px] rounded-[4px] transition-all duration-100 cursor-pointer select-none shrink-0 overflow-hidden"
       style={{
-        background: card.enh ? ENH_BG[card.enh] : BAL.white,
-        border: selected ? `2px solid ${BAL.goldBright}` : '1px solid rgba(0,0,0,0.25)',
+        border: selected ? `2px solid ${BAL.goldBright}` : '1px solid rgba(0,0,0,0.3)',
         transform: selected ? 'translateY(-10px)' : 'translateY(0)',
         boxShadow: selected ? `0 6px 18px ${BAL.goldSoft}` : '0 2px 6px rgba(0,0,0,0.35)',
       }}
     >
-      {isStone ? (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-xl" style={{ color: '#3a3a3a', filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.5))' }}>🪨</span>
-        </div>
-      ) : (
-        <>
-          <div className="absolute top-0.5 left-1 flex flex-col items-center leading-none">
-            <span className="text-[12px] font-bold" style={{ color: info.color }}>{card.rank}</span>
-            <span className="text-[11px]" style={{ color: info.color }}>{info.sym}</span>
-          </div>
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-xl" style={{ color: info.color }}>{info.sym}</span>
-          </div>
-        </>
-      )}
-      {card.enh && !isStone && (
-        <div className="absolute inset-x-0 bottom-0 flex justify-center pb-0.5">
-          <span className="text-[13px] leading-none" style={{ filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.6))' }}>{ENH_MARK[card.enh]}</span>
-        </div>
-      )}
+      <CardFace card={card} />
     </button>
   )
 }
@@ -1456,6 +1461,19 @@ export default function GameBalatro({ onBack }: { onBack?: () => void }) {
           45% { opacity: 0.15; }
           55% { opacity: 0.15; }
         }
+        @keyframes edShimmer {
+          0% { background-position: 180% 0; }
+          100% { background-position: -80% 0; }
+        }
+        .bal-enh--gold { background: linear-gradient(115deg, rgba(255,209,102,.55), rgba(255,246,214,.2) 35%, rgba(255,224,130,.7) 50%, rgba(255,246,214,.2) 65%, rgba(201,153,58,.55)); background-size: 260% 100%; animation: edShimmer 3s linear infinite; }
+        .bal-enh--glass { background: linear-gradient(135deg, rgba(214,240,236,.7), rgba(160,210,205,.15) 42%, rgba(255,255,255,.85) 50%, rgba(160,210,205,.15) 58%, rgba(190,228,222,.6)); }
+        .bal-enh--steel { background: linear-gradient(120deg, rgba(200,208,216,.75), rgba(150,162,173,.25) 40%, rgba(255,255,255,.85) 50%, rgba(150,162,173,.25) 60%, rgba(180,190,200,.65)); background-size: 220% 100%; animation: edShimmer 3.4s linear infinite; }
+        .bal-enh--lucky { background: radial-gradient(circle at 50% 42%, rgba(140,220,130,.5), transparent 62%); }
+        .bal-enh--bonus { background: linear-gradient(135deg, rgba(255,224,138,.45), transparent 60%); }
+        .bal-enh--mult { background: linear-gradient(135deg, rgba(255,150,140,.42), transparent 60%); }
+        .bal-sheen--foil { background: linear-gradient(115deg, transparent 25%, rgba(220,232,245,.9) 42%, rgba(255,255,255,.95) 50%, rgba(200,212,230,.9) 58%, transparent 75%); background-size: 260% 100%; animation: edShimmer 2.2s linear infinite; mix-blend-mode: overlay; box-shadow: inset 0 0 6px rgba(200,215,235,.8); }
+        .bal-sheen--holographic { background: linear-gradient(115deg, rgba(255,154,213,.55), rgba(120,220,255,.55) 35%, rgba(255,240,150,.5) 55%, rgba(190,140,255,.55) 75%, rgba(255,154,213,.55)); background-size: 260% 100%; animation: edShimmer 2.6s linear infinite; mix-blend-mode: screen; }
+        .bal-sheen--polychrome { background: linear-gradient(115deg, #ff6b6b, #ffd166, #6edb6e, #5eb0ff, #b06eff, #ff6b6b); background-size: 300% 100%; animation: edShimmer 2.4s linear infinite; mix-blend-mode: screen; opacity: .55; }
         .bal-play-btn:not(:disabled):hover { filter: brightness(1.2); }
       `}</style>
       <div
@@ -1634,9 +1652,10 @@ export default function GameBalatro({ onBack }: { onBack?: () => void }) {
               key={j.uid || j.id}
               className="relative w-10 h-12 rounded-[4px] flex items-center justify-center group shrink-0"
               title={`${j.name} — ${j.desc}${j.edition ? ` · ${EDITION_NAME[j.edition]}` : ''}${todoTarget}${st ? ` · ${st.text}` : ''}`}
-              style={{ background: j.face, border: `1px solid ${RARITY_BORDER[j.rarity || 'common']}`, boxShadow: `0 2px 6px ${BAL.goldSoft}` }}
+              style={{ background: j.face, border: `1px solid ${RARITY_BORDER[j.rarity || 'common']}`, boxShadow: j.edition ? `0 0 8px ${EDITION_BORDER[j.edition]}, 0 2px 6px ${BAL.goldSoft}` : `0 2px 6px ${BAL.goldSoft}` }}
             >
-              <span className="text-sm leading-none">{j.glyph}</span>
+              {j.edition && <EditionSheen edition={j.edition} />}
+              <span className="relative text-sm leading-none">{j.glyph}</span>
               {j.edition && (
                 <>
                   <span className="absolute -top-1.5 -left-1.5 w-[13px] h-[13px] rounded-full flex items-center justify-center text-[8px] font-black leading-none" style={{ background: '#0d1510', color: '#fff', border: `1px solid ${EDITION_BORDER[j.edition]}`, boxShadow: `0 0 4px ${EDITION_BORDER[j.edition]}` }}>
@@ -1943,8 +1962,9 @@ export default function GameBalatro({ onBack }: { onBack?: () => void }) {
                   className={`flex items-center gap-2 px-2.5 py-2 rounded-md ${canBuy ? 'cursor-pointer' : 'cursor-not-allowed'}`}
                   style={{ background: BAL.panel, border: `1px solid ${canBuy ? itemBorder : 'rgba(43,64,51,0.4)'}`, opacity: canBuy ? 1 : 0.55 }}
                 >
-                  <span className="relative w-8 h-10 rounded-[3px] flex items-center justify-center text-[13px] shrink-0" style={{ background: shopIcon(item).bg, border: '1px solid rgba(0,0,0,0.3)' }}>
-                    {shopIcon(item).mark}
+                  <span className="relative w-8 h-10 rounded-[3px] flex items-center justify-center text-[13px] shrink-0 overflow-hidden" style={{ background: shopIcon(item).bg, border: '1px solid rgba(0,0,0,0.3)' }}>
+                    {item.kind === 'joker' && item.edition && <EditionSheen edition={item.edition} />}
+                    <span className="relative">{shopIcon(item).mark}</span>
                     {item.kind === 'joker' && item.edition && (
                       <span className="absolute -top-1 -left-1 w-[12px] h-[12px] rounded-full flex items-center justify-center text-[8px] font-black leading-none" style={{ background: '#0d1510', color: '#fff', border: `1px solid ${EDITION_BORDER[item.edition]}` }}>
                         {EDITION_MARK[item.edition]}
@@ -2006,27 +2026,17 @@ export default function GameBalatro({ onBack }: { onBack?: () => void }) {
                 style={{ background: BAL.panel, border: `1px solid ${BAL.goldDim}` }}
               >
                 {openPack.kind === 'standard' ? (
-                  <div className="relative w-12 h-[66px] rounded-[4px]" style={{ background: (opt as Card).enh ? ENH_BG[(opt as Card).enh!] : BAL.white, border: '1px solid rgba(0,0,0,0.25)' }}>
-                    <div className="absolute top-0.5 left-1 flex flex-col items-center leading-none">
-                      <span className="text-[12px] font-bold" style={{ color: SUIT_INFO[(opt as Card).suit].color }}>{(opt as Card).rank}</span>
-                      <span className="text-[11px]" style={{ color: SUIT_INFO[(opt as Card).suit].color }}>{SUIT_INFO[(opt as Card).suit].sym}</span>
-                    </div>
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="text-xl" style={{ color: SUIT_INFO[(opt as Card).suit].color }}>{SUIT_INFO[(opt as Card).suit].sym}</span>
-                    </div>
-                    {(opt as Card).enh && (
-                      <div className="absolute inset-x-0 bottom-0 flex justify-center pb-0.5">
-                        <span className="text-[13px] leading-none" style={{ filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.6))' }}>{ENH_MARK[(opt as Card).enh!]}</span>
-                      </div>
-                    )}
+                  <div className="w-12 h-[66px] rounded-[4px] overflow-hidden" style={{ border: '1px solid rgba(0,0,0,0.3)' }}>
+                    <CardFace card={opt as Card} />
                   </div>
                 ) : openPack.kind === 'tarot' ? (
                   <div className="w-12 h-[66px] rounded-[4px] flex items-center justify-center text-xl" style={{ background: (opt as TarotDef).face, border: '1px solid rgba(0,0,0,0.3)' }}>
                     {(opt as TarotDef).glyph}
                   </div>
                 ) : openPack.kind === 'joker' ? (
-                  <div className="relative w-12 h-[66px] rounded-[4px] flex items-center justify-center text-xl" style={{ background: (opt as Joker).face, border: `1px solid ${RARITY_BORDER[(opt as Joker).rarity || 'common']}` }}>
-                    {(opt as Joker).glyph}
+                  <div className="relative w-12 h-[66px] rounded-[4px] flex items-center justify-center text-xl overflow-hidden" style={{ background: (opt as Joker).face, border: `1px solid ${RARITY_BORDER[(opt as Joker).rarity || 'common']}` }}>
+                    {(opt as Joker).edition && <EditionSheen edition={(opt as Joker).edition!} />}
+                    <span className="relative">{(opt as Joker).glyph}</span>
                     {(opt as Joker).edition && (
                       <span className="absolute -top-1 -left-1 w-[14px] h-[14px] rounded-full flex items-center justify-center text-[9px] font-black leading-none" style={{ background: '#0d1510', color: '#fff', border: `1px solid ${EDITION_BORDER[(opt as Joker).edition!]}` }}>
                         {EDITION_MARK[(opt as Joker).edition!]}
@@ -2041,7 +2051,7 @@ export default function GameBalatro({ onBack }: { onBack?: () => void }) {
                 )}
                 <span className="text-[9px] truncate max-w-[60px]" style={{ color: BAL.muted }}>
                   {openPack.kind === 'standard'
-                    ? `${(opt as Card).rank}${SUIT_INFO[(opt as Card).suit].sym}${(opt as Card).enh ? ENH_MARK[(opt as Card).enh!] : ''}`
+                    ? `${(opt as Card).rank}${SUIT_INFO[(opt as Card).suit].sym}${(opt as Card).enh ? ` ${ENH_LABEL[(opt as Card).enh!].text}` : ''}`
                     : (opt as { name: string }).name}
                 </span>
               </button>
