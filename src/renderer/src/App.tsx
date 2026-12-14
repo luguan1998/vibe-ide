@@ -3600,22 +3600,29 @@ export default function App() {
       setTheme(theme.id)
       return { ok: true, id: theme.id, label: theme.label }
     },
-    snapshot: () => stableSessions.map(s => {
-      const st = s.kind === 'gui' ? aiStore.getSessionState(s.id) : null
-      const lastMsg = st?.messages.length ? st.messages[st.messages.length - 1].timestamp || 0 : 0
-      return {
-        id: s.id,
-        name: s.name,
-        cwd: s.cwd,
-        kind: s.kind,
-        backend: s.kind === 'gui' ? (s.aiBackend ?? 'claude') : 'term',
-        branch: s.worktreeBranch,
-        worktreePath: s.worktreePath,
-        busy: !!(terminalBusyRef.current[s.id] || aiBusyRef.current[s.id]),
-        waiting: !!st?.pendingPermission || agentStatus[s.id] === 'warn',
-        lastAt: lastMsg || idleSinceMap[s.id] || s.createdAt,
-        createdAt: s.createdAt,
-      }
+    snapshot: () => ({
+      sessions: stableSessions.map(s => {
+        const st = s.kind === 'gui' ? aiStore.getSessionState(s.id) : null
+        const lastMsg = st?.messages.length ? st.messages[st.messages.length - 1].timestamp || 0 : 0
+        return {
+          id: s.id,
+          name: s.name,
+          cwd: s.cwd,
+          kind: s.kind,
+          backend: s.kind === 'gui' ? (s.aiBackend ?? 'claude') : 'term',
+          branch: s.worktreeBranch,
+          worktreePath: s.worktreePath,
+          busy: !!(terminalBusyRef.current[s.id] || aiBusyRef.current[s.id]),
+          waiting: !!st?.pendingPermission || agentStatus[s.id] === 'warn',
+          lastAt: lastMsg || idleSinceMap[s.id] || s.createdAt,
+          createdAt: s.createdAt,
+        }
+      }),
+      workspaces: effectiveGroupOrder.map(cwd => ({
+        cwd,
+        name: cwd.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || cwd,
+        sessionCount: stableSessions.filter(s => !isSshSession(s) && sessionGroupKey(s) === cwd).length,
+      })),
     }),
     registerWait: ({ botId, sessionId, sessionName, events, prompt, once, origin }: any) => {
       const name = sessionName || sessionsRef.current.find(s => s.id === sessionId)?.name || sessionId

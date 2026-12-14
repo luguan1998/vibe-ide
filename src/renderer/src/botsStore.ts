@@ -74,7 +74,7 @@ function normalize(list: any): Bot[] {
       name: raw.name,
       kind,
       avatar: typeof raw.avatar === 'string' && isImageAvatar(raw.avatar) ? raw.avatar : defaultAvatar(kind),
-      soul: soul === LEGACY_DEFAULT_SOULS[kind] ? defaultSoul(kind) : soul,
+      soul: LEGACY_DEFAULT_SOULS[kind].includes(soul) ? defaultSoul(kind) : soul,
       cwd: typeof raw.cwd === 'string' ? raw.cwd : '',
       model: typeof raw.model === 'string' && raw.model ? raw.model : undefined,
       resumeSessionId: typeof raw.resumeSessionId === 'string' ? raw.resumeSessionId : undefined,

@@ -20,7 +20,7 @@ if (!PIPE || !TOKEN || !SESSION || !KIND) {
 const S = (props, required) => ({ type: 'object', properties: props, required: required || [], additionalProperties: false })
 
 const DISPATCH_TOOLS = [
-  { name: 'list_sessions', description: 'List every IDE session with id, name, cwd, kind, busy, waiting, botId and last activity. Always address sessions by id.', inputSchema: S({}) },
+  { name: 'list_sessions', description: 'List every IDE session with id, name, cwd, kind, busy, waiting, botId and last activity, plus workspaces: every directory shown in the IDE left sidebar in panel order (cwd, name, sessionCount), including workspace groups that have no sessions yet. Always address sessions by id; resolve any directory the user names from workspaces/sessions cwd and never search the filesystem or guess a path.', inputSchema: S({}) },
   { name: 'get_session_digest', description: 'Read the last N user turns and the latest assistant text of an AI session transcript.', inputSchema: S({ sessionId: { type: 'string' }, lastN: { type: 'integer', minimum: 1, maximum: 20 } }, ['sessionId']) },
   { name: 'get_terminal_tail', description: 'Read the last N lines of raw output from a terminal session (ANSI stripped).', inputSchema: S({ sessionId: { type: 'string' }, lines: { type: 'integer', minimum: 1, maximum: 500 } }, ['sessionId']) },
   { name: 'list_history', description: 'List historical Claude/Pi sessions for a working directory.', inputSchema: S({ cwd: { type: 'string' } }) },
