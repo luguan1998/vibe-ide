@@ -73,7 +73,7 @@ html, body, #root {
   background-repeat: no-repeat, no-repeat, no-repeat !important;
   background-attachment: fixed, fixed, fixed !important;
   font-family: 'Sitka Text', 'Palatino Linotype', 'Book Antiqua', Georgia,
-    'Noto Serif SC', 'Noto Serif CJK SC', SimSun, serif !important;
+    'Noto Serif SC', 'Source Han Serif SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif !important;
 }
 #root > div {
   background-color: transparent !important;
@@ -626,7 +626,7 @@ body .session-panel__quick-action.bg-ide-accent\/15 {
 .md-preview,
 .ai-tab__user-bubble {
   font-family: 'Sitka Text', 'Palatino Linotype', 'Book Antiqua', Georgia,
-    'Noto Serif SC', 'Noto Serif CJK SC', SimSun, serif !important;
+    'Noto Serif SC', 'Source Han Serif SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif !important;
 }
 .md-preview h1,
 .md-preview h2,
