@@ -2092,10 +2092,8 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
             )}
           </div>
           {!emptyGroupsCollapsed && (
-            <div className="mx-2 mb-2 max-h-[30%] shrink-0 flex flex-col overflow-hidden rounded-lg session-panel__list-wrapper">
-              <div className="flex-1 min-h-0 overflow-y-auto flex flex-col pb-2 session-panel__list session-panel__empty-groups">
-                {emptySessionGroups.map(group => renderGroupCard(group, null))}
-              </div>
+            <div className="mb-2 max-h-[30%] shrink-0 min-h-0 overflow-y-auto flex flex-col pb-2 session-panel__list session-panel__empty-groups">
+              {emptySessionGroups.map(group => renderGroupCard(group, null))}
             </div>
           )}
         </>
