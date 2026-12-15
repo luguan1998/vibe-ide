@@ -808,7 +808,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
     })
   }
   const [emptyGroupsCollapsed, setEmptyGroupsCollapsed] = useState(() => {
-    try { return localStorage.getItem('vibe-ide-empty-groups-collapsed') === '1' } catch { return false }
+    try { return localStorage.getItem('vibe-ide-empty-groups-collapsed') !== '0' } catch { return true }
   })
   const toggleEmptyGroupsCollapsed = () => {
     setEmptyGroupsCollapsed(v => {
