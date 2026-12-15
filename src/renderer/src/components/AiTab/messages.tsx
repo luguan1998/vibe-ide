@@ -190,6 +190,16 @@ export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsg
     ? `${message.sourceDetail || ''} ${t('events')}`.trim()
     : message.sourceDetail
 
+  if (message.sourceKind === 'session' || message.sourceKind === 'wait') {
+    return (
+      <div className={`ai-tab__message w-full ${CONTENT_MAX_W} mx-auto flex items-center justify-center gap-1.5 py-1 text-xs text-ide-text-muted animate-fade-in`} title={cleanedContent}>
+        <SourceIcon size={11} className="shrink-0 opacity-80" />
+        <span className="font-medium">{t(message.sourceLabel || 'Automation')}</span>
+        {sourceDetail && <span className="truncate max-w-[240px]">· {sourceDetail}</span>}
+      </div>
+    )
+  }
+
   return (
     <div
       className={`ai-tab__message ai-tab__message--user w-full ${CONTENT_MAX_W} mx-auto flex flex-col items-end gap-1.5 animate-fade-in group/user`}
