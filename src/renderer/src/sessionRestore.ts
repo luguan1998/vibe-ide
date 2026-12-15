@@ -69,6 +69,7 @@ export interface SessionTab {
   sshConnectionId?: string
   // 持久化的主机 id：重启后先占位，点击会话时按 hostId 重新连接
   sshHostId?: string
+  botId?: string
   loaded: boolean
 }
 
@@ -131,6 +132,7 @@ export function loadSessionWorkspace(): SessionWorkspace | null {
           worktreeBranch: typeof t.worktreeBranch === 'string' ? t.worktreeBranch : undefined,
           worktreeBaseBranch: typeof t.worktreeBaseBranch === 'string' ? t.worktreeBaseBranch : undefined,
           sshHostId: typeof t.sshHostId === 'string' ? t.sshHostId : undefined,
+          botId: typeof t.botId === 'string' ? t.botId : undefined,
           loaded: false,
         })
       }

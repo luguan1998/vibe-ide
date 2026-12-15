@@ -2439,9 +2439,9 @@ export default function App() {
     sshConnectionId,
   })
 
-  const createTermSession = useCallback(async (cwd: string, shell: string = getMainShellType(), initOverride?: string, activate = true, sshConnectionId?: string, sshHostId?: string) => {
+  const createTermSession = useCallback(async (cwd: string, shell: string = getMainShellType(), initOverride?: string, activate = true, sshConnectionId?: string, sshHostId?: string, botId?: string) => {
     const session = await window.api.terminal.create(terminalCreateArgs(cwd, sshConnectionId, shell, initOverride ?? readDefaultAgent()))
-    const tab: SessionTab = { ...session, kind: 'terminal', loaded: true, ...(sshHostId ? { sshHostId } : {}) }
+    const tab: SessionTab = { ...session, kind: 'terminal', loaded: true, ...(sshHostId ? { sshHostId } : {}), ...(botId ? { botId } : {}) }
     addSessionRecord(tab, null, activate)
     return session
   }, [addSessionRecord])
@@ -3539,11 +3539,11 @@ export default function App() {
   }, [openCompareTab])
 
   // pi 历史恢复：新会话按 pi 后端建，resumeSessionId = pi 会话 id（主进程 --session 续聊 + 历史回放）
-  const handleResumePiHistory = useCallback(async (piSessionId: string, cwd: string, name: string) => {
+  const handleResumePiHistory = useCallback(async (piSessionId: string, cwd: string, name: string, botId?: string) => {
     try {
       setIsOpening(true)
       const session = makeLocalSession(cwd, { name: name || undefined })
-      addSessionRecord({ ...session, kind: 'gui', aiBackend: 'pi', resumeSessionId: piSessionId, resumeCwd: cwd, loaded: true })
+      addSessionRecord({ ...session, kind: 'gui', aiBackend: 'pi', resumeSessionId: piSessionId, resumeCwd: cwd, loaded: true, ...(botId ? { botId } : {}) })
       return session.id
     } catch (err) {
       console.error('Failed to resume pi history:', err)
@@ -3553,7 +3553,7 @@ export default function App() {
     }
   }, [addSessionRecord])
 
-  const handleResumeClaudeHistory = useCallback(async (historySessionId: string, cwd: string, name: string, mode: 'tui' | 'gui') => {
+  const handleResumeClaudeHistory = useCallback(async (historySessionId: string, cwd: string, name: string, mode: 'tui' | 'gui', botId?: string) => {
     try {
       setIsOpening(true)
       if (mode === 'tui') {
@@ -3573,7 +3573,7 @@ export default function App() {
           : isPosix ? `CLAUDE_CONFIG_DIR='${resolvedConfigDir}' ${base}`
           : `$env:CLAUDE_CONFIG_DIR='${resolvedConfigDir}'; ${base}`
         const session = await window.api.terminal.create({ cwd, shell, name: name || undefined, initCommand })
-        addSessionRecord({ ...session, kind: 'terminal', loaded: true })
+        addSessionRecord({ ...session, kind: 'terminal', loaded: true, ...(botId ? { botId } : {}) })
         return session.id
       } else {
         const session: SessionTab = {
@@ -3582,6 +3582,7 @@ export default function App() {
           resumeSessionId: historySessionId,
           resumeCwd: cwd,
           loaded: true,
+          ...(botId ? { botId } : {}),
         }
         addSessionRecord(session)
         const resumeResult = await aiStore.resumeSession(session.id, historySessionId, cwd, { autoApprove: false, permissionMode: 'bypassPermissions', name })
@@ -3620,6 +3621,7 @@ export default function App() {
           name: s.name,
           cwd: s.cwd,
           kind: s.kind,
+          botId: s.botId,
           backend: s.kind === 'gui' ? (s.aiBackend ?? 'claude') : 'term',
           branch: s.worktreeBranch,
           worktreePath: s.worktreePath,
@@ -3652,12 +3654,16 @@ export default function App() {
       const target = String(cwd || activeSessionCwd || '')
       if (!target) throw new Error('cwd is required when no active workspace exists')
       if (mode === 'term') {
-        const tab = await createTermSession(target, undefined, prompt ? String(prompt) : undefined, false)
+        const tab = await createTermSession(target, undefined, prompt ? String(prompt) : undefined, false, undefined, undefined, requestedBy ? String(requestedBy) : undefined)
         return { sessionId: tab.id }
       }
       const base = makeLocalSession(target, { name: name || undefined })
       const tab = makeAiSessionTab(base, mode === 'pi' ? 'pi' : 'gui')
-      const withWorktree = worktree && mode !== 'pi' ? { ...tab, enableWorktree: true } : tab
+      const withWorktree = {
+        ...tab,
+        ...(worktree && mode !== 'pi' ? { enableWorktree: true } : {}),
+        ...(requestedBy ? { botId: String(requestedBy) } : {}),
+      }
       addSessionRecord(withWorktree, null, false)
       if (prompt) queuePendingSend(withWorktree.id, String(prompt))
       if (requestedBy) {
@@ -3674,9 +3680,10 @@ export default function App() {
     resumeHistory: async ({ historySessionId, cwd, mode, name, prompt, requestedBy }: any) => {
       const target = String(cwd || '')
       if (!target) throw new Error('cwd is required')
+      const botId = requestedBy ? String(requestedBy) : undefined
       const id = mode === 'pi'
-        ? await handleResumePiHistory(String(historySessionId), target, String(name || ''))
-        : await handleResumeClaudeHistory(String(historySessionId), target, String(name || ''), mode === 'term' ? 'tui' : 'gui')
+        ? await handleResumePiHistory(String(historySessionId), target, String(name || ''), botId)
+        : await handleResumeClaudeHistory(String(historySessionId), target, String(name || ''), mode === 'term' ? 'tui' : 'gui', botId)
       if (!id) throw new Error('resume failed')
       if (prompt) {
         if (mode === 'term') setTimeout(() => window.api.terminal.write(id, String(prompt) + '\r'), 900)
