@@ -138,7 +138,10 @@ export { isRealUserInput, findMessageIndexForUserMessage, countContentOccurrence
 
 function formatHourMin(ts: number): string {
   const d = new Date(ts)
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
+  return sameDay ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${pad(d.getMonth() + 1)}/${pad(d.getDate())}`
 }
 
 export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, allowRevert = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, turnExpanded, turnExpandable, onToggleTurn }: {
