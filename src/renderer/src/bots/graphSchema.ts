@@ -95,6 +95,21 @@ export function parseVibegraph(text: string): VibegraphParse {
   }
 }
 
+export function vibegraphArtifactKey(message: AiMessage, index: number): string {
+  return message.messageId || `${message.timestamp ?? 0}:${index}`
+}
+
+export function getVibegraphArtifact(messages: AiMessage[], key: string): VibegraphParse | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]
+    if (m.type !== 'assistant' || typeof m.content !== 'string' || !m.content.includes('```vibegraph')) continue
+    if (vibegraphArtifactKey(m, i) !== key) continue
+    const parsed = parseVibegraph(m.content)
+    return parsed.graph ? parsed : null
+  }
+  return null
+}
+
 export function latestVibegraph(messages: AiMessage[]): VibegraphParse {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]

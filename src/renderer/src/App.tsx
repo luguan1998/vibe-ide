@@ -29,6 +29,7 @@ import type { RevertTurnRef } from './components/AiTab/messages'
 import ConversationGraph from './components/AiTab/ConversationGraph'
 import { aiStore, readAiCliConfig, queuePendingSend } from './aiStore'
 import { botsStore, useBots } from './botsStore'
+import { useSelectedGraphArtifact } from './bots/graphArtifactStore'
 import { registerWait, removeWaitsForSession } from './botAutomation'
 import type { Bot } from './bots/types'
 import { BotsSection } from './components/Bots/BotsSection'
@@ -449,6 +450,7 @@ export default function App() {
   const bots = useBots()
   const [activeBotId, setActiveBotId] = useState<string | null>(null)
   const activeBot = useMemo(() => bots.find(b => b.id === activeBotId) ?? null, [bots, activeBotId])
+  const selectedBotGraph = useSelectedGraphArtifact(activeBotId)
   const activeBotRef = useRef<Bot | null>(null)
   activeBotRef.current = activeBot
   const [botModal, setBotModal] = useState<{ bot: Bot | null } | null>(null)
@@ -471,6 +473,13 @@ export default function App() {
   }, [rightPanelWidthKey])
   const rightPanelPrevWidth = useRef(380)
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false)
+  useEffect(() => {
+    if (!selectedBotGraph) return
+    if (rightPanelCollapsed) setRightPanelCollapsed(false)
+    const maxWidth = Math.max(280, window.innerWidth - 240)
+    const target = Math.min(RIGHT_PANEL_EXPAND_W, maxWidth)
+    if (rightPanelWidth < target) setRightPanelWidth(target)
+  }, [selectedBotGraph])
   const [showSessionHistory, setShowSessionHistory] = useState(false)
   const showSessionHistoryRef = useRef(false)
 

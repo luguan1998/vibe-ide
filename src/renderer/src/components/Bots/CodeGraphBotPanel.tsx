@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { AlertTriangle, Workflow } from 'lucide-react'
 import type { Bot } from '../../bots/types'
-import { latestVibegraph } from '../../bots/graphSchema'
+import { getVibegraphArtifact, latestVibegraph } from '../../bots/graphSchema'
+import { graphArtifactStore, useSelectedGraphArtifact } from '../../bots/graphArtifactStore'
 import { useAiSession } from '../../aiStore'
 import { useI18n } from '../../i18n'
 import { resolveAbsPath } from '../../utils/filePathUtils'
@@ -14,7 +15,18 @@ export function CodeGraphBotPanel({ bot, fallbackCwd, onOpenFile }: {
 }) {
   const { t } = useI18n()
   const state = useAiSession(bot.id)
-  const parsed = useMemo(() => latestVibegraph(state.messages), [state.messages])
+  const selectedKey = useSelectedGraphArtifact(bot.id)
+  const selectedParsed = useMemo(
+    () => (selectedKey ? getVibegraphArtifact(state.messages, selectedKey) : null),
+    [state.messages, selectedKey],
+  )
+  const parsed = useMemo(
+    () => (selectedParsed?.graph ? selectedParsed : latestVibegraph(state.messages)),
+    [selectedParsed, state.messages],
+  )
+  useEffect(() => {
+    if (selectedKey && !selectedParsed?.graph) graphArtifactStore.clear(bot.id)
+  }, [selectedKey, selectedParsed, bot.id])
   // graph 节点里的 file 是相对 workspace 的；bot.cwd 为空时退回当前会话 cwd（与 BotChat 同一口径），
   // 否则 resolveAbsPath 原样返回相对路径，Monaco 按进程 cwd 读文件必然失败
   const cwd = bot.cwd || fallbackCwd || undefined

@@ -8,6 +8,7 @@ import { aiStore, useAiSession } from '../../aiStore'
 import { useI18n } from '../../i18n'
 import { BotAvatar } from '../../bots/BotAvatar'
 import { BOT_KIND_ICONS, BOT_KIND_LABELS } from '../../bots/kindMeta'
+import { graphArtifactStore } from '../../bots/graphArtifactStore'
 import { FolderIcon } from '../FileIcons'
 import AiTab from '../AiTab'
 
@@ -120,6 +121,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile }: {
   const [cwd, setCwd] = useState(bot.cwd)
   const state = useAiSession(bot.id)
 
+  useEffect(() => () => graphArtifactStore.clear(bot.id), [bot.id])
   useEffect(() => {
     if (bot.cwd) { setCwd(bot.cwd); return }
     let cancelled = false
@@ -161,6 +163,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile }: {
     setCwd(next)
     window.api.ai.destroy(bot.id)
     aiStore.clearSession(bot.id)
+    graphArtifactStore.clear(bot.id)
     botsStore.resetConversation(bot.id)
   }
 

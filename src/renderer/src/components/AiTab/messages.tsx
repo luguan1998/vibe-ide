@@ -3,8 +3,10 @@ import type { AiMessage, AiToolUse, UserTurn } from '@shared/types'
 import { asToolArray } from '@shared/types'
 import { useI18n } from '../../i18n'
 import { cleanMessageContent } from '../../utils/aiConversationFormatter'
-import { ChevronDown, ChevronRight, Check, Undo2, MessageSquare, GitBranch, Copy, Circle, Loader2, ListTodo, Share2, Clock3, Zap, Bell, Layers, Mail } from 'lucide-react'
-import { parseVibegraph } from '../../bots/graphSchema'
+import { ChevronDown, ChevronRight, Check, Undo2, MessageSquare, GitBranch, Copy, Circle, Loader2, ListTodo, Share2, Clock3, Zap, Bell, Layers, Mail, X } from 'lucide-react'
+import { parseVibegraph, vibegraphArtifactKey } from '../../bots/graphSchema'
+import type { Vibegraph } from '../../bots/graphSchema'
+import { graphArtifactStore, useSelectedGraphArtifact } from '../../bots/graphArtifactStore'
 import { ToolIcon, AiToolCallCard, CompactToolSummary, isPureToolMessage, getToolCategory } from './tools'
 import { AiEditedFilesCard, editedFilePath, useExistingFiles, useGitFileStats, type EditedFileStat } from './editedFiles'
 import { resolveAbsPath } from '../../utils/filePathUtils'
@@ -488,7 +490,57 @@ function CollapsibleAgentGroup({ messages, workspacePath, onOpenFile, thinkingMo
     </div>
   )
 }
-function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, forkIdx, onFork, contentOnly, thinkingMode, editedFiles, fileStats, botGraphCard }: {
+function BotGraphArtifactCard({ graph, sessionId, artifactKey }: {
+  graph: Vibegraph
+  sessionId: string
+  artifactKey: string
+}) {
+  const { t } = useI18n()
+  const selectedKey = useSelectedGraphArtifact(sessionId)
+  const active = selectedKey === artifactKey
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-pressed={active}
+      data-graph-artifact={artifactKey}
+      onClick={(e) => {
+        e.stopPropagation()
+        graphArtifactStore.toggle(sessionId, artifactKey)
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        if (e.target !== e.currentTarget) return
+        e.preventDefault()
+        graphArtifactStore.toggle(sessionId, artifactKey)
+      }}
+      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg border text-left text-xs cursor-pointer transition-colors ${
+        active
+          ? 'border-ide-accent bg-ide-accent/15 text-ide-accent ring-1 ring-ide-accent/40 shadow-sm'
+          : 'border-ide-border bg-ide-bg/40 text-ide-text-muted hover:border-ide-accent/40 hover:bg-ide-hover hover:text-ide-text'
+      }`}
+    >
+      <Share2 size={13} className="shrink-0" />
+      <span className="truncate">{graph.title || t('Call Graph')}</span>
+      <span className="ml-auto shrink-0 text-[10px] opacity-75 tabular-nums">{graph.nodes.length} {t('nodes')} · {graph.edges.length} {t('edges')}</span>
+      {active && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            graphArtifactStore.clear(sessionId)
+          }}
+          className="-mr-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-ide-accent/70 hover:bg-ide-accent/15 hover:text-ide-accent transition-colors"
+          title={t('Close')}
+        >
+          <X size={11} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, forkIdx, onFork, contentOnly, thinkingMode, editedFiles, fileStats, botGraphCard, graphArtifactKey, graphSessionId }: {
   message: AiMessage
   workspacePath: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
@@ -500,6 +552,8 @@ function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, fork
   editedFiles?: string[]
   fileStats?: Record<string, EditedFileStat>
   botGraphCard?: boolean
+  graphArtifactKey?: string
+  graphSessionId?: string | null
 }) {
   const { t } = useI18n()
   const graphParse = botGraphCard && message.content?.includes('```vibegraph') ? parseVibegraph(message.content) : {}
@@ -537,11 +591,11 @@ function AiAssistantMessage({ message, workspacePath, onOpenFile, copyText, fork
             />
           )}
           {message.content && (graphParse.graph ? (
-            <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg border border-ide-accent/30 bg-ide-accent/10 text-xs text-ide-accent">
-              <Share2 size={13} className="shrink-0" />
-              <span className="truncate">{graphParse.graph.title || t('Call Graph')}</span>
-              <span className="ml-auto shrink-0 text-[10px] text-ide-text-muted">{graphParse.graph.nodes.length} {t('nodes')} · {graphParse.graph.edges.length} {t('edges')}</span>
-            </div>
+            <BotGraphArtifactCard
+              graph={graphParse.graph}
+              sessionId={graphSessionId || message.sessionId}
+              artifactKey={graphArtifactKey || vibegraphArtifactKey(message, 0)}
+            />
           ) : (
             <ChatMarkdown text={message.content} workspacePath={workspacePath} onOpenFile={onOpenFile} />
           ))}
@@ -653,7 +707,7 @@ export function TodoListPanel({ items }: { items: TodoItem[] }) {
   )
 }
 
-const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspacePath, onOpenFile, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, botGraphCard, thinkingMode, contentOnly, copyText, forkIdx, turnExpandable, turnExpanded, turnIdx, onToggleTurn, editedFiles, fileStats }: {
+const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspacePath, onOpenFile, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, botGraphCard, graphArtifactKey, graphSessionId, thinkingMode, contentOnly, copyText, forkIdx, turnExpandable, turnExpanded, turnIdx, onToggleTurn, editedFiles, fileStats }: {
   message: AiMessage
   workspacePath: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
@@ -669,6 +723,8 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   turnSummary?: string
   turnSummaryAvatar?: string
   botGraphCard?: boolean
+  graphArtifactKey?: string
+  graphSessionId?: string | null
   thinkingMode?: 'recent' | 'collapsed'
   contentOnly?: boolean
   copyText?: string
@@ -696,7 +752,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
     // success 且无 meta → 重复消息，不渲染
     return null
   } else {
-    inner = <AiAssistantMessage message={message} workspacePath={workspacePath} onOpenFile={onOpenFile} copyText={copyText} forkIdx={forkIdx ?? -1} onFork={onFork} contentOnly={contentOnly} thinkingMode={thinkingMode} editedFiles={editedFiles} fileStats={fileStats} botGraphCard={botGraphCard} />
+    inner = <AiAssistantMessage message={message} workspacePath={workspacePath} onOpenFile={onOpenFile} copyText={copyText} forkIdx={forkIdx ?? -1} onFork={onFork} contentOnly={contentOnly} thinkingMode={thinkingMode} editedFiles={editedFiles} fileStats={fileStats} botGraphCard={botGraphCard} graphArtifactKey={graphArtifactKey} graphSessionId={graphSessionId} />
   }
 
   return <>{inner}</>
@@ -704,7 +760,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
 
 // 回合视图：busy 时过程内容按时间顺序全部展开（think 块停笔 2s 后各自收起）；
 // 回合结束后过程内容整体收进用户气泡下的 cooked 摘要行，点击可展开。
-export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnIndexFallback = false, isActive = true, botSummaryAvatar, botGraphCard = false }: {
+export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnIndexFallback = false, isActive = true, botSummaryAvatar, botGraphCard = false, graphSessionId }: {
   messages: AiMessage[]
   userTurns: UserTurn[]
   busy: boolean
@@ -721,6 +777,7 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
   isActive?: boolean
   botSummaryAvatar?: string
   botGraphCard?: boolean
+  graphSessionId?: string | null
 }) {
   // busy 不等于回合进行中（等权限批准时 aiStore.onPermission 会把 busy 置回 false），两者合一才是"回合未完"
   const turnOngoing = busy || pendingPermission
@@ -1015,6 +1072,8 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
         turnSummary={isUser && !ongoing && stats ? formatTurnSummary(stats) || undefined : undefined}
         turnSummaryAvatar={isUser ? botSummaryAvatar : undefined}
         botGraphCard={botGraphCard}
+        graphArtifactKey={botGraphCard ? vibegraphArtifactKey(msg, item.index) : undefined}
+        graphSessionId={graphSessionId}
         thinkingMode={thinkingMode}
         contentOnly={isAnswer && !showProcess}
         copyText={copyText}

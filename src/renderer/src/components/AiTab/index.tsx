@@ -20,6 +20,7 @@ import { ClaudeLogoIcon } from '../ClaudeLogoIcon'
 import { PiLogoIcon } from '../PiLogoIcon'
 import { BotAvatar } from '../../bots/BotAvatar'
 import { BOT_KIND_TAGLINES } from '../../bots/kindMeta'
+import { graphArtifactStore } from '../../bots/graphArtifactStore'
 import type { AiBackend } from '@shared/types'
 import { CONTENT_MAX_W, PANEL_MAX_W, SIDE_GAP_RATIO_DEFAULT, SIDE_GAP_RATIO_MIN, SIDE_GAP_RATIO_MAX, SIDE_GAP_MIN_PX, CONTENT_MIN_W, CONTENT_W_FALLBACK, MSG_GAP } from './layout'
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i
@@ -2108,7 +2109,11 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
       ) : (
         <>
         <div className="ai-tab__scroll-wrap relative flex-1 min-h-0" onMouseMove={onScrollWrapMouseMove} onMouseLeave={() => setBottomBarHover(false)}>
-        <div ref={attachScrollContainer} className={`ai-tab__messages h-full min-h-0 overflow-y-auto overflow-x-hidden px-2 pt-2 ${!atBottom ? 'pb-9' : 'pb-2'}`}>
+        <div ref={attachScrollContainer} onClick={(e) => {
+          if (variant !== 'bot' || !activeSessionId) return
+          if ((e.target as Element).closest?.('[data-graph-artifact]')) return
+          graphArtifactStore.clear(activeSessionId)
+        }} className={`ai-tab__messages h-full min-h-0 overflow-y-auto overflow-x-hidden px-2 pt-2 ${!atBottom ? 'pb-9' : 'pb-2'}`}>
         <div ref={scrollContentRef} className={MSG_GAP}>
         <MessageList
           messages={state.messages}
@@ -2125,6 +2130,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
           isActive={isActive}
           botSummaryAvatar={variant === 'bot' ? (botAvatar || '🤖') : undefined}
           botGraphCard={variant === 'bot'}
+          graphSessionId={activeSessionId}
         />
         {!state.ready && state.messages.length > 0 && (
           <div className={`ai-tab__resume flex items-center gap-2 w-full ${CONTENT_MAX_W} mx-auto px-3 py-2 rounded-lg bg-ide-sidebar border border-ide-border/50 text-xs text-ide-text-muted animate-fade-in`}>

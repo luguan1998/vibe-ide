@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Clock3, LayoutPanelLeft } from 'lucide-react'
 import type { Bot } from '../../bots/types'
 import type { SessionTab } from '../../sessionRestore'
+import { useSelectedGraphArtifact } from '../../bots/graphArtifactStore'
 import { useBotWaits } from '../../botAutomation'
 import { useI18n } from '../../i18n'
 import { AppearanceBotPanel } from './AppearanceBotPanel'
@@ -34,10 +35,14 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
   const waits = useBotWaits(bot.id)
   const automationCount = (bot.triggers || []).length + waits.length
   const [tab, setTab] = useState<'automation' | 'panel'>('automation')
+  const selectedGraph = useSelectedGraphArtifact(bot.id)
 
   useEffect(() => {
     setTab('automation')
   }, [bot.id])
+  useEffect(() => {
+    if (selectedGraph) setTab('panel')
+  }, [selectedGraph])
 
   return (
     <div className="flex flex-col h-full right-panel relative">
