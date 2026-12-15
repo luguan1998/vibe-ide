@@ -19,16 +19,17 @@ function kindLabel(bot: Bot, t: (k: string) => string): string {
   return t('Settings')
 }
 
-export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSession, onOpenFile, onEdit, onRestart,
+export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSession, onOpenFile, onEdit, onRestart, onReloadBot,
   onOpenDiff }: {
   bot: Bot
   sessions: SessionTab[]
   agentStatus: Record<string, 'running' | 'idle' | 'warn'>
   fallbackCwd?: string | null
   onOpenSession: (sessionId: string) => void
-  onOpenFile?: (fullPath: string, lineNumber?: number) => void
+  onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'auto' | 'edit' | 'diff' | 'text') => void
   onEdit: () => void
   onRestart: () => void
+  onReloadBot?: () => void
   onOpenDiff?: (file: { fullPath: string; relPath: string; gitRoot: string; additions: number; deletions: number }) => void
 }) {
   const { t } = useI18n()
@@ -70,7 +71,7 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
 
       <div className="bot-panel-card flex-1 min-h-0 mx-1 mb-1.5 bg-ide-sidebar border border-ide-border rounded-xl overflow-hidden flex flex-col right-panel__content">
         {tab === 'automation' ? (
-          <BotAutomationPanel bot={bot} sessions={sessions} />
+          <BotAutomationPanel bot={bot} sessions={sessions} onOpenFile={onOpenFile} onReloadBot={onReloadBot} />
         ) : bot.kind === 'dispatch' ? (
           <DispatchBotPanel
             sessions={sessions}

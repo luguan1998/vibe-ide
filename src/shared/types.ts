@@ -216,6 +216,7 @@ export const IPC_CHANNELS = {
   BOT_EXTERNAL_EVENT: 'bot:externalEvent', // push: local webhook event
   BOT_MAILBOX_INFO: 'bot:mailboxInfo',     // invoke: webhook endpoint info
   BOT_AVATARS: 'bot:avatars',              // invoke: snippets/assets/avatar-* image list
+  BOT_MEMORY_FILE: 'bot:memoryFile',       // invoke: ensure & return bot MEMORY.md path
 
   // App
   APP_VERSION: 'app:version',

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  AlertCircle, Bell, CheckCircle2, Clock3, Mail, Minus,
-  Pause, Pencil, Play, Plus, Radio, Sparkles, Trash2, Zap,
+  AlertCircle, Bell, Brain, CheckCircle2, Clock3, Mail, Minus,
+  Pause, Pencil, Play, Plus, Radio, RefreshCw, Sparkles, Trash2, Zap,
 } from 'lucide-react'
 import type { BotMailboxInfo } from '@shared/types'
 import type { Bot, BotEventKind, BotTrigger, BotWait, SchedulePreset, TriggerKind, TriggerSchedule } from '../../bots/types'
@@ -732,7 +732,12 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
   )
 }
 
-export function BotAutomationPanel({ bot, sessions }: { bot: Bot; sessions: SessionTab[] }) {
+export function BotAutomationPanel({ bot, sessions, onOpenFile, onReloadBot }: {
+  bot: Bot
+  sessions: SessionTab[]
+  onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'auto' | 'edit' | 'diff' | 'text') => void
+  onReloadBot?: () => void
+}) {
   const { t } = useI18n()
   const waits = useBotWaits(bot.id)
   const triggers = bot.triggers || []
@@ -742,6 +747,11 @@ export function BotAutomationPanel({ bot, sessions }: { bot: Bot; sessions: Sess
   const [now, setNow] = useState(() => Date.now())
   const hasDream = triggers.some(x => x.id === 'daily-dream')
   const activeCount = triggers.filter(x => x.enabled).length + waits.filter(x => x.enabled).length
+
+  const openMemoryFile = async () => {
+    const path = await window.api.bot.memoryFile(bot.id)
+    if (path) onOpenFile?.(path, undefined, 'edit')
+  }
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 15000)
@@ -837,16 +847,32 @@ export function BotAutomationPanel({ bot, sessions }: { bot: Bot; sessions: Sess
         )}
       </div>
 
-      {!hasDream && (
-        <div className="shrink-0 px-3 py-2">
+      <div className="shrink-0 px-3 py-2 space-y-1.5">
+        {!hasDream && (
           <button
             onClick={() => botsStore.addTrigger(bot.id, dailyDreamTrigger())}
             className="w-full flex items-center justify-center gap-1.5 h-7 rounded-lg border border-ide-accent/30 bg-ide-accent/5 text-[11px] text-ide-accent hover:bg-ide-accent/10 transition-colors"
           >
             <Sparkles size={12} />{t('Add daily dream')}
           </button>
+        )}
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => { void openMemoryFile() }}
+            title={t('Open and edit MEMORY.md')}
+            className="flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg border border-ide-border bg-ide-bg/40 text-[11px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+          >
+            <Brain size={12} />{t('Memory')}
+          </button>
+          <button
+            onClick={() => onReloadBot?.()}
+            title={t('Restart bot and reload memory')}
+            className="flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg border border-ide-border bg-ide-bg/40 text-[11px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+          >
+            <RefreshCw size={12} />{t('Restart bot')}
+          </button>
         </div>
-      )}
+      </div>
 
       {editing && (
         <TriggerEditor

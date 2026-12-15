@@ -228,6 +228,7 @@ declare global {
         onExternalEvent: (callback: (event: import('@shared/types').BotExternalEvent) => void) => any
         removeExternalEventListener: (handler?: any) => void
         avatars: () => Promise<import('@shared/types').BotAvatarImage[]>
+        memoryFile: (botId: string) => Promise<string>
       }
       ssh: {
         hosts: () => Promise<import('@shared/types').SshHost[]>
@@ -4365,9 +4366,10 @@ export default function App() {
               agentStatus={agentStatus}
               fallbackCwd={activeSessionCwd}
               onOpenSession={(sessionId) => { void handleOpenBotSession(activeBot.id, sessionId) }}
-              onOpenFile={handleOpenFileFromSearch}
+              onOpenFile={handleOpenFileFromAiTab}
               onEdit={() => setBotModal({ bot: activeBot })}
               onRestart={() => restartBotChat(activeBot.id, true)}
+              onReloadBot={() => restartBotChat(activeBot.id, false)}
               onOpenDiff={handleOpenDispatchDiff}
             />
           ) : (

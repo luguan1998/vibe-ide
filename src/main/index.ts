@@ -18,6 +18,7 @@ import { registerBotControl } from './bot-control'
 import { registerBotEvents } from './bot-events'
 import { registerBotMailbox, stopBotMailbox } from './bot-mailbox'
 import { writeBotConfig, removeBotConfig } from './bot-tools'
+import { ensureBotMemoryFile } from './bot-memory'
 import { buildSnippetsResult, toggleSnippet, notifySnippetsChanged, listBotAvatars } from './snippets'
 import { registerPiHistoryHandlers, registerPiConfigHandlers, resolvePiAgentDir } from './pi'
 import { registerGitHandlers } from './git'
@@ -357,6 +358,7 @@ app.whenReady().then(() => {
 
   // Bot 头像候选：snippets/assets/avatar-* 图片，renderer 存名字/URL 后直接渲染
   ipcMain.handle(IPC_CHANNELS.BOT_AVATARS, () => listBotAvatars())
+  ipcMain.handle(IPC_CHANNELS.BOT_MEMORY_FILE, (_event, botId: string) => ensureBotMemoryFile(botId))
 
   // ── Pet (codex-style webp sprite sheet) — 目录策略同 snippets ──
   // 导入方式：把 .webp/.png 扔进 pets/（平铺）即成宠物（按图像尺寸推导网格）；

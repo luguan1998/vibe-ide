@@ -92,6 +92,6 @@ System prompt 里说明：完整历史对话以 JSONL 保存在 `history.txt` �
 - `MEMORY.md` 的更新依赖模型按 soul 指令主动写入；默认带一个每天 03:00 的 `Daily dream` 定时触发器（复用自动化的普通 schedule 触发器，向 bot 发送整理 `MEMORY.md` 的消息），无该触发器时可在自动化 tab 底部一键创建。
 - 压缩由 CLI 自行触发，压缩前没有额外的记忆保存回合。
 - 重启后聊天 UI 只加载当前会话的 JSONL；更早会话的 jsonl 仍在 `history.txt` 里可查。
-- 界面暂无 `MEMORY.md` 查看/编辑入口，当前通过文件直接查看修改。
+- 自动化面板底部有「记忆 / 重启 Bot」按钮：前者用 Monaco 打开 `MEMORY.md` 直接编辑，后者重启会话进程（保留对话）让最新记忆重新注入 system prompt。
 - 卷宗只保存 user / assistant 正文与工具名，不保存工具输出原文；检索为内存 BM25 每次扫描全部卷宗，适合早期数据量。
 - 仅覆盖 Claude CLI 的 bot 会话，Pi 后端暂不走该归档链路。

@@ -35,6 +35,13 @@ export function botHistoryFile(botId: string): string {
   return join(botMemoryDir(botId), 'history.txt')
 }
 
+export async function ensureBotMemoryFile(botId: string): Promise<string> {
+  await mkdir(botMemoryDir(botId), { recursive: true })
+  const file = botMemoryFile(botId)
+  await writeFile(file, '', { encoding: 'utf8', flag: 'wx' }).catch(() => {})
+  return file
+}
+
 function stagingDir(botId: string): string {
   return join(botMemoryDir(botId), 'staging')
 }
