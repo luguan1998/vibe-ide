@@ -11,7 +11,7 @@ import { formatConversationMarkdown, buildSessionDigest } from '../../utils/aiCo
 import { toFileUrl } from '../../utils/filePathUtils'
 import { StreamingMarkdown } from './markdown'
 import ConversationGraph from './ConversationGraph'
-import { ThinkingBlock, BusyStatus, TodoListPanel, deriveTodoList, findMessageIndexForUserMessage, countContentOccurrencesBefore, MessageList, isRealUserInput, deriveUserTurns, lastRealUserTurnStartAt, type RevertTurnRef } from './messages'
+import { BusyStatus, TodoListPanel, deriveTodoList, findMessageIndexForUserMessage, countContentOccurrencesBefore, MessageList, isRealUserInput, deriveUserTurns, lastRealUserTurnStartAt, type RevertTurnRef } from './messages'
 import TurnRail from './turnRail'
 import { AiAskQuestionCard, AiPermissionCard, AiExitPlanModeCard, AiPermErrorBoundary } from './permissions'
 import { SlashCommandAutocomplete, MentionAutocomplete, ContextBar, ModelBadge, PiModelBadge, PiThinkingLevelSelector, ModeSelector, PredictionPanel, PREDICT_PROMPT, parsePredictions, getPredictAuto, setPredictAuto, TITLE_PROMPT, parseTitle } from './inputArea'
@@ -2131,6 +2131,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
           botSummaryAvatar={variant === 'bot' ? (botAvatar || '🤖') : undefined}
           botGraphCard={variant === 'bot'}
           graphSessionId={activeSessionId}
+          liveSessionId={activeSessionId}
         />
         {!state.ready && state.messages.length > 0 && (
           <div className={`ai-tab__resume flex items-center gap-2 w-full ${CONTENT_MAX_W} mx-auto px-3 py-2 rounded-lg bg-ide-sidebar border border-ide-border/50 text-xs text-ide-text-muted animate-fade-in`}>
@@ -2138,17 +2139,14 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
             <span>{t('Resuming session...')}</span>
           </div>
         )}
-        {/* Live 区 — 正在生成的 thinking / 正文；提交后由 MessageList 原位接管，不做淡出交接 */}
+        {/* Live 区 — 正在生成的正文；提交后由 MessageList 原位接管，不做淡出交接 */}
         {/* isActive=false 的 AiTab 挂在 DOM 里但 display:none：不挂载 live 区，后台会话每次 flush 不再
             产生 markdown/thinking 渲染、动画与滚动量测（store 仍是唯一真相源，切回即补全 live 视图） */}
-        {isActive && (state.thinkingBuffer || state.streamBuffer) && (
+        {isActive && state.streamBuffer && (
           <div className={`ai-tab__busy w-full ${CONTENT_MAX_W} mx-auto ${MSG_GAP}`}>
-            {state.thinkingBuffer && <ThinkingBlock text={state.thinkingBuffer} openByDefault autoScroll smoothStream />}
-            {state.streamBuffer && (
-              <div>
-                <StreamingMarkdown text={state.streamBuffer} workspacePath={workspacePath} onOpenFile={onOpenFile} />
-              </div>
-            )}
+            <div>
+              <StreamingMarkdown text={state.streamBuffer} workspacePath={workspacePath} onOpenFile={onOpenFile} />
+            </div>
           </div>
         )}
         {/* Busy status — 跟随流式输出末尾，不贴输入框；回合结束后由用户气泡下的 cooked 摘要行接管 */}

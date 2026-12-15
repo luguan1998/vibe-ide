@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
+import React, { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import type { AiMessage, AiToolUse, UserTurn } from '@shared/types'
 import { asToolArray } from '@shared/types'
 import { useI18n } from '../../i18n'
@@ -12,6 +12,7 @@ import { AiEditedFilesCard, editedFilePath, useExistingFiles, useGitFileStats, t
 import { resolveAbsPath } from '../../utils/filePathUtils'
 import { ChatMarkdown } from './markdown'
 import { CONTENT_MAX_W, PANEL_MAX_W, MSG_GAP } from './layout'
+import { useAiSession } from '../../aiStore'
 import { isRealUserInput, mapRealUserTurns, type RevertTurnRef } from './revertTurns'
 import { ClaudeLogoIcon } from '../ClaudeLogoIcon'
 import { PiLogoIcon } from '../PiLogoIcon'
@@ -771,9 +772,69 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   return <>{inner}</>
 })
 
+function LiveProcessPane({ children, isActive, sessionId, hasChildren }: {
+  children: React.ReactNode
+  isActive: boolean
+  sessionId: string | null
+  hasChildren: boolean
+}) {
+  const live = useAiSession(sessionId)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const stickRef = useRef(true)
+  const hasLiveContent = isActive && !!live.thinkingBuffer
+
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const onScroll = () => {
+      stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 24
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [hasChildren, hasLiveContent])
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    const content = contentRef.current
+    if (!el || !content) return
+    const follow = () => {
+      if (!stickRef.current || !el.offsetParent) return
+      el.scrollTop = el.scrollHeight
+    }
+    follow()
+    const ro = new ResizeObserver(follow)
+    ro.observe(content)
+    return () => ro.disconnect()
+  }, [hasChildren, hasLiveContent])
+
+  useEffect(() => {
+    if (!isActive) return
+    const el = scrollRef.current
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight
+  }, [isActive, hasChildren, hasLiveContent])
+
+  if (!hasChildren && !hasLiveContent) return null
+
+  return (
+    <div className={`ai-tab__live-process w-full ${CONTENT_MAX_W} mx-auto`}>
+      <div ref={scrollRef} className="ai-tab__hide-scrollbar max-h-[min(50vh,26rem)] overflow-y-auto overscroll-contain">
+        <div ref={contentRef} className={MSG_GAP}>
+          {children}
+          {hasLiveContent && (
+            <div className={`ai-tab__busy w-full ${CONTENT_MAX_W} mx-auto ${MSG_GAP}`}>
+              <ThinkingBlock text={live.thinkingBuffer} openByDefault autoScroll smoothStream />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // 回合视图：busy 时过程内容按时间顺序全部展开（think 块停笔 2s 后各自收起）；
 // 回合结束后过程内容整体收进用户气泡下的 cooked 摘要行，点击可展开。
-export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnIndexFallback = false, isActive = true, botSummaryAvatar, botGraphCard = false, graphSessionId }: {
+export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnIndexFallback = false, isActive = true, botSummaryAvatar, botGraphCard = false, graphSessionId, liveSessionId }: {
   messages: AiMessage[]
   userTurns: UserTurn[]
   busy: boolean
@@ -791,6 +852,7 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
   botSummaryAvatar?: string
   botGraphCard?: boolean
   graphSessionId?: string | null
+  liveSessionId?: string | null
 }) {
   // busy 不等于回合进行中（等权限批准时 aiStore.onPermission 会把 busy 置回 false），两者合一才是"回合未完"
   const turnOngoing = busy || pendingPermission
@@ -1028,7 +1090,7 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
     if (resultMeta || selfMetaIdx.has(i)) metaOwnerByTurn.set(t, i)
   }
 
-  return <>{groups.map((item) => {
+  const renderGroup = (item: (typeof groups)[number]) => {
     const turnIdx = turnOf['index' in item ? item.index : item.startIndex]
     const ongoing = turnOngoing && turnIdx === turnStats.length - 1
     const expanded = expandedTurns.has(turnIdx)
@@ -1101,6 +1163,40 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
         onToggleTurn={toggleTurn}
       />
     )
-  })}</>
+  }
+
+  const lastTurnIdx = turnStats.length - 1
+  const liveStart = turnOngoing
+    ? groups.findIndex((item) => {
+      if (turnOf['index' in item ? item.index : item.startIndex] !== lastTurnIdx) return false
+      return !(item.type === 'msg' && isRealUserInput(messages, item.index))
+    })
+    : -1
+  const liveItems = liveStart >= 0 ? groups.slice(liveStart) : []
+  let liveAnswerStart = liveItems.length
+  while (liveAnswerStart > 0) {
+    const lastItem = liveItems[liveAnswerStart - 1]
+    if (lastItem.type === 'msg' && answerIdx.has(lastItem.index) && !lastItem.message.toolUse?.length) liveAnswerStart--
+    else break
+  }
+  const liveProcess = liveItems.slice(0, liveAnswerStart)
+  const liveAnswers = liveItems.slice(liveAnswerStart)
+
+  return (
+    <>
+      {liveStart >= 0 ? groups.slice(0, liveStart).map(renderGroup) : groups.map(renderGroup)}
+      {turnOngoing && (
+        <LiveProcessPane
+          key="live-process"
+          isActive={isActive}
+          sessionId={liveSessionId ?? null}
+          hasChildren={liveProcess.length > 0}
+        >
+          {liveProcess.map(renderGroup)}
+        </LiveProcessPane>
+      )}
+      {liveAnswers.map(renderGroup)}
+    </>
+  )
 })
 

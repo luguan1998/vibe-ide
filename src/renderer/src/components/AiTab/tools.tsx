@@ -377,7 +377,7 @@ export function CompactToolSummary({ tools, workspacePath, onOpenFile }: {
       </div>
       {pickerNode}
       {expanded && (
-        <div className={`ai-tab__tools-summary-list flex flex-col ${MSG_GAP} animate-fade-in`}>
+        <div className={`ai-tab__tools-summary-list ai-tab__thin-scroll flex flex-col ${MSG_GAP} animate-fade-in max-h-[min(50vh,24rem)] overflow-y-auto overscroll-contain pr-0.5`}>
           {tools.map(tool => <AiToolCallCard key={tool.id} tool={tool} workspacePath={workspacePath} onOpenFile={onOpenFile} />)}
         </div>
       )}

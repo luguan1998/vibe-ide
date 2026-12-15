@@ -22,6 +22,10 @@
 #root .session-panel__list-wrapper { padding-right: 4px; }
 #root .session-panel__list { margin-right: -4px; scrollbar-gutter: stable; }
 #root .session-panel__list::-webkit-scrollbar { width: 4px !important; }
+#root .ai-tab__thin-scroll::-webkit-scrollbar { width: 6px; }
+#root .ai-tab__thin-scroll::-webkit-scrollbar-thumb { border-radius: 3px; }
+.ai-tab__hide-scrollbar { scrollbar-width: none; }
+#root .ai-tab__hide-scrollbar::-webkit-scrollbar { display: none; }
 
 /* AI tab 轮次导航（右侧线段 + hover 展开的卡片） */
 #root .ai-tab__turn-rail-card::-webkit-scrollbar {
