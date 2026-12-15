@@ -6,6 +6,7 @@ import { join } from 'path'
 import { open, stat } from 'fs/promises'
 import type { BotKind } from '../shared/types'
 import { aiSessions, readUserTurnsCached, resolveProjectDir } from './ai'
+import { recentBotMemory, searchBotMemory } from './bot-memory'
 import { hasPiSession, sendPiTurn, cancelPiTurn } from './pi'
 import { readTerminalTail, writeTerminalSession } from './pty'
 import { callRenderer } from './bot-control'
@@ -193,7 +194,17 @@ async function registerWait(botId: string, sessionId: string, opts: {
   }
 }
 
-async function handleCall(botSessionId: string, kind: BotKind, name: string, args: any): Promise<ToolResult> {
+async function handleCall(botSessionId: string, botId: string, kind: BotKind, name: string, args: any): Promise<ToolResult> {
+  if (name === 'memory_search') {
+    if (!botId) return fail('bot id is missing')
+    const query = String(args?.query || '').trim()
+    if (!query) return fail('query is required')
+    return text(await searchBotMemory(botId, query, Number(args?.k) || 5))
+  }
+  if (name === 'memory_recent') {
+    if (!botId) return fail('bot id is missing')
+    return text(await recentBotMemory(botId, Number(args?.days) || 3))
+  }
   if (kind === 'appearance') {
     switch (name) {
       case 'snippet_context':
@@ -337,6 +348,7 @@ async function handleClientMessage(sock: Socket, msg: any): Promise<void> {
   try {
     const result = await handleCall(
       String(msg.session || ''),
+      String(msg.bot || ''),
       msg.kind as BotKind,
       String(msg.name || ''),
       msg.arguments || {},

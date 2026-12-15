@@ -47,11 +47,19 @@ const APPEARANCE_TOOLS = [
   { name: 'app_guide', description: 'Read the built-in Vibe IDE feature and appearance guide.', inputSchema: S({}) },
 ]
 
-const TOOLS = KIND === 'dispatch'
-  ? DISPATCH_TOOLS
-  : KIND === 'appearance'
-    ? APPEARANCE_TOOLS
-    : []
+const MEMORY_TOOLS = [
+  { name: 'memory_search', description: 'Search this bot\'s daily conversation archive (lossless journal of every past user/assistant message) with BM25 keyword full-text search. Use it to recall details not in the current context before saying you do not know. Returns matching messages with date, role, score, a snippet and the archive file path; Read that path for full context.', inputSchema: S({ query: { type: 'string' }, k: { type: 'integer', minimum: 1, maximum: 20 } }, ['query']) },
+  { name: 'memory_recent', description: 'Read this bot\'s most recent journal messages from the last N days (default 3, max 14).', inputSchema: S({ days: { type: 'integer', minimum: 1, maximum: 14 } }) },
+]
+
+const TOOLS = [
+  ...MEMORY_TOOLS,
+  ...(KIND === 'dispatch'
+    ? DISPATCH_TOOLS
+    : KIND === 'appearance'
+      ? APPEARANCE_TOOLS
+      : []),
+]
 
 let sock = null
 let connecting = null

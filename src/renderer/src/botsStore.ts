@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Bot, BotKind, BotTrigger, SchedulePreset, TriggerKind } from './bots/types'
 import { ALL_EVENTS } from './bots/types'
-import { DEFAULT_BOTS, LEGACY_DEFAULT_SOULS, defaultAvatar, defaultSoul } from './bots/defaults'
+import { DEFAULT_BOTS, LEGACY_DEFAULT_SOULS, dailyDreamTrigger, defaultAvatar, defaultSoul } from './bots/defaults'
 import { isImageAvatar } from './bots/avatarStore'
 
 const STORAGE_KEY = 'vibe-ide-bots-v1'
@@ -137,7 +137,7 @@ export const botsStore = {
       cwd: input.cwd || '',
       model: input.model || undefined,
       createdAt: Date.now(),
-      triggers: [],
+      triggers: [dailyDreamTrigger()],
     }
     emit([...bots, bot])
     return bot
@@ -161,7 +161,7 @@ export const botsStore = {
   },
   setResumeSessionId(id: string, resumeSessionId: string): void {
     const bot = bots.find(b => b.id === id)
-    if (!bot || bot.resumeSessionId === resumeSessionId) return
+    if (!bot || bot.resumeSessionId) return
     emit(bots.map(b => (b.id === id ? { ...b, resumeSessionId } : b)))
   },
   setCwdIfEmpty(id: string, cwd: string): void {

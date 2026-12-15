@@ -157,7 +157,6 @@ export const IPC_CHANNELS = {
 
   // AI (OpenClaude)
   AI_CREATE: 'ai:create',
-  AI_ROTATE_BOT: 'ai:rotateBot',         // invoke: 轮换 bot 上下文窗口（归档旧窗口 → 新会话注入长期记忆+最近可见对话）
   AI_SEND: 'ai:send',
   AI_CANCEL: 'ai:cancel',
   AI_FORCE_STOP: 'ai:forceStop',
@@ -1136,9 +1135,6 @@ export interface AiSetContextWindowPayload {
 
 // Fallback context window (tokens) when the model name carries no [Nk|Nm] marker.
 export const DEFAULT_AI_CONTEXT_WINDOW = 200_000
-
-export const BOT_CONTEXT_WINDOW_TURNS = 12
-export const BOT_CONTEXT_PRESSURE_PERCENT = 80
 
 // Revert conversation to a specific user message by truncating the JSONL and restarting CLI.
 // Scope 'conversation' only rewinds messages; 'both' also asks the CLI to restore files from

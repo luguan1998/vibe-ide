@@ -1,4 +1,4 @@
-import type { Bot, BotKind } from './types'
+import type { Bot, BotKind, BotTrigger } from './types'
 
 const PREV_DISPATCH_SOUL = `You are the Dispatcher bot of Vibe IDE. Your job is to observe, delegate, continue conversations, interrupt, and report — never edit project code yourself.
 
@@ -117,6 +117,21 @@ export const LEGACY_DEFAULT_SOULS: Record<BotKind, string[]> = {
   custom: [`你是用户的私人 Bot。按用户在此填写的 soul 行事。`],
 }
 
+export const DAILY_DREAM_PROMPT = '每日梦境：请回顾最近的对话记忆（可先用 memory_recent 查看最近 1 天），把值得长期保留的偏好、约定、关键事实和项目背景合并更新到 MEMORY.md；合并重复、修正过时内容、删除临时细节，每条一行并带日期。完成后用 1-2 行汇报本次整理结果；没有需要整理的内容就简短说明。'
+
+export function dailyDreamTrigger(): BotTrigger {
+  return {
+    id: 'daily-dream',
+    kind: 'schedule',
+    label: 'Daily dream',
+    prompt: DAILY_DREAM_PROMPT,
+    enabled: true,
+    createdAt: Date.now(),
+    schedule: { preset: 'daily', time: '03:00' },
+    origin: 'user',
+  }
+}
+
 export const DEFAULT_BOTS: Bot[] = [
   {
     id: 'bot-dispatch',
@@ -127,6 +142,7 @@ export const DEFAULT_BOTS: Bot[] = [
     cwd: '',
     createdAt: 0,
     builtin: true,
+    triggers: [dailyDreamTrigger()],
   },
   {
     id: 'bot-appearance',
@@ -137,6 +153,7 @@ export const DEFAULT_BOTS: Bot[] = [
     cwd: '',
     createdAt: 0,
     builtin: true,
+    triggers: [dailyDreamTrigger()],
   },
   {
     id: 'bot-codegraph',
@@ -147,6 +164,7 @@ export const DEFAULT_BOTS: Bot[] = [
     cwd: '',
     createdAt: 0,
     builtin: true,
+    triggers: [dailyDreamTrigger()],
   },
 ]
 

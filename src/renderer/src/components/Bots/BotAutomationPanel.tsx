@@ -7,6 +7,7 @@ import type { BotMailboxInfo } from '@shared/types'
 import type { Bot, BotEventKind, BotTrigger, BotWait, SchedulePreset, TriggerKind, TriggerSchedule } from '../../bots/types'
 import { ALL_EVENTS, EVENT_LABELS } from '../../bots/types'
 import { botsStore, newTriggerId } from '../../botsStore'
+import { dailyDreamTrigger } from '../../bots/defaults'
 import {
   computeNextRun, removeWait, runTriggerNow, updateWait, useBotWaits,
 } from '../../botAutomation'
@@ -739,6 +740,7 @@ export function BotAutomationPanel({ bot, sessions }: { bot: Bot; sessions: Sess
   const [editing, setEditing] = useState<{ trigger?: BotTrigger; wait?: BotWait } | null>(null)
   const [mailbox, setMailbox] = useState<BotMailboxInfo | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const hasDream = triggers.some(x => x.id === 'daily-dream')
   const activeCount = triggers.filter(x => x.enabled).length + waits.filter(x => x.enabled).length
 
   useEffect(() => {
@@ -834,6 +836,17 @@ export function BotAutomationPanel({ bot, sessions }: { bot: Bot; sessions: Sess
           </div>
         )}
       </div>
+
+      {!hasDream && (
+        <div className="shrink-0 px-3 py-2">
+          <button
+            onClick={() => botsStore.addTrigger(bot.id, dailyDreamTrigger())}
+            className="w-full flex items-center justify-center gap-1.5 h-7 rounded-lg border border-ide-accent/30 bg-ide-accent/5 text-[11px] text-ide-accent hover:bg-ide-accent/10 transition-colors"
+          >
+            <Sparkles size={12} />{t('Add daily dream')}
+          </button>
+        </div>
+      )}
 
       {editing && (
         <TriggerEditor

@@ -703,6 +703,7 @@ const ZH_MAP: Record<string, string> = {
   'Select a session': '选择会话',
   'Name optional': '名称（可选）',
   'e.g. Morning summary': '如：每日晨报',
+  'Add daily dream': '创建每日梦境',
   'Resume all': '恢复全部',
   'Pause all': '暂停全部',
   'Automation is paused for this bot. New events are queued until you resume.': '该 Bot 的自动化已暂停，新事件会排队到你恢复。',

@@ -438,8 +438,6 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.AI_DELETE_SESSION_BY_DIR, sessionId, projectDir, configDir),
     create: (options: any) =>
       ipcRenderer.invoke(IPC_CHANNELS.AI_CREATE, options),
-    rotateBot: (sessionId: string) =>
-      ipcRenderer.invoke(IPC_CHANNELS.AI_ROTATE_BOT, sessionId),
     send: (sessionId: string, message: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.AI_SEND, { sessionId, message }),
     cancel: (sessionId: string) =>
