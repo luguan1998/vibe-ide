@@ -26,6 +26,28 @@
 #root .ai-tab__thin-scroll::-webkit-scrollbar-thumb { border-radius: 3px; }
 .ai-tab__hide-scrollbar { scrollbar-width: none; }
 #root .ai-tab__hide-scrollbar::-webkit-scrollbar { display: none; }
+.ai-tab__live-fade::before,
+.ai-tab__live-fade::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 28px;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.ai-tab__live-fade::before {
+  top: 0;
+  background: linear-gradient(to bottom, rgb(var(--ide-bg)), rgb(var(--ide-bg) / 0));
+}
+.ai-tab__live-fade::after {
+  bottom: 0;
+  background: linear-gradient(to top, rgb(var(--ide-bg)), rgb(var(--ide-bg) / 0));
+}
+.ai-tab__live-fade--top::before,
+.ai-tab__live-fade--bottom::after { opacity: 1; }
 
 /* AI tab 轮次导航（右侧线段 + hover 展开的卡片） */
 #root .ai-tab__turn-rail-card::-webkit-scrollbar {

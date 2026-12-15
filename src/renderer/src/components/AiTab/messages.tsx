@@ -772,41 +772,53 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   return <>{inner}</>
 })
 
-function LiveProcessPane({ children, isActive, sessionId, hasChildren }: {
+function LiveProcessPane({ children, isActive, sessionId, hasChildren, summaryText, summaryAvatar }: {
   children: React.ReactNode
   isActive: boolean
   sessionId: string | null
   hasChildren: boolean
+  summaryText: string
+  summaryAvatar?: string
 }) {
   const live = useAiSession(sessionId)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
   const hasLiveContent = isActive && !!live.thinkingBuffer
+  const [edges, setEdges] = useState({ top: false, bottom: false })
+
+  const updateEdges = useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const top = el.scrollTop > 4
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 4
+    setEdges(prev => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }))
+  }, [])
 
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
     const onScroll = () => {
       stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 24
+      updateEdges()
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => el.removeEventListener('scroll', onScroll)
-  }, [hasChildren, hasLiveContent])
+  }, [hasChildren, hasLiveContent, updateEdges])
 
   useLayoutEffect(() => {
     const el = scrollRef.current
     const content = contentRef.current
     if (!el || !content) return
     const follow = () => {
-      if (!stickRef.current || !el.offsetParent) return
-      el.scrollTop = el.scrollHeight
+      if (stickRef.current && el.offsetParent) el.scrollTop = el.scrollHeight
+      updateEdges()
     }
     follow()
     const ro = new ResizeObserver(follow)
     ro.observe(content)
     return () => ro.disconnect()
-  }, [hasChildren, hasLiveContent])
+  }, [hasChildren, hasLiveContent, updateEdges])
 
   useEffect(() => {
     if (!isActive) return
@@ -818,14 +830,26 @@ function LiveProcessPane({ children, isActive, sessionId, hasChildren }: {
 
   return (
     <div className={`ai-tab__live-process w-full ${CONTENT_MAX_W} mx-auto`}>
-      <div ref={scrollRef} className="ai-tab__hide-scrollbar max-h-[min(50vh,26rem)] overflow-y-auto overscroll-contain">
-        <div ref={contentRef} className={MSG_GAP}>
-          {children}
-          {hasLiveContent && (
-            <div className={`ai-tab__busy w-full ${CONTENT_MAX_W} mx-auto ${MSG_GAP}`}>
-              <ThinkingBlock text={live.thinkingBuffer} openByDefault autoScroll smoothStream />
-            </div>
-          )}
+      {summaryText && (
+        <div className="ai-tab__turn-summary-row w-full pb-1.5 mb-2 select-none">
+          <div className="ai-tab__turn-summary flex items-center gap-1 text-sm leading-none text-ide-text-muted/50">
+            {summaryAvatar
+              ? <BotAvatar avatar={summaryAvatar} className="shrink-0 -ml-px mr-1 w-[18px] h-[18px] rounded-md object-cover" emojiClassName="shrink-0 -ml-px mr-1 text-[18px]" />
+              : <span className="shrink-0 -ml-px">✻</span>}
+            <span>{summaryText}</span>
+          </div>
+        </div>
+      )}
+      <div className={`ai-tab__live-fade relative ${edges.top ? 'ai-tab__live-fade--top' : ''} ${edges.bottom ? 'ai-tab__live-fade--bottom' : ''}`}>
+        <div ref={scrollRef} className="ai-tab__hide-scrollbar max-h-[min(50vh,26rem)] overflow-y-auto overscroll-contain">
+          <div ref={contentRef} className={MSG_GAP}>
+            {children}
+            {hasLiveContent && (
+              <div className={`ai-tab__busy w-full ${CONTENT_MAX_W} mx-auto ${MSG_GAP}`}>
+                <ThinkingBlock text={live.thinkingBuffer} openByDefault autoScroll smoothStream />
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -1149,7 +1173,7 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
         botGraphCard={botGraphCard}
         graphArtifactKey={botGraphCard ? vibegraphArtifactKey(msg, item.index) : undefined}
         graphSessionId={graphSessionId}
-        thinkingMode={thinkingMode}
+        thinkingMode={isAnswer ? 'collapsed' : thinkingMode}
         contentOnly={isAnswer && !showProcess}
         copyText={copyText}
         forkIdx={forkIdx}
@@ -1181,6 +1205,16 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
   }
   const liveProcess = liveItems.slice(0, liveAnswerStart)
   const liveAnswers = liveItems.slice(liveAnswerStart)
+  const liveToolCount = liveProcess.reduce((n, item) => {
+    if (item.type === 'readSummary') return n + item.tools.length
+    if (item.type === 'toolCard') return n + 1
+    if (item.type === 'agent') return n + item.messages.reduce((k, m) => k + (m.toolUse?.length || 0), 0)
+    if (item.type === 'msg') return n + (item.message.toolUse?.length || 0)
+    return n
+  }, 0)
+  const liveSummaryText = liveToolCount > 0
+    ? `${turnVerb(turnStats[lastTurnIdx]?.startAt)} for ${liveToolCount} tools`
+    : ''
 
   return (
     <>
@@ -1191,6 +1225,8 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
           isActive={isActive}
           sessionId={liveSessionId ?? null}
           hasChildren={liveProcess.length > 0}
+          summaryText={liveSummaryText}
+          summaryAvatar={botSummaryAvatar}
         >
           {liveProcess.map(renderGroup)}
         </LiveProcessPane>
