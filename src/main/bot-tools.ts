@@ -7,7 +7,9 @@ import { open, stat } from 'fs/promises'
 import type { BotKind } from '../shared/types'
 import { aiSessions, readUserTurnsCached, resolveProjectDir } from './ai'
 import { recentBotMemory, searchBotMemory } from './bot-memory'
-import { hasPiSession, sendPiTurn, cancelPiTurn } from './pi'
+import { hasPiSession, sendPiTurn, cancelPiTurn, piSessionMeta } from './pi'
+import { findPiSessionFile } from './pi/history'
+import { textFromContent } from './pi/protocol'
 import { readTerminalTail, writeTerminalSession } from './pty'
 import { callRenderer } from './bot-control'
 import { getBotEvents } from './bot-events'
@@ -162,8 +164,7 @@ async function readTailAssistant(jsonlPath: string, maxBytes = 65536): Promise<s
   return ''
 }
 
-async function digest(sessionId: string, lastN: number): Promise<ToolResult> {
-  if (hasPiSession(sessionId)) return fail('get_session_digest does not support Pi sessions yet')
+async function claudeDigest(sessionId: string, lastN: number): Promise<ToolResult> {
   const session = aiSessions.get(sessionId)
   if (!session) return fail(`no live AI session: ${sessionId}`)
   const projectDir = resolveProjectDir(session.cwd, session.configDir)
@@ -174,7 +175,56 @@ async function digest(sessionId: string, lastN: number): Promise<ToolResult> {
   const picked = turns.slice(-lastN).map(turn => ({
     content: turn.content.length > 1200 ? turn.content.slice(0, 1200) + '…' : turn.content,
   }))
-  return text({ sessionId, turns: picked, lastAssistant: tail })
+  return text({ sessionId, kind: 'ai', backend: 'claude', turns: picked, lastAssistant: tail })
+}
+
+async function piDigest(sessionId: string, lastN: number): Promise<ToolResult> {
+  if (!hasPiSession(sessionId)) return fail(`no live pi session: ${sessionId}`)
+  const meta = piSessionMeta(sessionId)
+  if (!meta?.piSessionId) return fail('session has no transcript yet')
+  const jsonlPath = await findPiSessionFile(meta.piSessionId)
+  if (!jsonlPath) return fail('session has no transcript yet')
+  const st = await stat(jsonlPath).catch(() => null)
+  if (!st) return fail('session has no transcript yet')
+  const start = Math.max(0, st.size - 262144)
+  const length = st.size - start
+  const buf = Buffer.alloc(length)
+  const fh = await open(jsonlPath, 'r').catch(() => null)
+  if (!fh) return fail('session transcript is unreadable')
+  try { await fh.read(buf, 0, length, start) } finally { await fh.close() }
+  const turns: string[] = []
+  let tail = ''
+  for (const line of buf.toString('utf-8').split('\n')) {
+    if (!line.trim()) continue
+    let rec: any
+    try { rec = JSON.parse(line) } catch { continue }
+    if (rec?.type !== 'message') continue
+    const role = rec.message?.role
+    const content = textFromContent(rec.message?.content)
+    if (role === 'user') {
+      if (content.trim()) turns.push(content)
+    } else if (role === 'assistant') {
+      if (content.trim()) tail = content.slice(0, 4000)
+    }
+  }
+  const picked = turns.slice(-lastN).map(content => ({
+    content: content.length > 1200 ? content.slice(0, 1200) + '…' : content,
+  }))
+  return text({ sessionId, kind: 'ai', backend: 'pi', turns: picked, lastAssistant: tail })
+}
+
+async function readSession(sessionId: string, limit: number): Promise<ToolResult> {
+  const snapshot = await callRenderer('snapshot')
+  const session = Array.isArray(snapshot?.sessions)
+    ? snapshot.sessions.find((s: any) => s?.id === sessionId)
+    : null
+  if (!session) return fail(`no such session: ${sessionId}`)
+  if (session.kind === 'gui') {
+    const lastN = Math.min(Math.max(limit || 5, 1), 20)
+    return session.backend === 'pi' ? piDigest(sessionId, lastN) : claudeDigest(sessionId, lastN)
+  }
+  const lines = Math.min(Math.max(limit || 80, 1), 500)
+  return text({ sessionId, kind: 'terminal', lines: readTerminalTail(sessionId, lines) })
 }
 
 function idsOf(value: any): string[] {
@@ -251,13 +301,10 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       const snapshot = await callRenderer('snapshot')
       return text(snapshot)
     }
-    case 'get_session_digest': {
-      const lastN = Math.min(Math.max(Number(args?.lastN) || 5, 1), 20)
-      return digest(String(args?.sessionId || ''), lastN)
-    }
-    case 'get_terminal_tail': {
-      const lines = Math.min(Math.max(Number(args?.lines) || 80, 1), 500)
-      return text(readTerminalTail(String(args?.sessionId || ''), lines))
+    case 'read_session': {
+      const target = String(args?.sessionId || '')
+      if (!target) return fail('sessionId is required')
+      return readSession(target, Number(args?.limit) || 0)
     }
     case 'list_history': {
       const res = await callRenderer('listHistory', { cwd: args?.cwd, configDir: args?.configDir }, 30000)
