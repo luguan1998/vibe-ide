@@ -390,6 +390,7 @@ interface SessionPanelProps {
   onReorderGroup?: (fromGroupIndex: number, toGroupIndex: number) => void
   onReorderSessionInGroup?: (sessionId: string, targetSessionId: string, before: boolean) => void
   onTidyAllSessions?: () => void
+  onTidyOthers?: (emptyCwds: string[]) => void
   commandHistory?: Record<string, string[]>
   onRevealUserTurn?: (sessionId: string, turnIdx: number) => void
   agentStatus?: Record<string, 'running' | 'idle' | 'warn'>
@@ -682,6 +683,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   onReorderGroup,
   onReorderSessionInGroup,
   onTidyAllSessions,
+  onTidyOthers,
   commandHistory = {},
   onRevealUserTurn,
   agentStatus = {},
@@ -2102,7 +2104,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
 
       {(emptySessionGroups.length > 0 || sshSessions.length > 0) && (
         <>
-          <div className="mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
+          <div className="group mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
             <button onClick={toggleOtherCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
               <span className="shrink-0 w-4 h-4 flex items-center justify-center">
                 {otherCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
@@ -2112,6 +2114,14 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
             {otherCollapsed && (
               <span className="section-head__count ml-1.5">{emptySessionGroups.length + sshSessions.length}</span>
             )}
+            <button
+              onClick={() => onTidyOthers?.(emptySessionGroups.map(g => g.cwd))}
+              className="ml-auto hidden group-hover:flex items-center gap-1 text-xs font-normal text-ide-text-muted hover:text-ide-text transition-colors"
+              title={t('Close empty folders and sort SSH sessions by time')}
+            >
+              {tidyIcon}
+              {t('Tidy Up')}
+            </button>
           </div>
           {!otherCollapsed && (
             <div className="mb-2 max-h-[45%] shrink-0 min-h-0 overflow-y-auto flex flex-col pb-2 session-panel__list session-panel__empty-groups">

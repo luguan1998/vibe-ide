@@ -3169,6 +3169,15 @@ export default function App() {
     })
   }, [closeSessionCore, effectiveGroupOrder, sessionActivityAt])
 
+  const handleTidyOthers = useCallback((emptyCwds: string[]) => {
+    for (const cwd of emptyCwds) cwdStore.removeGroup(cwd)
+    setSessions(prev => {
+      const ssh = prev.filter(isSshSession).sort((a, b) => sessionActivityAt(b) - sessionActivityAt(a))
+      let i = 0
+      return prev.map(s => (isSshSession(s) ? ssh[i++] : s))
+    })
+  }, [sessionActivityAt])
+
   // Set session row-icon emoji (undefined = type icon), stored on SessionTab
   const handleSetSessionEmoji = useCallback((id: string, emoji?: string) => {
     setSessions(prev => prev.some(s => s.id === id) ? prev.map(s => s.id === id ? { ...s, emoji: emoji || undefined } : s) : prev)
@@ -4094,6 +4103,7 @@ export default function App() {
             onReorderGroup={handleReorderGroup}
             onReorderSessionInGroup={handleReorderSessionInGroup}
             onTidyAllSessions={handleTidyAllSessions}
+            onTidyOthers={handleTidyOthers}
             commandHistory={commandHistory}
             onRevealUserTurn={handleRevealUserTurn}
             agentStatus={agentStatus}
