@@ -837,6 +837,7 @@ function LiveProcessPane({ children, isActive, sessionId, hasChildren, summaryTe
               ? <BotAvatar avatar={summaryAvatar} className="shrink-0 -ml-px mr-1 w-[18px] h-[18px] rounded-md object-cover" emojiClassName="shrink-0 -ml-px mr-1 text-[18px]" />
               : <span className="shrink-0 -ml-px">✻</span>}
             <span>{summaryText}</span>
+            <ChevronDown size={12} className="shrink-0" />
           </div>
         </div>
       )}
