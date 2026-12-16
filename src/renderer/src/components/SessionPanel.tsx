@@ -867,7 +867,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   const handleSetDefaultIcon = (v: DefaultSessionIcon) => {
     setDefaultIcon(v)
     persistDefaultSessionIcon(v)
-    for (const s of sessions) onSetSessionEmoji?.(s.id, emojiForDefaultIcon(v))
+    for (const s of sessions) onSetSessionEmoji?.(s.id, isSshSession(s) ? undefined : emojiForDefaultIcon(v))
   }
 
   // 启动时从主进程获取本机已安装的 shell，过滤选项

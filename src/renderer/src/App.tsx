@@ -2416,7 +2416,7 @@ export default function App() {
     const rec = {
       ...session,
       name: session.name || defaultSessionName(session, sessionsRef.current),
-      ...(session.emoji === undefined ? { emoji: resolveDefaultIcon() } : {}),
+      ...(session.emoji === undefined ? { emoji: resolveDefaultIcon(isSshSession(session)) } : {}),
     }
     setSessions(prev => {
       if (prev.some(s => s.id === rec.id)) return prev
@@ -2964,7 +2964,7 @@ export default function App() {
     try {
       const session = await window.api.terminal.create({ cwd, shell, initCommand: command })
       const parent = sessionsRef.current.find(s => s.id === sessionId)
-      const tab: SessionTab = { ...session, kind: 'terminal', loaded: true, emoji: parent?.emoji ?? resolveDefaultIcon(), ...(parent?.sshHostId ? { sshHostId: parent.sshHostId } : {}) }
+      const tab: SessionTab = { ...session, kind: 'terminal', loaded: true, emoji: parent?.emoji ?? resolveDefaultIcon(!!parent?.sshHostId), ...(parent?.sshHostId ? { sshHostId: parent.sshHostId } : {}) }
       setSessions(prev => {
         const parentIndex = prev.findIndex(s => s.id === sessionId)
         if (parentIndex === -1) return [...prev, tab]

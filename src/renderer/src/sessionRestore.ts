@@ -30,8 +30,8 @@ export function emojiForDefaultIcon(v: DefaultSessionIcon): string | undefined {
   return v === 'random' ? randomTermEmoji() : v === 'type' ? undefined : ICON_NONE
 }
 
-export function resolveDefaultIcon(): string | undefined {
-  return emojiForDefaultIcon(getDefaultSessionIcon())
+export function resolveDefaultIcon(isSsh = false): string | undefined {
+  return isSsh ? undefined : emojiForDefaultIcon(getDefaultSessionIcon())
 }
 
 // 新建会话默认名：类型前缀 + 同类型序号（Terminal 1 / Claude 1 / Pi 1）
@@ -119,7 +119,7 @@ export function loadSessionWorkspace(): SessionWorkspace | null {
           kind: t.kind,
           name: t.name,
           cwd: t.cwd,
-          emoji: typeof t.emoji === 'string' ? t.emoji : resolveDefaultIcon(),
+          emoji: typeof t.emoji === 'string' ? t.emoji : resolveDefaultIcon(!!t.sshHostId),
           active: true,
           createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now(),
           shell: typeof t.shell === 'string' ? t.shell : undefined,
