@@ -721,6 +721,7 @@ const ZH_MAP: Record<string, string> = {
   'Paused': '已暂停',
   'Next {time}': '下次 {time}',
   'Run now': '立即运行',
+  'More': '更多',
   'Untitled': '未命名',
   'Default event message': '默认事件消息',
   'Every {n} min': '每 {n} 分钟',

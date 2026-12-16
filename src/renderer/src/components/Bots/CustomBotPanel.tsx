@@ -1,4 +1,5 @@
-import { Pencil, RefreshCw, ScrollText } from 'lucide-react'
+import { RefreshCw, ScrollText } from 'lucide-react'
+import { ToolIcon } from '../AiTab/tools'
 import type { Bot } from '../../bots/types'
 import { useAiSession } from '../../aiStore'
 import { BotAvatar } from '../../bots/BotAvatar'
@@ -31,7 +32,7 @@ export function CustomBotPanel({ bot, onEdit, onRestart }: {
           title={t('Edit')}
           className="shrink-0 w-7 h-7 rounded-md flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
         >
-          <Pencil size={14} />
+          <ToolIcon category="file" className="!w-3.5 !h-3.5" />
         </button>
         <button
           onClick={onRestart}

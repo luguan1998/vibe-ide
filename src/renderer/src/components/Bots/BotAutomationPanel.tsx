@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   AlertCircle, Bell, Brain, CheckCircle2, Clock3, Mail, Minus,
-  Pause, Pencil, Play, Plus, Radio, RefreshCw, Sparkles, Trash2, Zap,
+  MoreHorizontal, Pause, Play, Plus, Radio, RefreshCw, Sparkles, Trash2, Zap,
 } from 'lucide-react'
 import type { BotMailboxInfo } from '@shared/types'
 import type { Bot, BotEventKind, BotTrigger, BotWait, SchedulePreset, TriggerKind, TriggerSchedule } from '../../bots/types'
@@ -14,6 +15,7 @@ import {
 import type { SessionTab } from '../../sessionRestore'
 import { useI18n } from '../../i18n'
 import { ModalOverlay } from '../ModalOverlay'
+import { ToolIcon } from '../AiTab/tools'
 
 const WEEKDAYS = [1, 2, 3, 4, 5]
 
@@ -147,7 +149,7 @@ function WaitCard({ wait, onEdit }: { wait: BotWait; onEdit: () => void }) {
         </div>
         <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
           <button onClick={onEdit} title={t('Edit')} className="w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors">
-            <Pencil size={11} />
+            <ToolIcon category="file" className="!w-3 !h-3" />
           </button>
           <button onClick={() => removeWait(wait.botId, wait.id)} title={t('Remove')} className="w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-danger hover:bg-ide-danger/10 transition-colors">
             <Trash2 size={11} />
@@ -169,6 +171,40 @@ function TriggerCard({ bot, trigger, now, onEdit, onDelete }: {
   onDelete: () => void
 }) {
   const { t } = useI18n()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null)
+  const menuBtnRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (menuRef.current?.contains(target) || menuBtnRef.current?.contains(target)) return
+      setMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    const close = () => setMenuOpen(false)
+    document.addEventListener('click', onDocClick, true)
+    document.addEventListener('keydown', onKey, true)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('click', onDocClick, true)
+      document.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [menuOpen])
+
+  const toggleMenu = () => {
+    if (!menuOpen && menuBtnRef.current) {
+      const rect = menuBtnRef.current.getBoundingClientRect()
+      setMenuPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right })
+    }
+    setMenuOpen(v => !v)
+  }
+
   const status = statusMeta(trigger, t)
   const title = trigger.label.trim() || trigger.prompt.split('\n')[0].trim() || t('Untitled')
   const meta = trigger.kind === 'session'
@@ -198,14 +234,14 @@ function TriggerCard({ bot, trigger, now, onEdit, onDelete }: {
             )}
           </div>
           <div className="mt-0.5 text-[11px] text-ide-text-muted truncate">{meta}</div>
-          <div className="mt-1 flex items-center gap-1.5 text-[10px] text-ide-text-muted/70">
+          <div className="mt-1 flex items-center gap-1.5 min-w-0 text-[10px] text-ide-text-muted/70">
             {status ? (
-              <span className={`flex items-center gap-1 ${status.tone}`}>{status.icon}{status.text}</span>
+              <span className={`flex items-center gap-1 shrink-0 whitespace-nowrap ${status.tone}`}>{status.icon}{status.text}</span>
             ) : (
-              <span>{trigger.enabled ? t('Waiting for next run') : t('Paused')}</span>
+              <span className="shrink-0 whitespace-nowrap">{trigger.enabled ? t('Waiting for next run') : t('Paused')}</span>
             )}
             {trigger.enabled && trigger.kind === 'schedule' && trigger.nextRunAt && (
-              <span className="truncate">
+              <span className="min-w-0 truncate">
                 · {t('Next {time}').replace('{time}', formatAt(trigger.nextRunAt))}
                 {remainMs > 0 ? ` · ${t('in {time}').replace('{time}', formatRemaining(remainMs))}` : ''}
               </span>
@@ -213,17 +249,14 @@ function TriggerCard({ bot, trigger, now, onEdit, onDelete }: {
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <div className="hidden group-hover:flex items-center gap-0.5">
-            <button onClick={() => runTriggerNow(bot.id, trigger.id)} title={t('Run now')} className="w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-accent hover:bg-ide-accent/10 transition-colors">
-              <Play size={10} />
-            </button>
-            <button onClick={onEdit} title={t('Edit')} className="w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors">
-              <Pencil size={11} />
-            </button>
-            <button onClick={onDelete} title={t('Delete')} className="w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-danger hover:bg-ide-danger/10 transition-colors">
-              <Trash2 size={11} />
-            </button>
-          </div>
+          <button
+            ref={menuBtnRef}
+            onClick={toggleMenu}
+            title={t('More')}
+            className={`w-6 h-6 rounded items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors ${menuOpen ? 'flex' : 'hidden group-hover:flex'}`}
+          >
+            <MoreHorizontal size={15} />
+          </button>
           <Toggle
             checked={trigger.enabled}
             onChange={v => {
@@ -234,6 +267,34 @@ function TriggerCard({ bot, trigger, now, onEdit, onDelete }: {
           />
         </div>
       </div>
+      {menuOpen && menuPos && createPortal(
+        <div
+          ref={menuRef}
+          style={{ position: 'fixed', top: menuPos.top, right: menuPos.right }}
+          className="z-[1000] min-w-[140px] bg-ide-bg border border-ide-border rounded-lg shadow-lg py-1 animate-fade-in"
+          onClick={e => e.stopPropagation()}
+        >
+          <button
+            onClick={() => { setMenuOpen(false); runTriggerNow(bot.id, trigger.id) }}
+            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-ide-text hover:bg-ide-hover transition-colors"
+          >
+            <Play size={13} /> {t('Run now')}
+          </button>
+          <button
+            onClick={() => { setMenuOpen(false); onEdit() }}
+            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-ide-text hover:bg-ide-hover transition-colors"
+          >
+            <ToolIcon category="file" /> {t('Edit')}
+          </button>
+          <button
+            onClick={() => { setMenuOpen(false); onDelete() }}
+            className="w-full flex items-center gap-2 px-3 py-2 text-xs text-ide-danger hover:bg-ide-danger/10 transition-colors"
+          >
+            <Trash2 size={13} /> {t('Delete')}
+          </button>
+        </div>,
+        document.body,
+      )}
       {showProgress && (
         <div className="mt-1.5 pl-8">
           <div className="h-0.5 rounded-full bg-ide-border/50 overflow-hidden">
@@ -277,7 +338,7 @@ function editorDraft(trigger?: BotTrigger): Draft {
 }
 
 function FieldLabel({ children }: { children: ReactNode }) {
-  return <div className="mb-1 text-[11px] font-medium text-ide-text-muted">{children}</div>
+  return <div className="mb-1 text-xs font-medium text-ide-text-muted">{children}</div>
 }
 
 function Segmented<T extends string>({ value, options, onChange }: {
@@ -291,7 +352,7 @@ function Segmented<T extends string>({ value, options, onChange }: {
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
-          className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md text-[11px] font-medium transition-colors ${value === o.value ? 'bg-ide-accent/15 text-ide-accent shadow-sm' : 'text-ide-text-muted hover:text-ide-text'}`}
+          className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-medium transition-colors ${value === o.value ? 'bg-ide-accent/15 text-ide-accent shadow-sm' : 'text-ide-text-muted hover:text-ide-text'}`}
         >
           {o.icon}{o.label}
         </button>
@@ -431,7 +492,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
             <div className="text-sm font-medium text-ide-text">
               {isWait ? t('Edit watch') : trigger ? t('Edit trigger') : t('New trigger')}
             </div>
-            <div className="text-[11px] text-ide-text-muted truncate">
+            <div className="text-xs text-ide-text-muted truncate">
               {isWait ? wait?.sessionName : t('Send a message to this bot automatically')}
             </div>
           </div>
@@ -445,7 +506,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                 <select
                   value={waitSessionId}
                   onChange={e => setWaitSessionId(e.target.value)}
-                  className="w-full h-8 px-2 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent"
+                  className="w-full h-9 px-2 rounded-md bg-ide-bg border border-ide-border text-sm text-ide-text outline-none focus:border-ide-accent"
                 >
                   {!sessionOptions.some(s => s.id === waitSessionId) && (
                     <option value={waitSessionId}>{wait?.sessionName || waitSessionId}</option>
@@ -462,7 +523,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                     <button
                       key={ev}
                       onClick={() => toggleEvent(ev)}
-                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-left text-[11px] transition-colors ${waitEvents.includes(ev) ? 'border-ide-accent/40 bg-ide-accent/10 text-ide-text' : 'border-ide-border bg-ide-bg/40 text-ide-text-muted hover:text-ide-text'}`}
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-left text-xs transition-colors ${waitEvents.includes(ev) ? 'border-ide-accent/40 bg-ide-accent/10 text-ide-text' : 'border-ide-border bg-ide-bg/40 text-ide-text-muted hover:text-ide-text'}`}
                     >
                       <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${waitEvents.includes(ev) ? 'bg-ide-accent border-ide-accent text-white' : 'border-ide-border'}`}>
                         {waitEvents.includes(ev) && <CheckCircle2 size={9} />}
@@ -479,18 +540,18 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                   onChange={e => setWaitPrompt(e.target.value)}
                   rows={6}
                   placeholder={t('Leave empty to use the default event message. Supports {{session}}, {{event}}, {{tool}}, {{code}}.')}
-                  className="w-full px-2.5 py-2 rounded-lg bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent font-mono leading-relaxed resize-y"
+                  className="w-full px-2.5 py-2 rounded-lg bg-ide-bg border border-ide-border text-sm text-ide-text outline-none focus:border-ide-accent font-mono leading-relaxed resize-y"
                 />
               </div>
               <div className="flex items-center justify-between rounded-lg border border-ide-border bg-ide-bg/40 px-3 py-2">
                 <div>
-                  <div className="text-[11px] text-ide-text">{t('Only notify once')}</div>
-                  <div className="text-[10px] text-ide-text-muted">{t('Ends the watch after the first finished turn')}</div>
+                  <div className="text-xs text-ide-text">{t('Only notify once')}</div>
+                  <div className="text-[11px] text-ide-text-muted">{t('Ends the watch after the first finished turn')}</div>
                 </div>
                 <Toggle checked={waitOnce} onChange={setWaitOnce} />
               </div>
               <div className="flex items-center justify-between rounded-lg border border-ide-border bg-ide-bg/40 px-3 py-2">
-                <div className="text-[11px] text-ide-text">{t('Enabled')}</div>
+                <div className="text-xs text-ide-text">{t('Enabled')}</div>
                 <Toggle checked={waitEnabled} onChange={setWaitEnabled} />
               </div>
             </>
@@ -522,7 +583,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                       <button
                         key={preset}
                         onClick={() => patch({ schedule: { ...draft.schedule, preset } })}
-                        className={`px-2.5 py-1 rounded-md border text-[11px] transition-colors ${draft.schedule.preset === preset ? 'border-ide-accent/40 bg-ide-accent/10 text-ide-accent' : 'border-ide-border text-ide-text-muted hover:text-ide-text'}`}
+                        className={`px-2.5 py-1 rounded-md border text-xs transition-colors ${draft.schedule.preset === preset ? 'border-ide-accent/40 bg-ide-accent/10 text-ide-accent' : 'border-ide-border text-ide-text-muted hover:text-ide-text'}`}
                       >
                         {label}
                       </button>
@@ -530,26 +591,26 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                   </div>
                   {(draft.schedule.preset === 'minutes' || draft.schedule.preset === 'hours') ? (
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-ide-text-muted">{t('Every')}</span>
+                      <span className="text-xs text-ide-text-muted">{t('Every')}</span>
                       <input
                         type="number"
                         min={1}
                         max={draft.schedule.preset === 'minutes' ? 1440 : 168}
                         value={draft.schedule.interval || 1}
                         onChange={e => patch({ schedule: { ...draft.schedule, interval: Math.max(1, Number(e.target.value) || 1) } })}
-                        className="w-20 h-8 px-2 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent"
+                        className="w-20 h-9 px-2 rounded-md bg-ide-bg border border-ide-border text-sm text-ide-text outline-none focus:border-ide-accent"
                       />
-                      <span className="text-[11px] text-ide-text-muted">{draft.schedule.preset === 'minutes' ? t('minutes') : t('hours')}</span>
+                      <span className="text-xs text-ide-text-muted">{draft.schedule.preset === 'minutes' ? t('minutes') : t('hours')}</span>
                     </div>
                   ) : (
                     <div className="space-y-2">
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-ide-text-muted">{t('At')}</span>
+                        <span className="text-xs text-ide-text-muted">{t('At')}</span>
                         <input
                           type="time"
                           value={draft.schedule.time || '09:00'}
                           onChange={e => patch({ schedule: { ...draft.schedule, time: e.target.value } })}
-                          className="h-8 px-2 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent"
+                          className="h-9 px-2 rounded-md bg-ide-bg border border-ide-border text-sm text-ide-text outline-none focus:border-ide-accent"
                         />
                       </div>
                       {draft.schedule.preset === 'weekdays' && (
@@ -564,7 +625,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                                   const next = cur.includes(day) ? cur.filter(d => d !== day) : [...cur, day]
                                   patch({ schedule: { ...draft.schedule, weekdays: next.sort() } })
                                 }}
-                                className={`w-7 h-7 rounded-md text-[11px] transition-colors ${active ? 'bg-ide-accent/15 text-ide-accent' : 'bg-ide-hover text-ide-text-muted hover:text-ide-text'}`}
+                                className={`w-7 h-7 rounded-md text-xs transition-colors ${active ? 'bg-ide-accent/15 text-ide-accent' : 'bg-ide-hover text-ide-text-muted hover:text-ide-text'}`}
                               >
                                 {t(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day])}
                               </button>
@@ -584,7 +645,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                       <button
                         key={min}
                         onClick={() => patch({ runAt: Date.now() + min * 60_000 })}
-                        className="px-2.5 py-1 rounded-md border border-ide-border text-[11px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+                        className="px-2.5 py-1 rounded-md border border-ide-border text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
                       >
                         {t('In {n} min').replace('{n}', String(min))}
                       </button>
@@ -594,7 +655,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                         const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0)
                         patch({ runAt: d.getTime() })
                       }}
-                      className="px-2.5 py-1 rounded-md border border-ide-border text-[11px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+                      className="px-2.5 py-1 rounded-md border border-ide-border text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
                     >
                       {t('Tomorrow 09:00')}
                     </button>
@@ -606,7 +667,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                       const ts = new Date(e.target.value).getTime()
                       if (!Number.isNaN(ts)) patch({ runAt: ts })
                     }}
-                    className="h-8 px-2 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent"
+                    className="h-9 px-2 rounded-md bg-ide-bg border border-ide-border text-sm text-ide-text outline-none focus:border-ide-accent"
                   />
                 </div>
               )}
@@ -616,7 +677,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                   <select
                     value={draft.sessionId}
                     onChange={e => patch({ sessionId: e.target.value })}
-                    className="w-full h-8 px-2 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent"
+                    className="w-full h-9 px-2 rounded-md bg-ide-bg border border-ide-border text-sm text-ide-text outline-none focus:border-ide-accent"
                   >
                     <option value="">{t('Select a session')}</option>
                     {sessionOptions.map(s => (
@@ -628,7 +689,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                       <button
                         key={ev}
                         onClick={() => toggleDraftEvent(ev)}
-                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-left text-[11px] transition-colors ${draft.events.includes(ev) ? 'border-ide-accent/40 bg-ide-accent/10 text-ide-text' : 'border-ide-border bg-ide-bg/40 text-ide-text-muted hover:text-ide-text'}`}
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-left text-xs transition-colors ${draft.events.includes(ev) ? 'border-ide-accent/40 bg-ide-accent/10 text-ide-text' : 'border-ide-border bg-ide-bg/40 text-ide-text-muted hover:text-ide-text'}`}
                       >
                         <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center ${draft.events.includes(ev) ? 'bg-ide-accent border-ide-accent text-white' : 'border-ide-border'}`}>
                           {draft.events.includes(ev) && <CheckCircle2 size={9} />}
@@ -639,8 +700,8 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                   </div>
                   <div className="flex items-center justify-between rounded-lg border border-ide-border bg-ide-bg/40 px-3 py-2">
                     <div>
-                      <div className="text-[11px] text-ide-text">{t('Only notify once')}</div>
-                      <div className="text-[10px] text-ide-text-muted">{t('Ends after the first finished turn')}</div>
+                      <div className="text-xs text-ide-text">{t('Only notify once')}</div>
+                      <div className="text-[11px] text-ide-text-muted">{t('Ends after the first finished turn')}</div>
                     </div>
                     <Toggle checked={draft.once} onChange={v => patch({ once: v })} />
                   </div>
@@ -655,9 +716,9 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                       value={draft.event}
                       onChange={e => patch({ event: e.target.value })}
                       placeholder={t('e.g. weekly-report')}
-                      className="w-full h-8 px-2.5 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent font-mono"
+                      className="w-full h-9 px-2.5 rounded-md bg-ide-bg border border-ide-border text-sm text-ide-text outline-none focus:border-ide-accent font-mono"
                     />
-                    <div className="mt-1 text-[10px] leading-relaxed text-ide-text-muted/70">
+                    <div className="mt-1 text-[11px] leading-relaxed text-ide-text-muted/70">
                       {t('The event name is part of the URL: POST /event/<name>. Use * to match every event.')}
                     </div>
                   </div>
@@ -665,26 +726,26 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                     <div className="rounded-lg border border-ide-border bg-ide-bg/40 p-3 space-y-2.5">
                       <div className="flex items-center gap-1.5">
                         <Mail size={12} className="shrink-0 text-ide-accent" />
-                        <span className="text-[11px] font-medium text-ide-text">{t('How to deliver')}</span>
+                        <span className="text-xs font-medium text-ide-text">{t('How to deliver')}</span>
                         <div className="flex-1" />
                         <button
                           onClick={copyInstructions}
                           disabled={!eventName}
                           title={eventName ? undefined : t('Fill in the event name first')}
-                          className={`h-6 px-2 rounded-md text-[10px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${copiedInstructions ? 'text-ide-success bg-ide-success/10' : 'text-ide-accent bg-ide-accent/10 hover:bg-ide-accent/15'}`}
+                          className={`h-7 px-2.5 rounded-md text-[11px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${copiedInstructions ? 'text-ide-success bg-ide-success/10' : 'text-ide-accent bg-ide-accent/10 hover:bg-ide-accent/15'}`}
                         >
                           {copiedInstructions ? t('Copied') : t('Copy AI instructions')}
                         </button>
                       </div>
 
-                      <div className="rounded-md border border-ide-accent/20 bg-ide-accent/5 px-2.5 py-2 text-[11px] text-ide-text break-all">
+                      <div className="rounded-md border border-ide-accent/20 bg-ide-accent/5 px-2.5 py-2 text-xs text-ide-text break-all">
                         <span className="text-ide-text-muted">POST </span>
                         <code className="text-ide-accent">{mailbox.url}/event/{eventName || '<event-name>'}</code>
                       </div>
 
                       <div className="space-y-1">
-                        <div className="text-[10px] font-medium text-ide-text-muted">{t('JSON example')}</div>
-                        <pre className="rounded-md bg-ide-bg border border-ide-border/60 p-2 text-[10px] leading-relaxed text-ide-text-muted overflow-x-auto">{`{\n  "title": "周报已更新",\n  "payload": { "path": "E:/ai/news/report.md" }\n}`}</pre>
+                        <div className="text-[11px] font-medium text-ide-text-muted">{t('JSON example')}</div>
+                        <pre className="rounded-md bg-ide-bg border border-ide-border/60 p-2 text-[11px] leading-relaxed text-ide-text-muted overflow-x-auto">{`{\n  "title": "周报已更新",\n  "payload": { "path": "E:/ai/news/report.md" }\n}`}</pre>
                       </div>
                     </div>
                   )}
@@ -697,7 +758,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                   value={draft.label}
                   onChange={e => patch({ label: e.target.value })}
                   placeholder={t('e.g. Morning summary')}
-                  className="w-full h-8 px-2.5 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent"
+                  className="w-full h-9 px-2.5 rounded-md bg-ide-bg border border-ide-border text-sm text-ide-text outline-none focus:border-ide-accent"
                 />
               </div>
 
@@ -708,7 +769,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
                   onChange={e => patch({ prompt: e.target.value })}
                   rows={6}
                   placeholder={promptPlaceholder}
-                  className="w-full px-2.5 py-2 rounded-lg bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent font-mono leading-relaxed resize-y"
+                  className="w-full px-2.5 py-2 rounded-lg bg-ide-bg border border-ide-border text-sm text-ide-text outline-none focus:border-ide-accent font-mono leading-relaxed resize-y"
                 />
               </div>
             </>
@@ -716,13 +777,13 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
         </div>
 
         <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-ide-border shrink-0">
-          <button onClick={onClose} className="px-3 py-1.5 rounded-md text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors">
+          <button onClick={onClose} className="px-3 py-2 rounded-md text-sm text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors">
             {t('Cancel')}
           </button>
           <button
             onClick={save}
             disabled={saveDisabled}
-            className="px-3 py-1.5 rounded-md text-xs bg-ide-accent text-white hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+            className="px-3 py-2 rounded-md text-sm bg-ide-accent text-white hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
           >
             {t('Save')}
           </button>
