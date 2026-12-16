@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ChevronDown, ChevronRight, Clock3, Loader2, MoreHorizontal,
-  Pencil, Plus, Trash2,
+  Plus, Trash2,
 } from 'lucide-react'
 import type { AiMessage } from '@shared/types'
 import type { Bot } from '../../bots/types'
@@ -10,6 +10,7 @@ import { useBotWaits } from '../../botAutomation'
 import { useAiSession } from '../../aiStore'
 import { useI18n } from '../../i18n'
 import { ModalOverlay } from '../ModalOverlay'
+import { ToolIcon } from '../AiTab/tools'
 import { BotAvatar } from '../../bots/BotAvatar'
 
 const COLLAPSE_KEY = 'vibe-ide-bots-collapsed'
@@ -103,7 +104,7 @@ function BotRow({ bot, active, dragging, dropBefore, dragId, onSelect, onNew, on
       onDragEnd={onDragEnd}
       className={`group bot-slot flex items-center gap-2.5 px-2 py-2 cursor-grab active:cursor-grabbing select-none${
         active ? ' bot-slot--active' : state.busy ? ' bot-slot--running' : ''
-      }${dragging ? ' opacity-40' : ''}${
+      }${menuOpen ? ' z-50' : ''}${dragging ? ' opacity-40' : ''}${
         dropBefore === null ? '' : dropBefore
           ? ' session-item__drop-marker session-item__drop-marker--before'
           : ' session-item__drop-marker session-item__drop-marker--after'
@@ -160,7 +161,7 @@ function BotRow({ bot, active, dragging, dropBefore, dragId, onSelect, onNew, on
               onClick={(e) => { e.stopPropagation(); setMenuOpen(false); onEdit() }}
               className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] text-ide-text hover:bg-ide-hover transition-colors"
             >
-              <Pencil size={12} /> {t('Edit Bot')}
+              <ToolIcon category="file" className="!w-3 !h-3" /> {t('Edit Bot')}
             </button>
             <button
               onClick={(e) => { e.stopPropagation(); setMenuOpen(false); onDelete() }}
