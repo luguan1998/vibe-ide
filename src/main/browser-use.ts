@@ -6,6 +6,7 @@ import { unlinkSync, writeFileSync } from 'fs'
 import { randomBytes } from 'crypto'
 import { IPC_CHANNELS } from '../shared/types'
 import { send } from './ai-shared'
+import { browserPlaybookHint } from './browser-playbooks'
 
 export interface BrowserToolResult {
   content: any[]
@@ -1123,12 +1124,17 @@ function withActionHints(c: WebContents, errBefore: number, res: BrowserToolResu
   return { content: [...res.content, { type: 'text', text: notes.join('\n') }], isError: res.isError }
 }
 
-export async function handleCall(name: string, args: any): Promise<BrowserToolResult> {
+export async function handleCall(name: string, args: any, sessionId?: string): Promise<BrowserToolResult> {
   const { c, opened } = await ensureBrowser(name === 'navigate' ? normalizeNavUrl(args.url) : '')
   if (!c) return noBrowser()
   const errBefore = (consoleBuf.get(c.id) || []).filter((e) => e.level === 'error').length
-  const res = await dispatch(c, name, args, opened)
-  return ACTION_TOOLS.has(name) ? withActionHints(c, errBefore, res) : res
+  let res = await dispatch(c, name, args, opened)
+  if (ACTION_TOOLS.has(name)) res = withActionHints(c, errBefore, res)
+  if (name === 'navigate' && sessionId && !res.isError) {
+    const hint = await browserPlaybookHint(sessionId, c.getURL())
+    if (hint) res = { content: [...res.content, { type: 'text', text: hint }], isError: res.isError }
+  }
+  return res
 }
 
 async function dispatch(c: WebContents, name: string, args: any, opened: boolean): Promise<BrowserToolResult> {
@@ -1493,7 +1499,7 @@ function resolveMcpScriptPath(): string {
 }
 
 async function handleClientCall(session: SessionState, name: string, args: any): Promise<BrowserToolResult> {
-  return handleCall(name.replace(/^browser_/, ''), args || {})
+  return handleCall(name.replace(/^browser_/, ''), args || {}, session.sessionId)
 }
 
 async function handleClientMessage(session: SessionState, sock: import('net').Socket, msg: any): Promise<void> {

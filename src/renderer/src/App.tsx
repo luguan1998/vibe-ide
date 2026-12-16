@@ -231,6 +231,11 @@ declare global {
         removeExternalEventListener: (handler?: any) => void
         avatars: () => Promise<import('@shared/types').BotAvatarImage[]>
         memoryFile: (botId: string) => Promise<string>
+        playbooks: (botId: string) => Promise<import('@shared/types').BrowserPlaybook[]>
+        savePlaybook: (botId: string, input: import('@shared/types').BrowserPlaybookInput) => Promise<import('@shared/types').BrowserPlaybook[]>
+        deletePlaybook: (botId: string, id: string) => Promise<import('@shared/types').BrowserPlaybook[]>
+        onPlaybooksChanged: (callback: (botId: string) => void) => any
+        removePlaybooksChangedListener: (handler?: any) => void
       }
       ssh: {
         hosts: () => Promise<import('@shared/types').SshHost[]>

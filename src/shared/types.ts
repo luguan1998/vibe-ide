@@ -218,6 +218,10 @@ export const IPC_CHANNELS = {
   BOT_MAILBOX_INFO: 'bot:mailboxInfo',     // invoke: webhook endpoint info
   BOT_AVATARS: 'bot:avatars',              // invoke: snippets/assets/avatar-* image list
   BOT_MEMORY_FILE: 'bot:memoryFile',       // invoke: ensure & return bot MEMORY.md path
+  BOT_PLAYBOOKS_LIST: 'bot:playbooksList', // invoke: browser bot playbooks
+  BOT_PLAYBOOKS_SAVE: 'bot:playbooksSave', // invoke: create/update a playbook
+  BOT_PLAYBOOKS_DELETE: 'bot:playbooksDelete', // invoke: delete a playbook
+  BOT_PLAYBOOKS_CHANGED: 'bot:playbooksChanged', // push: playbooks of a bot changed
   BOT_LATEST_REPLY: 'bot:latestReply',     // invoke: latest assistant reply of a live session
 
   // App
@@ -632,6 +636,30 @@ export interface BotAvatarImage {
   url: string
 }
 
+export interface BrowserPlaybookParam {
+  name: string
+  description?: string
+  example?: string
+}
+
+export interface BrowserPlaybookStep {
+  tool?: string
+  action: string
+}
+
+export interface BrowserPlaybook {
+  id: string
+  name: string
+  site: string
+  summary?: string
+  params: BrowserPlaybookParam[]
+  steps: BrowserPlaybookStep[]
+  notes?: string
+  updatedAt: number
+}
+
+export type BrowserPlaybookInput = Partial<Omit<BrowserPlaybook, 'id' | 'updatedAt'>> & { id?: string }
+
 export interface CommitOptions {
   message: string
   files?: string[]
@@ -822,7 +850,7 @@ export interface AiMessage {
   // renderer 的 prev-assistant 启发式会误判真实输入为工具回填，此标记绕过启发式
   isRealUserTurn?: boolean
   // 自动化触发消息的来源标记；仅本地乐观消息携带，历史回放不还原
-  sourceKind?: 'schedule' | 'once' | 'session' | 'wait' | 'mail' | 'external' | 'batch'
+  sourceKind?: 'schedule' | 'once' | 'session' | 'wait' | 'mail' | 'external' | 'batch' | 'playbook'
   sourceLabel?: string
   sourceDetail?: string
   sourceSessionId?: string

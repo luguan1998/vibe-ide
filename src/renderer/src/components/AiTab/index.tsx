@@ -44,6 +44,7 @@ interface AiTabProps {
   botAvatar?: string
   cwdSelector?: React.ReactNode
   quickPrompts?: { label: string; prompt: string }[]
+  botPromptActions?: { label: string; onClick: () => void }[]
   onPermissionModeChange: (mode: AiPermissionMode) => void
   backend: AiBackend
   onViewAi: () => void
@@ -88,7 +89,7 @@ export interface AiTabHandle {
   revealTurnIndex: (turnIdx: number) => void
 }
 const EDGE_HOVER_PX = 48
-const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, cwdSelector, quickPrompts, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onRestoreSession, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
+const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, cwdSelector, quickPrompts, botPromptActions, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onRestoreSession, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
   const isActiveRef = useRef(isActive)
@@ -1793,6 +1794,16 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                   {t(item.label)}
                 </button>
               ))}
+              {(variant === 'bot' ? (botPromptActions || []) : []).map((item, i) => (
+                <button
+                  key={`action-${i}-${item.label}`}
+                  type="button"
+                  onClick={item.onClick}
+                  className="ai-tab__example-btn shrink-0 px-2 py-0.5 text-[11px] border border-ide-border rounded-full text-ide-text-muted hover:text-ide-text hover:bg-ide-hover hover:border-ide-accent/30 transition-colors"
+                >
+                  {t(item.label)}
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -2074,7 +2085,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
             )}
             {inputArea}
             {variant === 'bot' ? (
-              botPromptItems.length > 0 && (
+              (botPromptItems.length > 0 || (botPromptActions?.length || 0) > 0) && (
                 <div className="bot-prompt-cards">
                   {botPromptItems.map((item, i) => (
                     <button
@@ -2082,6 +2093,17 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                       type="button"
                       onClick={() => pickExamplePrompt(item)}
                       title={t(item.prompt)}
+                      className="bot-prompt-card"
+                    >
+                      <Sparkles size={11} className="shrink-0 text-ide-accent" />
+                      <span className="truncate text-[11px] font-medium text-ide-text">{t(item.label)}</span>
+                    </button>
+                  ))}
+                  {(botPromptActions || []).map((item, i) => (
+                    <button
+                      key={`action-${i}-${item.label}`}
+                      type="button"
+                      onClick={item.onClick}
                       className="bot-prompt-card"
                     >
                       <Sparkles size={11} className="shrink-0 text-ide-accent" />

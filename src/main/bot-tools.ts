@@ -7,6 +7,7 @@ import { open, stat } from 'fs/promises'
 import { IPC_CHANNELS, type BotKind, type BotLatestReply } from '../shared/types'
 import { aiSessions, readUserTurnsCached, resolveProjectDir } from './ai'
 import { recentBotMemory, searchBotMemory } from './bot-memory'
+import { loadBrowserPlaybooks, renderBrowserPlaybook, saveBrowserPlaybook } from './browser-playbooks'
 import { hasPiSession, sendPiTurn, cancelPiTurn, piSessionMeta } from './pi'
 import { findPiSessionFile } from './pi/history'
 import { textFromContent } from './pi/protocol'
@@ -314,6 +315,39 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
   if (name === 'memory_recent') {
     if (!botId) return fail('bot id is missing')
     return text(await recentBotMemory(botId, Number(args?.days) || 3))
+  }
+  if (name === 'browser_playbook_get') {
+    if (!botId) return fail('bot id is missing')
+    if (kind !== 'browser') return fail('playbooks are only available to the browser bot')
+    const playbooks = await loadBrowserPlaybooks(botId)
+    const id = String(args?.id || '').trim()
+    if (id) {
+      const pb = playbooks.find(p => p.id === id)
+      return pb ? text(renderBrowserPlaybook(pb)) : fail(`no playbook with id: ${id}`)
+    }
+    const site = String(args?.site || '').trim().toLowerCase()
+    if (site) {
+      const list = playbooks.filter(p => p.site.toLowerCase().includes(site) || p.name.toLowerCase().includes(site))
+      return text(list.length ? list.map(renderBrowserPlaybook).join('\n\n') : `no playbook matching "${site}"`)
+    }
+    return text(playbooks.length ? playbooks.map(renderBrowserPlaybook).join('\n\n') : 'no playbooks saved yet')
+  }
+  if (name === 'browser_playbook_save') {
+    if (!botId) return fail('bot id is missing')
+    if (kind !== 'browser') return fail('playbooks are only available to the browser bot')
+    try {
+      const { entry } = await saveBrowserPlaybook(botId, {
+        name: args?.name,
+        site: args?.site,
+        summary: args?.summary,
+        params: args?.params,
+        steps: args?.steps,
+        notes: args?.notes,
+      })
+      return text({ saved: entry, note: 'Saved as a new playbook. Summarize what was saved for the user in 1-2 lines.' })
+    } catch (e: any) {
+      return fail(e?.message || String(e))
+    }
   }
   if (kind === 'appearance') {
     switch (name) {

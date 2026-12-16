@@ -10,6 +10,7 @@ import { useI18n } from '../../i18n'
 import { BotAvatar } from '../../bots/BotAvatar'
 import { BOT_KIND_ICONS, BOT_KIND_LABELS } from '../../bots/kindMeta'
 import { graphArtifactStore } from '../../bots/graphArtifactStore'
+import { requestBrowserPlaybookSummary } from '../../bots/playbookPrompt'
 import { FolderIcon } from '../FileIcons'
 import AiTab from '../AiTab'
 
@@ -122,6 +123,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
   const { t } = useI18n()
   const [cwd, setCwd] = useState(bot.kind === 'codegraph' ? '' : bot.cwd)
   const [resolving, setResolving] = useState(bot.kind === 'codegraph' ? !!bot.cwd : !bot.cwd)
+  const [summarized, setSummarized] = useState(false)
   const state = useAiSession(bot.id)
   const recentDirs = useRecentDirs().filter(isLocalAbsPath)
 
@@ -202,6 +204,16 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
 
   const quickPrompts = bot.kind === 'dispatch' ? DISPATCH_COMMANDS : undefined
 
+  const summarizePlaybook = () => {
+    requestBrowserPlaybookSummary(bot.id)
+    setSummarized(true)
+    setTimeout(() => setSummarized(false), 1600)
+  }
+
+  const botPromptActions = bot.kind === 'browser'
+    ? [{ label: summarized ? 'Sent to bot' : 'Summarize this session', onClick: summarizePlaybook }]
+    : undefined
+
   if (!cwd) {
     if (bot.kind === 'codegraph' && !resolving) {
       return (
@@ -271,6 +283,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
       botAvatar={bot.avatar}
       cwdSelector={<CwdSelect cwd={cwd} extra={preferredCwd} onPick={changeCwd} />}
       quickPrompts={quickPrompts}
+      botPromptActions={botPromptActions}
       brushActive={false}
     />
   )

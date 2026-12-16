@@ -16,6 +16,7 @@ import { IPC_CHANNELS, DEFAULT_AI_CONTEXT_WINDOW, asToolArray } from '../shared/
 import { emitBotEvent } from './bot-events'
 import { cleanText } from './ai-text'
 import { botHistoryFile, botMemoryDir, botMemoryFile, botMemoryInstruction, ingestBotHistory, ingestBotTranscript, recordBotTranscript, renderMemoryBlock } from './bot-memory'
+import { loadBrowserPlaybooks, renderBrowserPlaybookIndex } from './browser-playbooks'
 import { guiToolKind } from '../shared/guiTools'
 import type { AiBackend, AiCreateOptions, AiToolUse, AiToolResult, AiMessage, AiSendPayload, AiPermissionResponsePayload, AiPermissionMode, AiSetPermissionModePayload, AiSetModelPayload, AiSideQuestionPayload, AiSetContextWindowPayload, AiSlashCommand, UserTurn, AiReply, AiSessionSummary, BotKind } from '../shared/types'
 
@@ -1994,7 +1995,8 @@ export function registerAiHandlers(): void {
       const soulPath = join(app.getPath('temp'), `vibe-bot-soul-${sessionId}.txt`)
       const memoryDir = botMemoryDir(bot.id)
       await mkdir(memoryDir, { recursive: true }).catch(() => {})
-      const baseSoul = [platformPrompt(cwd), mcpUsageHint({ computerUse, browserUse }), bot.soul, botMemoryInstruction(memoryDir, botHistoryFile(bot.id))].filter(Boolean).join('\n\n')
+      const playbookBlock = bot.kind === 'browser' ? renderBrowserPlaybookIndex(await loadBrowserPlaybooks(bot.id)) : ''
+      const baseSoul = [platformPrompt(cwd), mcpUsageHint({ computerUse, browserUse }), bot.soul, botMemoryInstruction(memoryDir, botHistoryFile(bot.id)), playbookBlock].filter(Boolean).join('\n\n')
       const memory = await readFile(botMemoryFile(bot.id), 'utf-8').catch(() => '')
       const blocks = [baseSoul, renderMemoryBlock(memory)]
       try { await writeFile(soulPath, blocks.join('\n\n'), 'utf8') } catch (e) { console.warn(`[ai:${sessionId}] bot soul write failed:`, e) }

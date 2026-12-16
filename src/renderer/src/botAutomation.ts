@@ -19,6 +19,7 @@ interface QueueItem {
   sourceBackend?: 'claude' | 'pi'
   triggerId?: string
   attempts?: number
+  manual?: boolean
 }
 
 const EMPTY_WAITS: BotWait[] = []
@@ -249,12 +250,18 @@ function drain(botId: string): void {
   const list = queues.get(botId)
   if (!list?.length) return
   const bot = botsStore.getBot(botId)
-  if (!bot || bot.automationPaused) return
+  if (!bot) return
+  const eligible = bot.automationPaused ? list.filter(i => i.manual) : list
+  if (!eligible.length) return
   const state = aiStore.getSessionState(botId)
   if (!state.ready) { void ensureBotReady(botId); return }
   if (state.busy || state.pendingPermission) return
 
-  const batch = list.splice(0, 8)
+  const batch = eligible.slice(0, 8)
+  for (const item of batch) {
+    const idx = list.indexOf(item)
+    if (idx >= 0) list.splice(idx, 1)
+  }
   if (list.length === 0) queues.delete(botId)
 
   const text = batch.map(i => i.text).join('\n\n')
@@ -492,5 +499,9 @@ export function runTriggerNow(botId: string, triggerId: string): void {
   const bot = botsStore.getBot(botId)
   const trigger = bot?.triggers?.find(t => t.id === triggerId)
   if (bot && trigger) fireTrigger(bot, trigger)
+}
+
+export function sendBotPlaybookPrompt(botId: string, text: string, detail?: string): void {
+  enqueue(botId, { text, sourceKind: 'playbook', sourceLabel: 'Playbook', sourceDetail: detail, manual: true })
 }
 

@@ -5,7 +5,7 @@ import { asToolArray } from '@shared/types'
 import { EVENT_LABELS } from '../../bots/types'
 import { useI18n } from '../../i18n'
 import { cleanMessageContent } from '../../utils/aiConversationFormatter'
-import { ChevronDown, ChevronRight, Check, Undo2, MessageSquare, GitBranch, Copy, Circle, Loader2, ListTodo, Share2, Clock3, Zap, Bell, Layers, Mail, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Check, Undo2, MessageSquare, GitBranch, Copy, Circle, Loader2, ListTodo, Share2, Clock3, Zap, Bell, Layers, Mail, X, BookOpen } from 'lucide-react'
 import { parseVibegraph, vibegraphArtifactKey } from '../../bots/graphSchema'
 import type { Vibegraph } from '../../bots/graphSchema'
 import { graphArtifactStore, useSelectedGraphArtifact } from '../../bots/graphArtifactStore'
@@ -308,7 +308,8 @@ export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsg
     : message.sourceKind === 'once' ? Zap
       : message.sourceKind === 'batch' ? Layers
         : message.sourceKind === 'external' ? Mail
-          : Bell
+          : message.sourceKind === 'playbook' ? BookOpen
+            : Bell
   const sourceDetail = message.sourceKind === 'batch'
     ? `${message.sourceDetail || ''} ${t('events')}`.trim()
     : message.sourceDetail
