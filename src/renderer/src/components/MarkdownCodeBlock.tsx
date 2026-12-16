@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useTheme } from '@renderer/themes/context'
 import { getMonaco } from '@renderer/utils/monacoSingleton'
+import { ModalOverlay } from './ModalOverlay'
 
 const LANG_MAP: Record<string, string> = {
   js: 'javascript', ts: 'typescript', py: 'python', sh: 'shell',
@@ -178,9 +179,9 @@ function MermaidBlock({ code }: { code: string }) {
       </div>
 
       {zoomed && (
-        <div
+        <ModalOverlay
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 pt-10 animate-fade-in"
-          onClick={() => { setZoomed(false); setScale(1); setPan({ x: 0, y: 0 }) }}
+          onClose={() => { setZoomed(false); setScale(1); setPan({ x: 0, y: 0 }) }}
         >
           <div
             className="bg-ide-bg rounded-lg shadow-2xl w-[88vw] h-[92vh] flex flex-col"
@@ -251,7 +252,7 @@ function MermaidBlock({ code }: { code: string }) {
               />
             </div>
           </div>
-        </div>
+        </ModalOverlay>
       )}
     </>
   )
