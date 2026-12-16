@@ -71,6 +71,13 @@ const PI_THINKING_LEVELS = ['', 'off', 'minimal', 'low', 'medium', 'high', 'xhig
 // ── 会话类型（term/gui/pi）图标与名称：新建会话菜单 + 会话配置弹窗 tab 共用 ──
 const MODE_LABELS: Record<SessionMode, string> = { term: 'Terminal', gui: 'Claude', pi: 'Pi' }
 
+const SESSION_ROW_OPTS = {
+  showCwd: false,
+  outerClass: 'pl-4 pr-3 py-1 cursor-grab active:cursor-grabbing transition-colors min-h-[44px] h-auto',
+  nameClass: 'line-clamp-2 break-all',
+  minHeightClass: 'min-h-[44px]',
+}
+
 const renderModeIcon = (mode: SessionMode, cls = 'text-ide-text-muted') =>
   mode === 'term' ? (
     <ToolIcon category="command" className={cls} />
@@ -807,13 +814,17 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
       return next
     })
   }
-  const [emptyGroupsCollapsed, setEmptyGroupsCollapsed] = useState(() => {
-    try { return localStorage.getItem('vibe-ide-empty-groups-collapsed') !== '0' } catch { return true }
+  const [otherCollapsed, setOtherCollapsed] = useState(() => {
+    try {
+      const saved = localStorage.getItem('vibe-ide-other-collapsed')
+      if (saved !== null) return saved === '1'
+    } catch {}
+    return !sessions.some(isSshSession)
   })
-  const toggleEmptyGroupsCollapsed = () => {
-    setEmptyGroupsCollapsed(v => {
+  const toggleOtherCollapsed = () => {
+    setOtherCollapsed(v => {
       const next = !v
-      try { localStorage.setItem('vibe-ide-empty-groups-collapsed', next ? '1' : '0') } catch {}
+      try { localStorage.setItem('vibe-ide-other-collapsed', next ? '1' : '0') } catch {}
       return next
     })
   }
@@ -1102,12 +1113,20 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
 
   // Track new sessions to record their cwd as recent directories
   useEffect(() => {
-    const added = sessions.filter(s => !prevSessionIdsRef.current.has(s.id) && !s.sshConnectionId && !s.sshHostId)
+    const addedAll = sessions.filter(s => !prevSessionIdsRef.current.has(s.id))
+    const added = addedAll.filter(s => !s.sshConnectionId && !s.sshHostId)
     for (const s of added) cwdStore.addRecentDir(s.cwd)
     if (didMountRef.current && added.length > 0) {
       setProjectsCollapsed(v => {
         if (!v) return v
         try { localStorage.setItem('vibe-ide-projects-collapsed', '0') } catch {}
+        return false
+      })
+    }
+    if (didMountRef.current && addedAll.some(isSshSession)) {
+      setOtherCollapsed(v => {
+        if (!v) return v
+        try { localStorage.setItem('vibe-ide-other-collapsed', '0') } catch {}
         return false
       })
     }
@@ -1899,7 +1918,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         {/* Sessions under this folder */}
         <div>
         {group.sessions.map((session) => {
-          return renderSessionItem(session, { showCwd: false, outerClass: 'pl-4 pr-3 py-1 cursor-grab active:cursor-grabbing transition-colors min-h-[44px] h-auto', nameClass: 'line-clamp-2 break-all', minHeightClass: 'min-h-[44px]' })
+          return renderSessionItem(session, SESSION_ROW_OPTS)
         })}
         </div>
       </div>
@@ -2078,37 +2097,33 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         </div>
       )}
 
-      {emptySessionGroups.length > 0 && (
-        <>
-          <div className="mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
-            <button onClick={toggleEmptyGroupsCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
-              <span className="shrink-0 w-4 h-4 flex items-center justify-center">
-                {emptyGroupsCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-              </span>
-              <span>{t('No Sessions')}</span>
-            </button>
-            {emptyGroupsCollapsed && (
-              <span className="section-head__count ml-1.5">{emptySessionGroups.length}</span>
-            )}
-          </div>
-          {!emptyGroupsCollapsed && (
-            <div className="mb-2 max-h-[30%] shrink-0 min-h-0 overflow-y-auto flex flex-col pb-2 session-panel__list session-panel__empty-groups">
-              {emptySessionGroups.map(group => renderGroupCard(group, null))}
-            </div>
-          )}
-        </>
-      )}
-
       {/* Custom Commands */}
       <CustomCommands ref={commandsRef} onExecuteCommand={onExecuteCommand} onInitCommand={onInitCommand} onPipeCommand={onPipeCommand} />
 
-      {/* SSH sessions — 固定底部，每条一行 */}
-      {sshSessions.length > 0 && (
-        <div className="py-1 shrink-0 max-h-[45%] overflow-y-auto">
-          <div className="session-group">
-            {sshSessions.map((session) => renderSessionItem(session, { showCwd: false, outerClass: 'pl-4 pr-3 py-1 cursor-grab active:cursor-grabbing transition-colors min-h-[44px] h-auto', nameClass: 'line-clamp-2 break-all', minHeightClass: 'min-h-[44px]' }))}
+      {(emptySessionGroups.length > 0 || sshSessions.length > 0) && (
+        <>
+          <div className="mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
+            <button onClick={toggleOtherCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
+              <span className="shrink-0 w-4 h-4 flex items-center justify-center">
+                {otherCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+              </span>
+              <span>{t('Others')}</span>
+            </button>
+            {otherCollapsed && (
+              <span className="section-head__count ml-1.5">{emptySessionGroups.length + sshSessions.length}</span>
+            )}
           </div>
-        </div>
+          {!otherCollapsed && (
+            <div className="mb-2 max-h-[45%] shrink-0 min-h-0 overflow-y-auto flex flex-col pb-2 session-panel__list session-panel__empty-groups">
+              {emptySessionGroups.map(group => renderGroupCard(group, null))}
+              {sshSessions.length > 0 && (
+                <div className="session-group">
+                  {sshSessions.map((session) => renderSessionItem(session, SESSION_ROW_OPTS))}
+                </div>
+              )}
+            </div>
+          )}
+        </>
       )}
 
       </div>

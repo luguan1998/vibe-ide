@@ -608,8 +608,8 @@ const ZH_MAP: Record<string, string> = {
   // AI Permission Modes
   'Session History': '历史会话',
   // Bots
-  'Bots': 'Bots',
-  'Projects': 'Projects',
+  'Bots': '助手',
+  'Projects': '项目',
   'New Bot': '新建 Bot',
   'Edit Bot': '编辑 Bot',
   'Delete Bot': '删除 Bot',
@@ -836,6 +836,7 @@ const ZH_MAP: Record<string, string> = {
   'Submit': '提交',
   'multi-select': '可多选',
   'Other': '其他',
+  'Others': '其他',
   'Enter custom answer...': '输入自定义答案…',
   'OK': '确定',
   // AI ExitPlanMode card

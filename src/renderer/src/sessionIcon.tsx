@@ -66,9 +66,9 @@ export function SessionGlyph({ session, status, worktreeNav, reveal, active, onC
   const clickable = state === 'scheduled' || state === 'idle' || state === 'running'
   const showEmojiHint = (state === 'idle' || state === 'running') && !reveal
   const isSsh = isSshSession(session)
-  const idleGlyph = isSsh
-    ? <SshIcon active={active} />
-    : blankIcon ? '' : (curEmoji ?? renderKindIcon(session.kind, session.aiBackend))
+  const idleGlyph = blankIcon
+    ? ''
+    : (curEmoji ?? (isSsh ? <SshIcon active={active} /> : renderKindIcon(session.kind, session.aiBackend)))
   const glyph = state === 'scheduled' ? '⏰'
     : state === 'worktree' ? '🌿'
     : state === 'running'
