@@ -130,6 +130,7 @@ declare global {
         list: (dirPath: string) => Promise<any>
         exists: (paths: string[]) => Promise<Record<string, boolean>>
         getDrives: () => Promise<string[]>
+        getSpecialDirs: () => Promise<{ key: 'downloads' | 'home' | 'desktop'; label: string; path: string }[]>
         getPathForFile: (file: File) => string
         tree: (dirPath: string, depth?: number, skipPatterns?: string[]) => Promise<any>
         delete: (filePath: string) => Promise<any>

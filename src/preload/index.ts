@@ -109,6 +109,7 @@ const api = {
     list: (dirPath: string) => ipcRenderer.invoke(IPC_CHANNELS.FILE_LIST, dirPath),
     exists: (paths: string[]) => ipcRenderer.invoke(IPC_CHANNELS.FILE_EXISTS, paths),
     getDrives: () => ipcRenderer.invoke(IPC_CHANNELS.FILE_GET_DRIVES),
+    getSpecialDirs: () => ipcRenderer.invoke(IPC_CHANNELS.FILE_GET_SPECIAL_DIRS),
     getPathForFile: (file: File) => webUtils.getPathForFile(file),
     tree: (dirPath: string, depth?: number, skipPatterns?: string[]) => ipcRenderer.invoke(IPC_CHANNELS.FILE_TREE, dirPath, depth, skipPatterns),
     delete: (filePath: string) => ipcRenderer.invoke(IPC_CHANNELS.FILE_DELETE, filePath),

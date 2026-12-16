@@ -388,6 +388,22 @@ export function registerFileHandlers(): void {
     return drives
   })
 
+  ipcMain.handle(IPC_CHANNELS.FILE_GET_SPECIAL_DIRS, () => {
+    const defs: { key: 'downloads' | 'home' | 'desktop'; label: string }[] = [
+      { key: 'downloads', label: 'Downloads' },
+      { key: 'home', label: 'User Folder' },
+      { key: 'desktop', label: 'Desktop' },
+    ]
+    return defs.flatMap(({ key, label }) => {
+      try {
+        const p = app.getPath(key)
+        return existsSync(p) ? [{ key, label, path: p }] : []
+      } catch {
+        return []
+      }
+    })
+  })
+
   // List files in directory
   ipcMain.handle(IPC_CHANNELS.FILE_LIST, async (_event, dirPath: string) => {
     try {

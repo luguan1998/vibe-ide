@@ -86,6 +86,7 @@ export const IPC_CHANNELS = {
   CLIPBOARD_WRITE: 'clipboard:write',
   CLIPBOARD_CONSUME: 'clipboard:consume',
   FILE_GET_DRIVES: 'file:getDrives',
+  FILE_GET_SPECIAL_DIRS: 'file:getSpecialDirs',
   FILE_FIND: 'file:find',
   FILE_SEARCH_BY_NAME: 'file:searchByName',
   FILE_PICK_FILES: 'file:pickFiles',

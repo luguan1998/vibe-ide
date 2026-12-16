@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { FolderPlus, FolderUp, HardDrive, Server, Plus, Trash2, Pencil, Monitor } from 'lucide-react'
+import { FolderPlus, FolderUp, HardDrive, Server, Plus, Trash2, Pencil, Monitor, Download, Home } from 'lucide-react'
 import { ModalOverlay } from './ModalOverlay'
 import { FolderIcon } from './FileIcons'
 import { ToolIcon } from './AiTab/tools'
@@ -143,6 +143,7 @@ export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
   const [error, setError] = useState<string | null>(null)
   const [selectedMode, setSelectedMode] = useState<SessionMode>(getLastNewMode())
   const [drives, setDrives] = useState<string[] | null>(null)
+  const [specialDirs, setSpecialDirs] = useState<{ key: 'downloads' | 'home' | 'desktop'; label: string; path: string }[]>([])
   const [editingPath, setEditingPath] = useState(false)
   const [pathText, setPathText] = useState(initialDir)
   const [creatingFolder, setCreatingFolder] = useState(false)
@@ -180,6 +181,9 @@ export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
         const nonC = d.find(x => !/^C:/i.test(x))
         if (nonC) setCwd(nonC)
       }
+    })
+    window.api.file.getSpecialDirs().then((list) => {
+      if (!cancelled) setSpecialDirs(list || [])
     })
     return () => { cancelled = true }
   }, [initialDir])
@@ -389,6 +393,15 @@ export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
   const fieldCls = 'flex-1 min-w-0 bg-ide-bg border border-ide-border rounded px-2 py-1 text-xs text-ide-text outline-none placeholder:text-ide-text-muted focus:border-ide-accent/60'
   const labelCls = 'text-[10px] text-ide-text-muted uppercase tracking-wider'
 
+  const normalizedCwd = cwd.replace(/[\\/]+$/, '').toLowerCase()
+  const activeSpecialKey = specialDirs
+    .filter(d => {
+      const target = d.path.replace(/[\\/]+$/, '').toLowerCase()
+      return normalizedCwd === target || normalizedCwd.startsWith(target + '\\') || normalizedCwd.startsWith(target + '/')
+    })
+    .sort((a, b) => b.path.length - a.path.length)[0]?.key ?? null
+  const activeDrive = activeSpecialKey ? null : (drives || []).find(d => cwd.toLowerCase().startsWith(d.toLowerCase())) ?? null
+
   return (
     <ModalOverlay onClose={handleCancel}>
       <div className="dir-picker bg-ide-bg border border-ide-border rounded-lg shadow-2xl w-[520px] h-[560px] min-w-[400px] min-h-[320px] resize flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -435,7 +448,7 @@ export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
                   <span className="text-[10px] text-ide-text-muted uppercase tracking-wider">{t('Disks')}</span>
                 </div>
                 {(drives || []).map(d => {
-                  const active = cwd.toLowerCase().startsWith(d.toLowerCase())
+                  const active = d === activeDrive
                   return (
                     <button
                       key={d}
@@ -445,6 +458,27 @@ export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
                     >
                       <HardDrive size={12} className={`shrink-0 ${active ? 'text-ide-accent' : 'text-ide-text-muted'}`} />
                       <span className="truncate">{d}</span>
+                    </button>
+                  )
+                })}
+                <div className="flex-1" />
+                {specialDirs.length > 0 && (
+                  <div className="px-3 pb-0.5">
+                    <span className="text-[10px] text-ide-text-muted uppercase tracking-wider">{t('Common')}</span>
+                  </div>
+                )}
+                {specialDirs.map(d => {
+                  const active = d.key === activeSpecialKey
+                  const Icon = d.key === 'downloads' ? Download : d.key === 'home' ? Home : Monitor
+                  return (
+                    <button
+                      key={d.key}
+                      onClick={() => setCwd(d.path)}
+                      title={d.path}
+                      className={`flex items-center gap-1 px-2 py-1 mx-1.5 rounded text-xs transition-colors ${active ? 'bg-ide-accent/20 text-ide-accent' : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'}`}
+                    >
+                      <Icon size={12} className={`shrink-0 ${active ? 'text-ide-accent' : 'text-ide-text-muted'}`} />
+                      <span className="truncate">{t(d.label)}</span>
                     </button>
                   )
                 })}
