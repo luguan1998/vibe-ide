@@ -651,6 +651,8 @@ const ZH_MAP: Record<string, string> = {
   'The bot conversation is removed from the list. Sessions it created stay open.': '仅从列表移除该 Bot 对话；它创建过的会话会保留。',
   'Ask the bot to change the interface. CSS snippets will appear here.': '让 Bot 调整界面，CSS 片段会显示在这里。',
   'Ask the bot to draw a call graph. The latest graph will appear here.': '让 Bot 画调用图，最新的图会显示在这里。',
+  'Select a repository to start': '请先选择一个代码仓',
+  'Select Repository': '选择代码仓',
   'Disable': '禁用',
   'Enable': '启用',
   'Call Graph': '调用图',

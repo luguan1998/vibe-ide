@@ -4,6 +4,7 @@ import type { Bot, BotTrigger, BotWait } from './bots/types'
 import { EVENT_LABELS } from './bots/types'
 import { botsStore } from './botsStore'
 import { aiStore } from './aiStore'
+import { isLocalAbsPath } from './utils/filePathUtils'
 
 type SourceKind = NonNullable<AiMessage['sourceKind']>
 
@@ -202,7 +203,14 @@ async function ensureBotReady(botId: string): Promise<boolean> {
   if (waking.has(botId)) return false
   waking.add(botId)
   try {
-    const cwd = bot.cwd || await window.api.appHome()
+    let cwd = bot.cwd
+    if (bot.kind === 'codegraph') {
+      const ok = !!cwd && isLocalAbsPath(cwd) && !!(await window.api.file.exists([cwd]).catch(() => ({})))[cwd]
+      if (!ok) return false
+    } else if (!cwd) {
+      cwd = await window.api.appHome()
+    }
+    if (!cwd) return false
     aiStore.ensureCreated(bot.id, {
       cwd: cwd || '',
       autoApprove: true,

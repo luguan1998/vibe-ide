@@ -118,22 +118,38 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile }: {
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
 }) {
   const { t } = useI18n()
-  const [cwd, setCwd] = useState(bot.cwd)
+  const [cwd, setCwd] = useState(bot.kind === 'codegraph' ? '' : bot.cwd)
+  const [resolving, setResolving] = useState(bot.kind === 'codegraph' ? !!bot.cwd : !bot.cwd)
   const state = useAiSession(bot.id)
+  const recentDirs = useRecentDirs().filter(isLocalAbsPath)
 
   useEffect(() => () => graphArtifactStore.clear(bot.id), [bot.id])
   useEffect(() => {
-    if (bot.cwd) { setCwd(bot.cwd); return }
     let cancelled = false
-    const fallback = bot.kind === 'codegraph' ? preferredCwd || undefined : undefined
-    const resolve = fallback ? Promise.resolve(fallback) : window.api.appHome()
-    resolve.then(home => {
-      if (cancelled || !home) return
-      setCwd(home)
-      botsStore.setCwdIfEmpty(bot.id, home)
-    }).catch(() => {})
+    const resolve = async () => {
+      if (bot.kind === 'codegraph') {
+        const candidate = bot.cwd
+        if (candidate && isLocalAbsPath(candidate)) {
+          const exists = await window.api.file.exists([candidate]).catch(() => ({}))
+          if (cancelled) return
+          if (exists?.[candidate]) { setCwd(candidate); setResolving(false); return }
+        }
+        setCwd('')
+        setResolving(false)
+        return
+      }
+      if (bot.cwd) { setCwd(bot.cwd); setResolving(false); return }
+      try {
+        const home = await window.api.appHome()
+        if (cancelled || !home) return
+        setCwd(home)
+        botsStore.setCwdIfEmpty(bot.id, home)
+      } catch {}
+      if (!cancelled) setResolving(false)
+    }
+    resolve()
     return () => { cancelled = true }
-  }, [bot.id, bot.cwd, bot.kind, preferredCwd])
+  }, [bot.id, bot.cwd, bot.kind])
 
   const KindIcon = BOT_KIND_ICONS[bot.kind]
 
@@ -167,9 +183,64 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile }: {
     botsStore.resetConversation(bot.id)
   }
 
+  const chooseRepo = async (dir?: string) => {
+    let target = dir
+    if (!target) {
+      const picked = await window.api.workspace.pickDir().catch(() => null)
+      if (!picked || picked.canceled || !picked.path) return
+      target = picked.path
+    }
+    const exists = await window.api.file.exists([target]).catch(() => ({}))
+    if (!exists?.[target]) {
+      cwdStore.removeRecentDir(target)
+      return
+    }
+    changeCwd(target)
+  }
+
   const quickPrompts = bot.kind === 'dispatch' ? DISPATCH_COMMANDS : undefined
 
   if (!cwd) {
+    if (bot.kind === 'codegraph' && !resolving) {
+      return (
+        <div className="flex-1 flex flex-col min-h-0">
+          {header}
+          <div className="flex-1 flex flex-col items-center justify-center gap-2.5 px-4 text-center bot-empty-fade">
+            <div className="bot-empty__avatar">
+              <BotAvatar avatar={bot.avatar} className="w-full h-full object-cover" emojiClassName="text-lg" />
+            </div>
+            <div className="bot-empty__name">{bot.name}</div>
+            <div className="bot-empty__tagline">{t('Select a repository to start')}</div>
+            <button
+              type="button"
+              onClick={() => { void chooseRepo() }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border rounded-full transition-colors
+                         border-ide-accent/40 bg-ide-accent/10 text-ide-accent hover:bg-ide-accent/20"
+            >
+              <FolderOpen size={13} />
+              <span>{t('Select Repository')}</span>
+            </button>
+            {recentDirs.length > 0 && (
+              <div className="mt-1 flex flex-wrap justify-center gap-1.5 max-w-[420px]">
+                {recentDirs.slice(0, 6).map(dir => (
+                  <button
+                    key={dir}
+                    type="button"
+                    title={dir}
+                    onClick={() => { void chooseRepo(dir) }}
+                    className="inline-flex items-center gap-1 max-w-[180px] h-6 px-2 rounded-full text-[11px] text-ide-text-muted
+                               border border-ide-border/50 bg-ide-bg/40 hover:text-ide-text hover:bg-ide-hover hover:border-ide-border transition-colors"
+                  >
+                    <FolderIcon name={folderName(dir)} className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{folderName(dir)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )
+    }
     return (
       <div className="flex-1 flex items-center justify-center gap-2 text-xs text-ide-text-muted">
         <Loader2 size={14} className="animate-spin" />
