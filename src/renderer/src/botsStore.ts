@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Bot, BotKind, BotTrigger, SchedulePreset, TriggerKind } from './bots/types'
 import { ALL_EVENTS } from './bots/types'
-import { DEFAULT_BOTS, LEGACY_DEFAULT_SOULS, dailyDreamTrigger, defaultAvatar, defaultSoul } from './bots/defaults'
+import { DAILY_DREAM_STEP_MINUTES, DEFAULT_BOTS, LEGACY_DEFAULT_SOULS, dailyDreamTrigger, defaultAvatar, defaultSoul } from './bots/defaults'
 import { isImageAvatar } from './bots/avatarStore'
 
 const STORAGE_KEY = 'vibe-ide-bots-v1'
@@ -144,7 +144,7 @@ export const botsStore = {
       cwd: input.cwd || '',
       model: input.model || undefined,
       createdAt: Date.now(),
-      triggers: [dailyDreamTrigger()],
+      triggers: [dailyDreamTrigger(bots.length * DAILY_DREAM_STEP_MINUTES)],
     }
     emit([...bots, bot])
     return bot

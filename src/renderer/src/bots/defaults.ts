@@ -132,7 +132,16 @@ export const LEGACY_DEFAULT_SOULS: Record<BotKind, string[]> = {
 
 export const DAILY_DREAM_PROMPT = '每日梦境：请回顾最近的对话记忆（可先用 memory_recent 查看最近 1 天），把值得长期保留的偏好、约定、关键事实和项目背景合并更新到 MEMORY.md；合并重复、修正过时内容、删除临时细节，每条一行并带日期。完成后用 1-2 行汇报本次整理结果；没有需要整理的内容就简短说明。'
 
-export function dailyDreamTrigger(): BotTrigger {
+export const DAILY_DREAM_START = '02:00'
+export const DAILY_DREAM_STEP_MINUTES = 10
+
+export function dailyDreamTime(offsetMinutes = 0): string {
+  const [h, m] = DAILY_DREAM_START.split(':').map(Number)
+  const total = (h * 60 + m + offsetMinutes) % 1440
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
+export function dailyDreamTrigger(offsetMinutes = 0): BotTrigger {
   return {
     id: 'daily-dream',
     kind: 'schedule',
@@ -140,7 +149,7 @@ export function dailyDreamTrigger(): BotTrigger {
     prompt: DAILY_DREAM_PROMPT,
     enabled: true,
     createdAt: Date.now(),
-    schedule: { preset: 'daily', time: '03:00' },
+    schedule: { preset: 'daily', time: dailyDreamTime(offsetMinutes) },
     origin: 'user',
   }
 }
@@ -166,7 +175,7 @@ export const DEFAULT_BOTS: Bot[] = [
     cwd: '',
     createdAt: 0,
     builtin: true,
-    triggers: [dailyDreamTrigger()],
+    triggers: [dailyDreamTrigger(DAILY_DREAM_STEP_MINUTES)],
   },
   {
     id: 'bot-codegraph',
@@ -177,7 +186,7 @@ export const DEFAULT_BOTS: Bot[] = [
     cwd: '',
     createdAt: 0,
     builtin: true,
-    triggers: [dailyDreamTrigger()],
+    triggers: [dailyDreamTrigger(DAILY_DREAM_STEP_MINUTES * 2)],
   },
 ]
 
