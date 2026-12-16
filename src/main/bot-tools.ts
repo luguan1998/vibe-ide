@@ -1,10 +1,10 @@
-import { app } from 'electron'
+import { app, ipcMain } from 'electron'
 import { createServer, type Server, type Socket } from 'net'
 import { randomBytes } from 'crypto'
 import { writeFileSync, unlinkSync } from 'fs'
 import { join } from 'path'
 import { open, stat } from 'fs/promises'
-import type { BotKind } from '../shared/types'
+import { IPC_CHANNELS, type BotKind, type BotLatestReply } from '../shared/types'
 import { aiSessions, readUserTurnsCached, resolveProjectDir } from './ai'
 import { recentBotMemory, searchBotMemory } from './bot-memory'
 import { hasPiSession, sendPiTurn, cancelPiTurn, piSessionMeta } from './pi'
@@ -106,13 +106,34 @@ function writeToAiSession(sessionId: string, content: string): boolean {
   return true
 }
 
-function deliverToSession(sessionId: string, content: string): ToolResult {
+async function prepareSessionForDelivery(sessionId: string): Promise<{ ok: boolean; error?: string }> {
+  let info: any
+  try {
+    info = await callRenderer('ensureSessionLoadedForBot', { sessionId }, 30000)
+  } catch (e: any) {
+    return { ok: false, error: e?.message || `failed to load session: ${sessionId}` }
+  }
+  if (!info?.found) return { ok: false, error: `no such session: ${sessionId}` }
+  if (info.kind === 'terminal') return { ok: true }
+  for (let i = 0; i < 60; i++) {
+    if (aiSessions.has(sessionId) || hasPiSession(sessionId)) return { ok: true }
+    await new Promise(resolve => setTimeout(resolve, 150))
+  }
+  return { ok: false, error: `session did not become ready: ${sessionId}` }
+}
+
+async function deliverToSession(sessionId: string, content: string): Promise<ToolResult> {
+  const prep = await prepareSessionForDelivery(sessionId)
+  if (!prep.ok) return fail(prep.error || `no live session: ${sessionId}`)
   if (hasPiSession(sessionId)) {
     const r = sendPiTurn(sessionId, content)
-    return r?.success === false ? fail(r.error || 'pi session not ready') : text(`queued to ${sessionId}`)
+    return r?.success === false ? fail(r.error || 'pi session not ready') : text(`sent to ${sessionId}`)
   }
   const session = aiSessions.get(sessionId)
-  if (session && session.ready && !session.awaitingUserInput) {
+  if (session && session.awaitingUserInput) {
+    return fail(`session ${sessionId} is waiting for the user's answer`)
+  }
+  if (session && session.ready) {
     if (!writeToAiSession(sessionId, content)) return fail(`${sessionId} stdin is closed`)
     return text(`sent to ${sessionId}`)
   }
@@ -178,19 +199,14 @@ async function claudeDigest(sessionId: string, lastN: number): Promise<ToolResul
   return text({ sessionId, kind: 'ai', backend: 'claude', turns: picked, lastAssistant: tail })
 }
 
-async function piDigest(sessionId: string, lastN: number): Promise<ToolResult> {
-  if (!hasPiSession(sessionId)) return fail(`no live pi session: ${sessionId}`)
-  const meta = piSessionMeta(sessionId)
-  if (!meta?.piSessionId) return fail('session has no transcript yet')
-  const jsonlPath = await findPiSessionFile(meta.piSessionId)
-  if (!jsonlPath) return fail('session has no transcript yet')
+async function readPiTail(jsonlPath: string): Promise<{ turns: string[]; tail: string }> {
   const st = await stat(jsonlPath).catch(() => null)
-  if (!st) return fail('session has no transcript yet')
+  if (!st) return { turns: [], tail: '' }
   const start = Math.max(0, st.size - 262144)
   const length = st.size - start
   const buf = Buffer.alloc(length)
   const fh = await open(jsonlPath, 'r').catch(() => null)
-  if (!fh) return fail('session transcript is unreadable')
+  if (!fh) return { turns: [], tail: '' }
   try { await fh.read(buf, 0, length, start) } finally { await fh.close() }
   const turns: string[] = []
   let tail = ''
@@ -207,10 +223,54 @@ async function piDigest(sessionId: string, lastN: number): Promise<ToolResult> {
       if (content.trim()) tail = content.slice(0, 4000)
     }
   }
+  return { turns, tail }
+}
+
+async function piDigest(sessionId: string, lastN: number): Promise<ToolResult> {
+  if (!hasPiSession(sessionId)) return fail(`no live pi session: ${sessionId}`)
+  const meta = piSessionMeta(sessionId)
+  if (!meta?.piSessionId) return fail('session has no transcript yet')
+  const jsonlPath = await findPiSessionFile(meta.piSessionId)
+  if (!jsonlPath) return fail('session has no transcript yet')
+  const st = await stat(jsonlPath).catch(() => null)
+  if (!st) return fail('session has no transcript yet')
+  const { turns, tail } = await readPiTail(jsonlPath)
   const picked = turns.slice(-lastN).map(content => ({
     content: content.length > 1200 ? content.slice(0, 1200) + '…' : content,
   }))
   return text({ sessionId, kind: 'ai', backend: 'pi', turns: picked, lastAssistant: tail })
+}
+
+async function readLatestReply(sessionId: string): Promise<BotLatestReply> {
+  const claude = aiSessions.get(sessionId)
+  if (claude) {
+    const projectDir = resolveProjectDir(claude.cwd, claude.configDir)
+    if (!projectDir || !claude.claudeSessionId) return { closed: false, text: '' }
+    const text = await readTailAssistant(join(projectDir, `${claude.claudeSessionId}.jsonl`))
+    return { closed: false, text }
+  }
+  if (hasPiSession(sessionId)) {
+    const meta = piSessionMeta(sessionId)
+    if (!meta?.piSessionId) return { closed: false, text: '' }
+    const jsonlPath = await findPiSessionFile(meta.piSessionId)
+    if (!jsonlPath) return { closed: false, text: '' }
+    return { closed: false, text: (await readPiTail(jsonlPath)).tail }
+  }
+  return { closed: true, text: '' }
+}
+
+export function registerBotReplyHandler(): void {
+  ipcMain.handle(IPC_CHANNELS.BOT_LATEST_REPLY, (_event, sessionId: string) => readLatestReply(String(sessionId || '')))
+}
+
+async function isCwdDisabledForBot(botId: string, cwd: string): Promise<boolean> {
+  if (!botId || !cwd) return false
+  try { return !!(await callRenderer('isCwdDisabled', { botId, cwd })) } catch { return false }
+}
+
+async function isSessionDisabledForBot(botId: string, sessionId: string): Promise<boolean> {
+  if (!botId || !sessionId) return false
+  try { return !!(await callRenderer('isSessionDisabled', { botId, sessionId })) } catch { return false }
 }
 
 async function readSession(sessionId: string, limit: number): Promise<ToolResult> {
@@ -298,19 +358,21 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
   }
   switch (name) {
     case 'list_sessions': {
-      const snapshot = await callRenderer('snapshot')
+      const snapshot = await callRenderer('snapshot', { botId })
       return text(snapshot)
     }
     case 'read_session': {
       const target = String(args?.sessionId || '')
       if (!target) return fail('sessionId is required')
+      if (await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
       return readSession(target, Number(args?.limit) || 0)
     }
     case 'list_history': {
-      const res = await callRenderer('listHistory', { cwd: args?.cwd, configDir: args?.configDir }, 30000)
+      const res = await callRenderer('listHistory', { cwd: args?.cwd, configDir: args?.configDir, botId }, 30000)
       return text(res)
     }
     case 'create_session': {
+      if (args?.cwd && await isCwdDisabledForBot(botId, String(args.cwd))) return fail(`workspace ${args.cwd} is disabled`)
       const created = await callRenderer('createSession', {
         cwd: args?.cwd,
         mode: args?.mode || 'claude',
@@ -326,12 +388,15 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       const target = String(args?.sessionId || '')
       if (!target) return fail('sessionId is required')
       if (target === botSessionId) return fail('cannot send to itself')
-      await registerWait(botSessionId, target, { once: true, origin: 'action' })
-      return deliverToSession(target, String(args?.text || ''))
+      if (await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
+      const result = await deliverToSession(target, String(args?.text || ''))
+      if (!result.isError) await registerWait(botSessionId, target, { once: true, origin: 'action' })
+      return result
     }
     case 'interrupt_session': {
       const target = String(args?.sessionId || '')
       if (!target) return fail('sessionId is required')
+      if (await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
       if (hasPiSession(target)) return cancelPiTurn(target) ? text(`interrupted ${target}`) : fail(`no live pi session: ${target}`)
       const session = aiSessions.get(target)
       if (session?.process.stdin?.writable) {
@@ -347,11 +412,15 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       return fail(`no live session: ${target}`)
     }
     case 'close_session': {
+      const target = String(args?.sessionId || '')
+      if (target && await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
       await callRenderer('closeSession', { sessionId: args?.sessionId }, 30000)
       callRenderer('removeSessionWaits', { sessionId: args?.sessionId }).catch(() => {})
       return text(`closed ${args?.sessionId}`)
     }
     case 'switch_session': {
+      const target = String(args?.sessionId || '')
+      if (target && await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
       await callRenderer('switchSession', { sessionId: args?.sessionId })
       return text(`switched to ${args?.sessionId}`)
     }
@@ -369,6 +438,9 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
     case 'watch_sessions': {
       const ids = idsOf(args?.sessionIds)
       if (ids.length === 0) return fail('sessionIds is required')
+      for (const id of ids) {
+        if (await isSessionDisabledForBot(botId, id)) return fail(`session ${id} is in a disabled workspace`)
+      }
       for (const id of ids) await registerWait(botSessionId, id, { once: false, origin: 'bot' })
       return text(`watching ${ids.join(', ')}`)
     }

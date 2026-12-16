@@ -1306,6 +1306,29 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
   background: linear-gradient(180deg, rgb(var(--ide-bg) / 0.6), rgb(var(--ide-sidebar) / 0.4));
   box-shadow: inset 0 0 0 1px rgb(var(--ide-border) / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.04);
 }
+.bot-todo-note {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4px 10px 10px 4px;
+  border: 1px dashed rgb(var(--ide-border) / 0.85);
+  background: linear-gradient(100deg, rgb(var(--ide-accent) / 0.07), rgb(var(--ide-bg) / 0.35) 55%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.04);
+  transition: border-color .2s, background-color .2s;
+}
+.bot-todo-note:hover {
+  border-color: rgb(var(--ide-border));
+}
+.bot-todo-note::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: rgb(var(--ide-accent) / 0.7);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+  pointer-events: none;
+}
 .bot-graph-node {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 3px rgb(0 0 0 / 0.2);
   transition: border-color .2s, background-color .2s, box-shadow .2s, opacity .2s, transform .2s cubic-bezier(.22, .61, .36, 1);

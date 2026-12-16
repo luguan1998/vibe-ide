@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, FolderOpen, Loader2 } from 'lucide-react'
+import type { BotSessionRestoreInfo } from '@shared/types'
 import type { Bot } from '../../bots/types'
 import { botsStore } from '../../botsStore'
 import { cwdStore, useRecentDirs } from '../../cwdStore'
@@ -111,11 +112,12 @@ function CwdSelect({ cwd, extra, onPick }: { cwd: string; extra?: string | null;
   )
 }
 
-export function BotChat({ bot, isActive, preferredCwd, onOpenFile }: {
+export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSession }: {
   bot: Bot
   isActive: boolean
   preferredCwd?: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
+  onRestoreSession?: (info: BotSessionRestoreInfo) => void | Promise<void>
 }) {
   const { t } = useI18n()
   const [cwd, setCwd] = useState(bot.kind === 'codegraph' ? '' : bot.cwd)
@@ -130,7 +132,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile }: {
       if (bot.kind === 'codegraph') {
         const candidate = bot.cwd
         if (candidate && isLocalAbsPath(candidate)) {
-          const exists = await window.api.file.exists([candidate]).catch(() => ({}))
+          const exists = await window.api.file.exists([candidate]).catch(() => ({} as Record<string, boolean>))
           if (cancelled) return
           if (exists?.[candidate]) { setCwd(candidate); setResolving(false); return }
         }
@@ -190,7 +192,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile }: {
       if (!picked || picked.canceled || !picked.path) return
       target = picked.path
     }
-    const exists = await window.api.file.exists([target]).catch(() => ({}))
+    const exists = await window.api.file.exists([target]).catch(() => ({} as Record<string, boolean>))
     if (!exists?.[target]) {
       cwdStore.removeRecentDir(target)
       return
@@ -261,6 +263,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile }: {
       onViewAi={() => {}}
       onRenameSession={() => {}}
       onOpenFile={onOpenFile}
+      onRestoreSession={onRestoreSession}
       resumeSessionId={bot.resumeSessionId}
       variant="bot"
       bot={{ id: bot.id, kind: bot.kind, soul: bot.soul, name: bot.name }}

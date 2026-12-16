@@ -16,6 +16,7 @@ import type { SessionTab } from '../../sessionRestore'
 import { useI18n } from '../../i18n'
 import { ModalOverlay } from '../ModalOverlay'
 import { ToolIcon } from '../AiTab/tools'
+import { Toggle } from './Toggle'
 
 const WEEKDAYS = [1, 2, 3, 4, 5]
 
@@ -103,19 +104,6 @@ function TriggerIcon({ kind }: { kind: TriggerKind }) {
   if (kind === 'session') return <Radio size={13} />
   if (kind === 'external') return <Mail size={13} />
   return <Clock3 size={13} />
-}
-
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className={`relative shrink-0 w-8 h-[18px] p-0 rounded-full transition-colors ${checked ? 'bg-ide-accent/80' : 'bg-ide-border'}`}
-    >
-      <span className={`absolute top-[2px] left-[2px] w-3.5 h-3.5 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-[14px]' : 'translate-x-0'}`} />
-    </button>
-  )
 }
 
 function SectionHeader({ title, count, action }: { title: string; count: number; action?: ReactNode }) {

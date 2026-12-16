@@ -13,6 +13,10 @@ interface QueueItem {
   sourceKind: SourceKind
   sourceLabel: string
   sourceDetail?: string
+  sourceSessionId?: string
+  sourceResumeSessionId?: string
+  sourceSessionCwd?: string
+  sourceBackend?: 'claude' | 'pi'
   triggerId?: string
   attempts?: number
 }
@@ -171,6 +175,19 @@ function eventVars(ev: BotActivityEvent, sessionName: string): Record<string, st
   }
 }
 
+function eventSourceMeta(ev: BotActivityEvent): Pick<QueueItem, 'sourceSessionId' | 'sourceResumeSessionId' | 'sourceSessionCwd' | 'sourceBackend'> {
+  if (ev.kind !== 'turn_end') return {}
+  const cwd = typeof ev.data?.cwd === 'string' ? ev.data.cwd : ''
+  const resumeSessionId = typeof ev.data?.resumeSessionId === 'string' ? ev.data.resumeSessionId : ''
+  if (!cwd || !resumeSessionId) return {}
+  return {
+    sourceSessionId: ev.sessionId,
+    sourceResumeSessionId: resumeSessionId,
+    sourceSessionCwd: cwd,
+    sourceBackend: ev.data?.backend === 'pi' ? 'pi' : 'claude',
+  }
+}
+
 function enqueue(botId: string, item: QueueItem): void {
   const list = queues.get(botId) || []
   list.push(item)
@@ -205,7 +222,7 @@ async function ensureBotReady(botId: string): Promise<boolean> {
   try {
     let cwd = bot.cwd
     if (bot.kind === 'codegraph') {
-      const ok = !!cwd && isLocalAbsPath(cwd) && !!(await window.api.file.exists([cwd]).catch(() => ({})))[cwd]
+      const ok = !!cwd && isLocalAbsPath(cwd) && !!(await window.api.file.exists([cwd]).catch(() => ({} as Record<string, boolean>)))[cwd]
       if (!ok) return false
     } else if (!cwd) {
       cwd = await window.api.appHome()
@@ -245,8 +262,16 @@ function drain(botId: string): void {
   const sourceKind: SourceKind = batch.length > 1 ? 'batch' : first.sourceKind
   const sourceLabel = batch.length > 1 ? 'Events' : first.sourceLabel
   const sourceDetail = batch.length > 1 ? String(batch.length) : first.sourceDetail
+  const meta = batch.length === 1
+    ? {
+        sessionId: first.sourceSessionId,
+        resumeSessionId: first.sourceResumeSessionId,
+        cwd: first.sourceSessionCwd,
+        backend: first.sourceBackend,
+      }
+    : undefined
 
-  void aiStore.sendUserMessage(botId, text, { kind: sourceKind, label: sourceLabel, detail: sourceDetail })
+  void aiStore.sendUserMessage(botId, text, { kind: sourceKind, label: sourceLabel, detail: sourceDetail, ...meta })
     .then(ok => {
       if (ok) {
         for (const item of batch) setTriggerResult(botId, item.triggerId, 'done')
@@ -294,6 +319,7 @@ function handleBotEvent(ev: BotActivityEvent): void {
         sourceKind: 'wait',
         sourceLabel: EVENT_LABELS[ev.kind],
         sourceDetail: wait.sessionName,
+        ...eventSourceMeta(ev),
       })
       if (ev.kind === 'process_exit') removeWait(botId, wait.id)
       else if (wait.once && ev.kind === 'turn_end') removeWait(botId, wait.id)
@@ -312,6 +338,7 @@ function handleBotEvent(ev: BotActivityEvent): void {
         sourceLabel: EVENT_LABELS[ev.kind],
         sourceDetail: trigger.sessionName || ev.sessionId,
         triggerId: trigger.id,
+        ...eventSourceMeta(ev),
       })
       if (ev.kind === 'process_exit' || (trigger.once && ev.kind === 'turn_end')) {
         botsStore.updateTrigger(bot.id, {

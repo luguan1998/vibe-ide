@@ -456,7 +456,15 @@ export const aiStore = {
   async sendUserMessage(
     sessionId: string,
     message: string,
-    source?: { kind: NonNullable<AiMessage['sourceKind']>; label?: string; detail?: string },
+    source?: {
+      kind: NonNullable<AiMessage['sourceKind']>
+      label?: string
+      detail?: string
+      sessionId?: string
+      resumeSessionId?: string
+      cwd?: string
+      backend?: 'claude' | 'pi'
+    },
   ): Promise<boolean> {
     if (!message.trim()) return false
     const s = sessionStates[sessionId]
@@ -468,7 +476,15 @@ export const aiStore = {
       content: message,
       timestamp: Date.now(),
       isRealUserTurn: true,
-      ...(source ? { sourceKind: source.kind, sourceLabel: source.label, sourceDetail: source.detail } : {}),
+      ...(source ? {
+        sourceKind: source.kind,
+        sourceLabel: source.label,
+        sourceDetail: source.detail,
+        ...(source.sessionId ? { sourceSessionId: source.sessionId } : {}),
+        ...(source.resumeSessionId ? { sourceResumeSessionId: source.resumeSessionId } : {}),
+        ...(source.cwd ? { sourceSessionCwd: source.cwd } : {}),
+        ...(source.backend ? { sourceBackend: source.backend } : {}),
+      } : {}),
     }
     aiStore.updateSession(sessionId, prev => ({
       ...prev,

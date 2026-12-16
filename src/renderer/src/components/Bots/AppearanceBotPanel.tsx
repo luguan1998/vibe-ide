@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { FileCode2, FolderOpen, RefreshCw } from 'lucide-react'
 import type { SnippetsLoadResult } from '@shared/types'
 import { useI18n } from '../../i18n'
+import { Toggle } from './Toggle'
 
 function joinPath(dir: string, name: string): string {
   if (!dir) return name
@@ -80,13 +81,7 @@ export function AppearanceBotPanel({ onOpenFile }: {
               </div>
               {s.desc && <div className="truncate text-[10px] text-ide-text-muted/70">{s.desc}</div>}
             </button>
-            <button
-              onClick={() => void toggle(s.name, !s.enabled)}
-              className={`bot-switch${s.enabled ? ' bot-switch--on' : ''}`}
-              title={s.enabled ? t('Disable') : t('Enable')}
-            >
-              <span className="bot-switch__knob bg-white shadow-sm" />
-            </button>
+            <Toggle checked={s.enabled} onChange={v => void toggle(s.name, v)} />
           </div>
         ))}
       </div>

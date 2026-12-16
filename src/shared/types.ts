@@ -218,6 +218,7 @@ export const IPC_CHANNELS = {
   BOT_MAILBOX_INFO: 'bot:mailboxInfo',     // invoke: webhook endpoint info
   BOT_AVATARS: 'bot:avatars',              // invoke: snippets/assets/avatar-* image list
   BOT_MEMORY_FILE: 'bot:memoryFile',       // invoke: ensure & return bot MEMORY.md path
+  BOT_LATEST_REPLY: 'bot:latestReply',     // invoke: latest assistant reply of a live session
 
   // App
   APP_VERSION: 'app:version',
@@ -600,6 +601,18 @@ export interface BotActivityEvent {
   data?: Record<string, any>
 }
 
+export interface BotLatestReply {
+  closed: boolean
+  text: string
+}
+
+export interface BotSessionRestoreInfo {
+  resumeSessionId: string
+  cwd: string
+  backend: 'claude' | 'pi'
+  name: string
+}
+
 export interface BotExternalEvent {
   id: string
   event: string
@@ -812,6 +825,10 @@ export interface AiMessage {
   sourceKind?: 'schedule' | 'once' | 'session' | 'wait' | 'mail' | 'external' | 'batch'
   sourceLabel?: string
   sourceDetail?: string
+  sourceSessionId?: string
+  sourceResumeSessionId?: string
+  sourceSessionCwd?: string
+  sourceBackend?: 'claude' | 'pi'
   timestamp: number
 }
 

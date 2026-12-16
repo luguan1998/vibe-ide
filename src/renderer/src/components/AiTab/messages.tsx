@@ -1,6 +1,8 @@
 import React, { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
-import type { AiMessage, AiToolUse, UserTurn } from '@shared/types'
+import type { AiMessage, AiToolUse, UserTurn, BotLatestReply, BotSessionRestoreInfo } from '@shared/types'
+import { ModalOverlay } from '../ModalOverlay'
 import { asToolArray } from '@shared/types'
+import { EVENT_LABELS } from '../../bots/types'
 import { useI18n } from '../../i18n'
 import { cleanMessageContent } from '../../utils/aiConversationFormatter'
 import { ChevronDown, ChevronRight, Check, Undo2, MessageSquare, GitBranch, Copy, Circle, Loader2, ListTodo, Share2, Clock3, Zap, Bell, Layers, Mail, X } from 'lucide-react'
@@ -145,7 +147,126 @@ function formatHourMin(ts: number): string {
   return sameDay ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${pad(d.getMonth() + 1)}/${pad(d.getDate())}`
 }
 
-export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, allowRevert = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, turnExpanded, turnExpandable, onToggleTurn }: {
+function CompletionTag({ message, onRestoreSession }: {
+  message: AiMessage
+  onRestoreSession?: (info: BotSessionRestoreInfo) => void | Promise<void>
+}) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const [reply, setReply] = useState<BotLatestReply | null>(null)
+  const [restoring, setRestoring] = useState(false)
+  const [restored, setRestored] = useState(false)
+  const fetchSeqRef = useRef(0)
+  const sessionId = message.sourceSessionId || ''
+
+  const show = () => {
+    setOpen(true)
+    if (!sessionId) {
+      setReply({ closed: true, text: '' })
+      return
+    }
+    const seq = ++fetchSeqRef.current
+    setReply(null)
+    window.api.bot.latestReply(sessionId)
+      .then(r => { if (fetchSeqRef.current === seq) setReply(r) })
+      .catch(() => { if (fetchSeqRef.current === seq) setReply({ closed: true, text: '' }) })
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open])
+
+  const restore = async () => {
+    if (!onRestoreSession || !message.sourceResumeSessionId || !message.sourceSessionCwd) return
+    setRestoring(true)
+    try {
+      await onRestoreSession({
+        resumeSessionId: message.sourceResumeSessionId,
+        cwd: message.sourceSessionCwd,
+        backend: message.sourceBackend || 'claude',
+        name: message.sourceDetail || '',
+      })
+      setRestored(true)
+    } finally {
+      setRestoring(false)
+    }
+  }
+
+  return (
+    <div className={`ai-tab__message w-full ${CONTENT_MAX_W} mx-auto flex items-center justify-center py-1`}>
+      <button
+        type="button"
+        onClick={show}
+        className="inline-flex items-center gap-1.5 text-xs text-ide-text-muted hover:text-ide-text transition-colors"
+      >
+        <Bell size={11} className="shrink-0 opacity-80" />
+        <span className="font-medium">{t(message.sourceLabel || 'Automation')}</span>
+        {message.sourceDetail && <span className="truncate max-w-[240px]">· {message.sourceDetail}</span>}
+      </button>
+      {open && (
+        <ModalOverlay
+          onClose={() => setOpen(false)}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 animate-fade-in"
+        >
+          <div
+            className="w-[760px] max-w-[92vw] max-h-[72vh] flex flex-col bg-ide-sidebar border border-ide-border rounded-2xl shadow-2xl overflow-hidden animate-fade-in"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 px-4 py-3 border-b border-ide-border shrink-0">
+              <Bell size={12} className="shrink-0 text-ide-text-muted" />
+              <span className="text-xs font-medium text-ide-text-muted truncate">{message.sourceDetail}</span>
+              <div className="flex-1" />
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="w-6 h-6 rounded-md flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+              >
+                <X size={13} />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 text-sm">
+              {!reply ? (
+                <div className="flex items-center gap-1.5 text-[11px] text-ide-text-muted">
+                  <Loader2 size={11} className="animate-spin" />
+                  {t('Loading...')}
+                </div>
+              ) : reply.closed ? (
+                <div className="flex flex-col gap-2">
+                  <div className="text-[11px] text-ide-text-muted">{t('Session closed, cannot read')}</div>
+                  {message.sourceResumeSessionId && message.sourceSessionCwd && onRestoreSession && (
+                    <button
+                      type="button"
+                      onClick={restore}
+                      disabled={restoring || restored}
+                      className="self-start px-2.5 py-1 rounded-md text-[11px] font-medium bg-ide-accent/15 text-ide-accent hover:bg-ide-accent/25 disabled:opacity-50 transition-colors"
+                    >
+                      {restored ? t('Restored') : restoring ? t('Loading...') : t('Restore session')}
+                    </button>
+                  )}
+                </div>
+              ) : reply.text ? (
+                <ChatMarkdown text={reply.text} workspacePath={message.sourceSessionCwd || null} />
+              ) : (
+                <div className="text-[11px] text-ide-text-muted">{t('No reply yet')}</div>
+              )}
+            </div>
+          </div>
+        </ModalOverlay>
+      )}
+    </div>
+  )
+}
+
+export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, allowRevert = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, turnExpanded, turnExpandable, onToggleTurn, onRestoreSession }: {
   message: AiMessage
   userMessageIndex: number
   revertTurn: RevertTurnRef | null
@@ -160,6 +281,7 @@ export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsg
   turnExpanded?: boolean
   turnExpandable?: boolean
   onToggleTurn?: () => void
+  onRestoreSession?: (info: BotSessionRestoreInfo) => void | Promise<void>
 }) {
   const { t } = useI18n()
   const [showPopover, setShowPopover] = useState(false)
@@ -192,6 +314,9 @@ export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsg
     : message.sourceDetail
 
   if (message.sourceKind === 'session' || message.sourceKind === 'wait') {
+    if (message.sourceSessionId && message.sourceLabel === EVENT_LABELS.turn_end) {
+      return <CompletionTag message={message} onRestoreSession={onRestoreSession} />
+    }
     return (
       <div className={`ai-tab__message w-full ${CONTENT_MAX_W} mx-auto flex items-center justify-center gap-1.5 py-1 text-xs text-ide-text-muted animate-fade-in`} title={cleanedContent}>
         <SourceIcon size={11} className="shrink-0 opacity-80" />
@@ -721,10 +846,11 @@ export function TodoListPanel({ items }: { items: TodoItem[] }) {
   )
 }
 
-const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspacePath, onOpenFile, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, botGraphCard, graphArtifactKey, graphSessionId, thinkingMode, contentOnly, copyText, forkIdx, turnExpandable, turnExpanded, turnIdx, onToggleTurn, editedFiles, fileStats }: {
+const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspacePath, onOpenFile, onRestoreSession, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, botGraphCard, graphArtifactKey, graphSessionId, thinkingMode, contentOnly, copyText, forkIdx, turnExpandable, turnExpanded, turnIdx, onToggleTurn, editedFiles, fileStats }: {
   message: AiMessage
   workspacePath: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
+  onRestoreSession?: (info: BotSessionRestoreInfo) => void | Promise<void>
   userMessageIndex: number
   revertTurn?: RevertTurnRef | null
   bubbleMsgIdx?: number
@@ -754,7 +880,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   if (message.error) {
     inner = <AiErrorMessage message={message} />
   } else if (message.role === 'user') {
-    inner = <AiUserMessage message={message} userMessageIndex={userMessageIndex} revertTurn={revertTurn ?? null} bubbleMsgIdx={bubbleMsgIdx ?? -1} isBusy={isBusy} onRevert={onRevert} onRevertAndCode={onRevertAndCode} allowRevert={allowHistory} allowRevertCode={allowRevertCode} turnSummary={turnSummary} turnSummaryAvatar={turnSummaryAvatar} turnExpandable={turnExpandable} turnExpanded={turnExpanded} onToggleTurn={turnIdx != null && turnIdx >= 0 && onToggleTurn ? () => onToggleTurn(turnIdx) : undefined} />
+    inner = <AiUserMessage message={message} userMessageIndex={userMessageIndex} revertTurn={revertTurn ?? null} bubbleMsgIdx={bubbleMsgIdx ?? -1} isBusy={isBusy} onRevert={onRevert} onRevertAndCode={onRevertAndCode} allowRevert={allowHistory} allowRevertCode={allowRevertCode} turnSummary={turnSummary} turnSummaryAvatar={turnSummaryAvatar} turnExpandable={turnExpandable} turnExpanded={turnExpanded} onToggleTurn={turnIdx != null && turnIdx >= 0 && onToggleTurn ? () => onToggleTurn(turnIdx) : undefined} onRestoreSession={onRestoreSession} />
   } else if (
     message.type === 'result'
     && message.costUsd == null
@@ -859,13 +985,14 @@ function LiveProcessPane({ children, isActive, sessionId, hasChildren, summaryTe
 
 // 回合视图：busy 时过程内容按时间顺序全部展开（think 块停笔 2s 后各自收起）；
 // 回合结束后过程内容整体收进用户气泡下的 cooked 摘要行，点击可展开。
-export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnIndexFallback = false, isActive = true, botSummaryAvatar, botGraphCard = false, graphSessionId, liveSessionId }: {
+export const MessageList = React.memo(function MessageList({ messages, userTurns, busy, pendingPermission, workspacePath, onOpenFile, onRestoreSession, onRevert, onRevertAndCode, onFork, allowHistory = true, allowRevertCode = true, turnIndexFallback = false, isActive = true, botSummaryAvatar, botGraphCard = false, graphSessionId, liveSessionId }: {
   messages: AiMessage[]
   userTurns: UserTurn[]
   busy: boolean
   pendingPermission: boolean
   workspacePath: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
+  onRestoreSession?: (info: BotSessionRestoreInfo) => void | Promise<void>
   onRevert: (turn: RevertTurnRef, bubbleMsgIdx: number) => void
   onRevertAndCode: (turn: RevertTurnRef, bubbleMsgIdx: number) => void
   onFork: (idx: number) => void
@@ -1160,6 +1287,7 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
         message={msg}
         workspacePath={workspacePath}
         onOpenFile={onOpenFile}
+        onRestoreSession={onRestoreSession}
         userMessageIndex={uIdx}
         revertTurn={bound ?? null}
         bubbleMsgIdx={item.index}

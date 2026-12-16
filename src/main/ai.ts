@@ -879,6 +879,9 @@ function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
           subtype,
           isAborted: !!msg.is_aborted || wasCancelled,
           durationMs: msg.duration_ms,
+          cwd: session?.cwd,
+          resumeSessionId: session?.claudeSessionId,
+          backend: 'claude',
         })
         if (session?.bot && session.claudeSessionId) {
           void ingestBotTranscript(session.bot.id, botTranscriptPath(session.cwd, session.configDir, session.claudeSessionId))

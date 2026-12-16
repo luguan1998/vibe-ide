@@ -17,7 +17,7 @@ import { registerHistoryHandlers } from './ai-history'
 import { registerBotControl } from './bot-control'
 import { registerBotEvents } from './bot-events'
 import { registerBotMailbox, stopBotMailbox } from './bot-mailbox'
-import { writeBotConfig, removeBotConfig } from './bot-tools'
+import { writeBotConfig, removeBotConfig, registerBotReplyHandler } from './bot-tools'
 import { ensureBotMemoryFile } from './bot-memory'
 import { buildSnippetsResult, toggleSnippet, notifySnippetsChanged, listBotAvatars } from './snippets'
 import { registerPiHistoryHandlers, registerPiConfigHandlers, resolvePiAgentDir } from './pi'
@@ -261,6 +261,7 @@ app.whenReady().then(() => {
   registerBotControl()
   registerBotEvents()
   registerBotMailbox()
+  registerBotReplyHandler()
   registerPlanExecuteHandlers()
   registerRevertHandlers()
   registerTreeHandlers()

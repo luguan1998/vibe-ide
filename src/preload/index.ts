@@ -607,6 +607,7 @@ const api = {
       else ipcRenderer.removeAllListeners(IPC_CHANNELS.BOT_EVENT)
     },
     mailboxInfo: () => ipcRenderer.invoke(IPC_CHANNELS.BOT_MAILBOX_INFO) as Promise<import('../shared/types').BotMailboxInfo | null>,
+    latestReply: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_LATEST_REPLY, sessionId) as Promise<import('../shared/types').BotLatestReply>,
     onExternalEvent: (callback: (event: import('../shared/types').BotExternalEvent) => void) => {
       const handler = (_event: any, ev: any) => callback(ev)
       ipcRenderer.on(IPC_CHANNELS.BOT_EXTERNAL_EVENT, handler)

@@ -6,6 +6,10 @@ import { isImageAvatar } from './bots/avatarStore'
 
 const STORAGE_KEY = 'vibe-ide-bots-v1'
 
+export function normalizeCwdKey(p: string): string {
+  return p.replace(/\\/g, '/').replace(/\/+$/, '')
+}
+
 function newId(): string {
   const uuid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -84,6 +88,9 @@ function normalize(list: any): Bot[] {
         ? raw.triggers.map(normalizeTrigger).filter(Boolean) as BotTrigger[]
         : [],
       automationPaused: raw.automationPaused === true ? true : undefined,
+      disabledCwds: Array.isArray(raw.disabledCwds)
+        ? Array.from(new Set(raw.disabledCwds.filter((k: any) => typeof k === 'string' && k).map((k: string) => normalizeCwdKey(k))))
+        : undefined,
     })
   }
   return out
@@ -192,4 +199,10 @@ export const botsStore = {
 
 export function useBots(): Bot[] {
   return useSyncExternalStore(botsStore.subscribe, botsStore.getSnapshot, botsStore.getSnapshot)
+}
+
+export function isCwdDisabledForBot(botId: string | null | undefined, cwd: string): boolean {
+  const bot = botsStore.getBot(botId)
+  if (!bot?.disabledCwds?.length || !cwd) return false
+  return bot.disabledCwds.includes(normalizeCwdKey(cwd))
 }

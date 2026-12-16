@@ -28,7 +28,7 @@ import AiTab, { AiTabHandle } from './components/AiTab'
 import type { RevertTurnRef } from './components/AiTab/messages'
 import ConversationGraph from './components/AiTab/ConversationGraph'
 import { aiStore, readAiCliConfig, queuePendingSend } from './aiStore'
-import { botsStore, useBots } from './botsStore'
+import { botsStore, useBots, isCwdDisabledForBot } from './botsStore'
 import { useSelectedGraphArtifact } from './bots/graphArtifactStore'
 import { registerWait, removeWaitsForSession } from './botAutomation'
 import type { Bot } from './bots/types'
@@ -39,7 +39,7 @@ import { BotCreateModal, type BotDraft } from './components/Bots/BotCreateModal'
 import { CodeGraphSearch } from './components/CodeGraphSearch'
 import { CodeGraphExploreResult } from './components/CodeGraphExploreResult'
 import { ADD_ANNOTATION_EVENT, QUICK_OPEN_EVENT, toRelPath } from './components/vibeEvents'
-import { TerminalSession, AuxTerminalTab, RenameTerminalResult, AiPermissionMode, RecentFileEntry, PrProviderView, PrProviderInput, PrRemoteInfo, CreatePrPayload, PrResult, PrTestInput, PrTestResult, PrListResult, PrConflictResult, AiGraphNode, LSP_SERVERS, LSP_LANG_TO_SERVER, type PetLogicalState, type PetWinState } from '@shared/types'
+import { TerminalSession, AuxTerminalTab, RenameTerminalResult, AiPermissionMode, RecentFileEntry, PrProviderView, PrProviderInput, PrRemoteInfo, CreatePrPayload, PrResult, PrTestInput, PrTestResult, PrListResult, PrConflictResult, AiGraphNode, LSP_SERVERS, LSP_LANG_TO_SERVER, type PetLogicalState, type PetWinState, type BotSessionRestoreInfo } from '@shared/types'
 import { useTheme } from './themes'
 import { THEMES } from './themes/definitions'
 import { getShortcuts, eventMatchesBinding, eventIsModifierPress, parseKeybinding } from './shortcuts'
@@ -226,6 +226,7 @@ declare global {
         onEvent: (callback: (event: import('@shared/types').BotActivityEvent) => void) => any
         removeEventListener: (handler?: any) => void
         mailboxInfo: () => Promise<import('@shared/types').BotMailboxInfo | null>
+        latestReply: (sessionId: string) => Promise<import('@shared/types').BotLatestReply>
         onExternalEvent: (callback: (event: import('@shared/types').BotExternalEvent) => void) => any
         removeExternalEventListener: (handler?: any) => void
         avatars: () => Promise<import('@shared/types').BotAvatarImage[]>
@@ -3549,11 +3550,11 @@ export default function App() {
   }, [openCompareTab])
 
   // pi 历史恢复：新会话按 pi 后端建，resumeSessionId = pi 会话 id（主进程 --session 续聊 + 历史回放）
-  const handleResumePiHistory = useCallback(async (piSessionId: string, cwd: string, name: string, botId?: string) => {
+  const handleResumePiHistory = useCallback(async (piSessionId: string, cwd: string, name: string, botId?: string, activate = true) => {
     try {
       setIsOpening(true)
       const session = makeLocalSession(cwd, { name: name || undefined })
-      addSessionRecord({ ...session, kind: 'gui', aiBackend: 'pi', resumeSessionId: piSessionId, resumeCwd: cwd, loaded: true, ...(botId ? { botId } : {}) })
+      addSessionRecord({ ...session, kind: 'gui', aiBackend: 'pi', resumeSessionId: piSessionId, resumeCwd: cwd, loaded: true, ...(botId ? { botId } : {}) }, null, activate)
       return session.id
     } catch (err) {
       console.error('Failed to resume pi history:', err)
@@ -3563,7 +3564,7 @@ export default function App() {
     }
   }, [addSessionRecord])
 
-  const handleResumeClaudeHistory = useCallback(async (historySessionId: string, cwd: string, name: string, mode: 'tui' | 'gui', botId?: string) => {
+  const handleResumeClaudeHistory = useCallback(async (historySessionId: string, cwd: string, name: string, mode: 'tui' | 'gui', botId?: string, activate = true) => {
     try {
       setIsOpening(true)
       if (mode === 'tui') {
@@ -3583,7 +3584,7 @@ export default function App() {
           : isPosix ? `CLAUDE_CONFIG_DIR='${resolvedConfigDir}' ${base}`
           : `$env:CLAUDE_CONFIG_DIR='${resolvedConfigDir}'; ${base}`
         const session = await window.api.terminal.create({ cwd, shell, name: name || undefined, initCommand })
-        addSessionRecord({ ...session, kind: 'terminal', loaded: true, ...(botId ? { botId } : {}) })
+        addSessionRecord({ ...session, kind: 'terminal', loaded: true, ...(botId ? { botId } : {}) }, null, activate)
         return session.id
       } else {
         const session: SessionTab = {
@@ -3594,7 +3595,7 @@ export default function App() {
           loaded: true,
           ...(botId ? { botId } : {}),
         }
-        addSessionRecord(session)
+        addSessionRecord(session, null, activate)
         const resumeResult = await aiStore.resumeSession(session.id, historySessionId, cwd, { autoApprove: false, permissionMode: 'bypassPermissions', name })
         if (resumeResult.cwd && resumeResult.cwd !== cwd) {
           setSessions(prev => prev.map(s => s.id === session.id ? { ...s, cwd: resumeResult.cwd!, resumeCwd: resumeResult.cwd! } : s))
@@ -3612,6 +3613,11 @@ export default function App() {
     }
   }, [addSessionRecord])
 
+  const handleBackgroundRestoreSession = useCallback(async (info: BotSessionRestoreInfo) => {
+    if (info.backend === 'pi') await handleResumePiHistory(info.resumeSessionId, info.cwd, info.name, undefined, false)
+    else await handleResumeClaudeHistory(info.resumeSessionId, info.cwd, info.name, 'gui', undefined, false)
+  }, [handleResumeClaudeHistory, handleResumePiHistory])
+
   const controlHandlersRef = useRef<Record<string, (args: any) => any>>({})
   controlHandlersRef.current = {
     listThemes: () => THEMES.map(t => ({ id: t.id, label: t.label })),
@@ -3622,35 +3628,52 @@ export default function App() {
       setTheme(theme.id)
       return { ok: true, id: theme.id, label: theme.label }
     },
-    snapshot: () => ({
-      sessions: stableSessions.map(s => {
-        const st = s.kind === 'gui' ? aiStore.getSessionState(s.id) : null
-        const lastMsg = st?.messages.length ? st.messages[st.messages.length - 1].timestamp || 0 : 0
-        return {
-          id: s.id,
-          name: s.name,
-          cwd: s.cwd,
-          kind: s.kind,
-          botId: s.botId,
-          backend: s.kind === 'gui' ? (s.aiBackend ?? 'claude') : 'term',
-          branch: s.worktreeBranch,
-          worktreePath: s.worktreePath,
-          busy: !!(terminalBusyRef.current[s.id] || aiBusyRef.current[s.id]),
-          waiting: !!st?.pendingPermission || agentStatus[s.id] === 'warn',
-          lastAt: lastMsg || idleSinceMap[s.id] || s.createdAt,
-          createdAt: s.createdAt,
-        }
-      }),
-      workspaces: effectiveGroupOrder.map(cwd => ({
-        cwd,
-        name: cwd.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || cwd,
-        sessionCount: stableSessions.filter(s => !isSshSession(s) && sessionGroupKey(s) === cwd).length,
-      })),
-    }),
+    snapshot: ({ botId }: any = {}) => {
+      const disabled = new Set<string>(botId ? (botsStore.getBot(String(botId))?.disabledCwds || []) : [])
+      const visibleSessions = disabled.size ? stableSessions.filter(s => !disabled.has(sessionGroupKey(s))) : stableSessions
+      return {
+        sessions: visibleSessions.map(s => {
+          const st = s.kind === 'gui' ? aiStore.getSessionState(s.id) : null
+          const lastMsg = st?.messages.length ? st.messages[st.messages.length - 1].timestamp || 0 : 0
+          return {
+            id: s.id,
+            name: s.name,
+            cwd: s.cwd,
+            kind: s.kind,
+            botId: s.botId,
+            backend: s.kind === 'gui' ? (s.aiBackend ?? 'claude') : 'term',
+            branch: s.worktreeBranch,
+            worktreePath: s.worktreePath,
+            busy: !!(terminalBusyRef.current[s.id] || aiBusyRef.current[s.id]),
+            waiting: !!st?.pendingPermission || agentStatus[s.id] === 'warn',
+            lastAt: lastMsg || idleSinceMap[s.id] || s.createdAt,
+            createdAt: s.createdAt,
+          }
+        }),
+        workspaces: effectiveGroupOrder.filter(cwd => !disabled.has(cwd)).map(cwd => ({
+          cwd,
+          name: cwd.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || cwd,
+          sessionCount: visibleSessions.filter(s => !isSshSession(s) && sessionGroupKey(s) === cwd).length,
+        })),
+      }
+    },
+    isCwdDisabled: ({ botId, cwd }: any) => isCwdDisabledForBot(String(botId || ''), String(cwd || '')),
+    isSessionDisabled: ({ botId, sessionId }: any) => {
+      const s = sessionsRef.current.find(x => x.id === String(sessionId || ''))
+      return s ? isCwdDisabledForBot(String(botId || ''), sessionGroupKey(s)) : false
+    },
     registerWait: ({ botId, sessionId, sessionName, events, prompt, once, origin }: any) => {
       const name = sessionName || sessionsRef.current.find(s => s.id === sessionId)?.name || sessionId
       registerWait({ botId, sessionId, sessionName: name, events, prompt, once, origin })
       return { ok: true }
+    },
+    ensureSessionLoadedForBot: async ({ sessionId }: any) => {
+      const id = String(sessionId || '')
+      const session = sessionsRef.current.find(s => s.id === id)
+      if (!session) return { found: false }
+      if (!session.loaded) await ensureSessionLoaded(id)
+      const cur = sessionsRef.current.find(s => s.id === id) || session
+      return { found: true, kind: cur.kind, backend: cur.kind === 'gui' ? (cur.aiBackend || 'claude') : 'term' }
     },
     removeWait: ({ botId, sessionId }: any) => {
       removeWaitsForSession(String(botId || ''), String(sessionId || ''))
@@ -3663,6 +3686,7 @@ export default function App() {
     createSession: async ({ cwd, mode, name, prompt, worktree, requestedBy }: any) => {
       const target = String(cwd || activeSessionCwd || '')
       if (!target) throw new Error('cwd is required when no active workspace exists')
+      if (requestedBy && isCwdDisabledForBot(String(requestedBy), target)) throw new Error(`workspace is disabled: ${target}`)
       if (mode === 'term') {
         const tab = await createTermSession(target, undefined, prompt ? String(prompt) : undefined, false, undefined, undefined, requestedBy ? String(requestedBy) : undefined)
         return { sessionId: tab.id }
@@ -3691,6 +3715,7 @@ export default function App() {
       const target = String(cwd || '')
       if (!target) throw new Error('cwd is required')
       const botId = requestedBy ? String(requestedBy) : undefined
+      if (botId && isCwdDisabledForBot(botId, target)) throw new Error(`workspace is disabled: ${target}`)
       const id = mode === 'pi'
         ? await handleResumePiHistory(String(historySessionId), target, String(name || ''), botId)
         : await handleResumeClaudeHistory(String(historySessionId), target, String(name || ''), mode === 'term' ? 'tui' : 'gui', botId)
@@ -3718,7 +3743,10 @@ export default function App() {
       await handleSwitchSession(String(sessionId))
       return { ok: true }
     },
-    listHistory: ({ cwd, configDir }: any) => window.api.ai.listAllSessions(configDir, cwd),
+    listHistory: ({ cwd, configDir, botId }: any) => {
+      if (botId && cwd && isCwdDisabledForBot(String(botId), String(cwd))) throw new Error(`workspace is disabled: ${cwd}`)
+      return window.api.ai.listAllSessions(configDir, cwd)
+    },
     openFile: ({ path, line }: any) => {
       openFileView(String(path), { mode: 'edit', lineNumber: line })
       return { ok: true }
@@ -3738,21 +3766,6 @@ export default function App() {
     })
     return () => window.api.bot.removeControlListener(handler)
   }, [])
-
-  const handleOpenDispatchDiff = useCallback((file: {
-    fullPath: string
-    relPath: string
-    gitRoot: string
-    additions: number
-    deletions: number
-  }) => {
-    openFileView(file.fullPath, {
-      mode: 'diff',
-      relPath: file.relPath,
-      gitRoot: file.gitRoot,
-      git: { gitStats: { additions: file.additions, deletions: file.deletions } },
-    })
-  }, [openFileView])
 
   const handlePreviewMarkdown = useCallback((fullPath: string, _fileName: string) => {
     openFileView(fullPath, { mode: 'auto' })
@@ -4234,6 +4247,7 @@ export default function App() {
                 isActive={centerView === 'bots'}
                 preferredCwd={activeSessionCwd}
                 onOpenFile={handleOpenFileFromAiTab}
+                onRestoreSession={handleBackgroundRestoreSession}
               />
             </div>
           )}
@@ -4388,7 +4402,6 @@ export default function App() {
               onEdit={() => setBotModal({ bot: activeBot })}
               onRestart={() => restartBotChat(activeBot.id, true)}
               onReloadBot={() => restartBotChat(activeBot.id, false)}
-              onOpenDiff={handleOpenDispatchDiff}
             />
           ) : (
           <RightPanel

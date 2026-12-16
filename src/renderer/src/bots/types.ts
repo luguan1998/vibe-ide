@@ -60,6 +60,7 @@ export interface Bot {
   builtin?: boolean
   triggers?: BotTrigger[]
   automationPaused?: boolean
+  disabledCwds?: string[]
 }
 
 export const EVENT_LABELS: Record<BotEventKind, string> = {

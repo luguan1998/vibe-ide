@@ -49,6 +49,7 @@ interface AiTabProps {
   onViewAi: () => void
   onRenameSession: (name: string, force?: boolean) => void
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
+  onRestoreSession?: (info: import('@shared/types').BotSessionRestoreInfo) => void | Promise<void>
   onForkSession?: (target: RevertTurnRef, occurrence: number) => void
   onGraphForkSend?: (node: AiGraphNode, text: string) => Promise<boolean>
   onGraphSendToBranch?: (claudeSessionId: string, cwd: string, text: string) => boolean
@@ -87,7 +88,7 @@ export interface AiTabHandle {
   revealTurnIndex: (turnIdx: number) => void
 }
 const EDGE_HOVER_PX = 48
-const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, cwdSelector, quickPrompts, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
+const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, cwdSelector, quickPrompts, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onRestoreSession, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
   const isActiveRef = useRef(isActive)
@@ -2122,6 +2123,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
           pendingPermission={!!state.pendingPermission}
           workspacePath={workspacePath}
           onOpenFile={onOpenFile}
+          onRestoreSession={onRestoreSession}
           onRevert={handleRevert}
           onRevertAndCode={handleRevertAndCode}
           onFork={handleFork}
