@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ChevronDown, ChevronRight, Clock3, Loader2, MoreHorizontal,
   Pencil, Plus, Trash2,
@@ -52,6 +52,20 @@ function BotRow({ bot, active, dragging, dropBefore, dragId, onSelect, onNew, on
 }) {
   const { t } = useI18n()
   const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const menuBtnRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onDocClick = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (menuRef.current?.contains(target) || menuBtnRef.current?.contains(target)) return
+      setMenuOpen(false)
+    }
+    document.addEventListener('click', onDocClick, true)
+    return () => document.removeEventListener('click', onDocClick, true)
+  }, [menuOpen])
+
   const state = useAiSession(bot.id)
   const waits = useBotWaits(bot.id)
   const activeTriggers = (bot.triggers || []).filter(x => x.enabled).length + waits.filter(w => w.enabled).length
@@ -118,6 +132,7 @@ function BotRow({ bot, active, dragging, dropBefore, dragId, onSelect, onNew, on
             <span className={`text-ide-text-muted${menuOpen ? ' hidden' : ' group-hover:hidden'}`}>{wechatTime(lastAt)}</span>
           </span>
           <button
+            ref={menuBtnRef}
             onClick={(e) => { e.stopPropagation(); setMenuOpen(v => !v) }}
             className={`shrink-0 w-5 h-5 rounded-md items-center justify-center text-ide-text-muted hover:bg-ide-hover hover:text-ide-text transition-colors ${menuOpen ? 'flex' : 'hidden group-hover:flex'}`}
           >
@@ -130,12 +145,11 @@ function BotRow({ bot, active, dragging, dropBefore, dragId, onSelect, onNew, on
       </div>
 
       {menuOpen && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={(e) => { e.stopPropagation(); setMenuOpen(false) }} />
-          <div
-            className="absolute right-2 top-full z-50 min-w-[130px] bg-ide-bg border border-ide-border rounded-lg shadow-lg py-1 animate-fade-in"
-            onClick={e => e.stopPropagation()}
-          >
+        <div
+          ref={menuRef}
+          className="absolute right-2 top-full z-50 min-w-[130px] bg-ide-bg border border-ide-border rounded-lg shadow-lg py-1 animate-fade-in"
+          onClick={e => e.stopPropagation()}
+        >
             <button
               onClick={(e) => { e.stopPropagation(); setMenuOpen(false); onNew() }}
               className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] text-ide-text hover:bg-ide-hover transition-colors"
@@ -154,8 +168,7 @@ function BotRow({ bot, active, dragging, dropBefore, dragId, onSelect, onNew, on
             >
               <Trash2 size={12} /> {t('Delete Bot')}
             </button>
-          </div>
-        </>
+        </div>
       )}
     </div>
   )
