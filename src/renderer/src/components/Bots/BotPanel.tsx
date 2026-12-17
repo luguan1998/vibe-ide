@@ -37,7 +37,7 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
 }) {
   const { t } = useI18n()
   const waits = useBotWaits(bot.id)
-  const automationCount = (bot.triggers || []).length + waits.length
+  const automationCount = (bot.triggers || []).filter(x => x.enabled).length + waits.filter(w => w.enabled).length
   const [tab, setTab] = useState<'automation' | 'panel'>(() => defaultTab(bot))
   const selectedGraph = useSelectedGraphArtifact(bot.id)
 

@@ -11,7 +11,7 @@ import { formatConversationMarkdown, buildSessionDigest } from '../../utils/aiCo
 import { toFileUrl } from '../../utils/filePathUtils'
 import { StreamingMarkdown } from './markdown'
 import ConversationGraph from './ConversationGraph'
-import { BusyStatus, TodoListPanel, deriveTodoList, findMessageIndexForUserMessage, countContentOccurrencesBefore, MessageList, isRealUserInput, deriveUserTurns, lastRealUserTurnStartAt, type RevertTurnRef } from './messages'
+import { BusyStatus, TodoListPanel, deriveTodoList, findMessageIndexForUserMessage, countContentOccurrencesBefore, MessageList, isRealUserInput, deriveUserTurns, lastRealUserTurnStartAt, currentTurnToolCount, type RevertTurnRef } from './messages'
 import TurnRail from './turnRail'
 import { AiAskQuestionCard, AiPermissionCard, AiExitPlanModeCard, AiPermErrorBoundary } from './permissions'
 import { SlashCommandAutocomplete, MentionAutocomplete, ContextBar, ModelBadge, PiModelBadge, PiThinkingLevelSelector, ModeSelector, PredictionPanel, PREDICT_PROMPT, parsePredictions, getPredictAuto, setPredictAuto, TITLE_PROMPT, parseTitle } from './inputArea'
@@ -1815,6 +1815,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   const busyStatusTool = runningTool ? { name: runningTool.tool, elapsed: runningTool.elapsed } : null
   // 与回合结束后的耗时同源：最近一条真实用户输入的 timestamp
   const busyStartAt = lastRealUserTurnStartAt(state.messages)
+  const busyToolCount = currentTurnToolCount(state.messages)
 
   return (
     <div ref={containerRef} tabIndex={-1} style={{ '--ai-content-w': `${contentW}px` } as React.CSSProperties}
@@ -2176,7 +2177,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
         {/* Busy status — 跟随流式输出末尾，不贴输入框；回合结束后由用户气泡下的 cooked 摘要行接管 */}
         {state.busy && isActive && busyStartAt != null && (
           <div className={`w-full ${CONTENT_MAX_W} mx-auto`}>
-            <BusyStatus startAt={busyStartAt} backend={isPi ? 'pi' : 'claude'} tool={busyStatusTool} />
+            <BusyStatus startAt={busyStartAt} backend={isPi ? 'pi' : 'claude'} tool={busyStatusTool} toolCount={busyToolCount} />
           </div>
         )}
         <div ref={messagesEndRef} />

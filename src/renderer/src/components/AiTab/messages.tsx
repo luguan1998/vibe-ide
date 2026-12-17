@@ -128,6 +128,17 @@ export function lastRealUserTurnStartAt(messages: AiMessage[]): number | null {
   return null
 }
 
+// 当前回合已产生的工具调用数（busy 状态行显示）
+export function currentTurnToolCount(messages: AiMessage[]): number {
+  let start = 0
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (isRealUserInput(messages, i)) { start = i + 1; break }
+  }
+  let n = 0
+  for (let i = start; i < messages.length; i++) n += messages[i].toolUse?.length ?? 0
+  return n
+}
+
 // 真实用户轮清单：turnIdx 与 MessageList 的 data-user-turn 同域，跳转与 hover 弹窗导航共用一份派生口径
 export function deriveUserTurns(messages: AiMessage[]): { turnIdx: number; content: string }[] {
   const turns: { turnIdx: number; content: string }[] = []
@@ -541,10 +552,11 @@ const BUSY_QUIPS = [
 ]
 
 // busy 期间固定在输入框上方的状态行：替代原先挂在用户气泡上的 cooked 摘要
-export function BusyStatus({ startAt, backend, tool }: {
+export function BusyStatus({ startAt, backend, tool, toolCount }: {
   startAt: number
   backend?: 'claude' | 'pi'
   tool?: { name: string; elapsed: number } | null
+  toolCount?: number
 }) {
   const [sec, setSec] = useState(() => Math.max(0, Math.floor((Date.now() - startAt) / 1000)))
   useEffect(() => {
@@ -556,7 +568,10 @@ export function BusyStatus({ startAt, backend, tool }: {
     ? sec >= 60 ? `${Math.floor(sec / 60)}m ${sec % 60}s` : `${sec}s`
     : ''
   const quip = useMemo(() => BUSY_QUIPS[Math.floor(Math.random() * BUSY_QUIPS.length)], [])
-  const label = quip + (timeLabel ? ` (${timeLabel})` : '')
+  const parts: string[] = []
+  if (timeLabel) parts.push(timeLabel)
+  if (toolCount) parts.push(`${toolCount} tools`)
+  const label = quip + (parts.length ? ` (${parts.join(' · ')})` : '')
   return (
     <div className="ai-tab__busy-status flex items-center gap-1.5 px-1 pb-1 text-[13px] leading-none text-ide-accent/60 select-none">
       {backend === 'pi'
@@ -899,13 +914,11 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   return <>{inner}</>
 })
 
-function LiveProcessPane({ children, isActive, sessionId, hasChildren, summaryText, summaryAvatar }: {
+function LiveProcessPane({ children, isActive, sessionId, hasChildren }: {
   children: React.ReactNode
   isActive: boolean
   sessionId: string | null
   hasChildren: boolean
-  summaryText: string
-  summaryAvatar?: string
 }) {
   const live = useAiSession(sessionId)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -957,17 +970,6 @@ function LiveProcessPane({ children, isActive, sessionId, hasChildren, summaryTe
 
   return (
     <div className={`ai-tab__live-process w-full ${CONTENT_MAX_W} mx-auto`}>
-      {summaryText && (
-        <div className="ai-tab__turn-summary-row w-full pb-1.5 mb-2 select-none">
-          <div className="ai-tab__turn-summary flex items-center gap-1 text-sm leading-none text-ide-text-muted/50">
-            {summaryAvatar
-              ? <BotAvatar avatar={summaryAvatar} className="shrink-0 -ml-px mr-1 w-[18px] h-[18px] rounded-md object-cover" emojiClassName="shrink-0 -ml-px mr-1 text-[18px]" />
-              : <span className="shrink-0 -ml-px">✻</span>}
-            <span>{summaryText}</span>
-            <ChevronDown size={12} className="shrink-0" />
-          </div>
-        </div>
-      )}
       <div className={`ai-tab__live-fade relative ${edges.top ? 'ai-tab__live-fade--top' : ''} ${edges.bottom ? 'ai-tab__live-fade--bottom' : ''}`}>
         <div ref={scrollRef} className="ai-tab__hide-scrollbar max-h-[min(50vh,26rem)] overflow-y-auto overscroll-contain">
           <div ref={contentRef} className={MSG_GAP}>
@@ -1335,16 +1337,6 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
   }
   const liveProcess = liveItems.slice(0, liveAnswerStart)
   const liveAnswers = liveItems.slice(liveAnswerStart)
-  const liveToolCount = liveProcess.reduce((n, item) => {
-    if (item.type === 'readSummary') return n + item.tools.length
-    if (item.type === 'toolCard') return n + 1
-    if (item.type === 'agent') return n + item.messages.reduce((k, m) => k + (m.toolUse?.length || 0), 0)
-    if (item.type === 'msg') return n + (item.message.toolUse?.length || 0)
-    return n
-  }, 0)
-  const liveSummaryText = liveToolCount > 0
-    ? `${turnVerb(turnStats[lastTurnIdx]?.startAt)} for ${liveToolCount} tools`
-    : ''
 
   return (
     <>
@@ -1355,8 +1347,6 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
           isActive={isActive}
           sessionId={liveSessionId ?? null}
           hasChildren={liveProcess.length > 0}
-          summaryText={liveSummaryText}
-          summaryAvatar={botSummaryAvatar}
         >
           {liveProcess.map(renderGroup)}
         </LiveProcessPane>
