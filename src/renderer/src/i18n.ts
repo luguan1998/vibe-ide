@@ -350,7 +350,6 @@ const ZH_MAP: Record<string, string> = {
   'MD Preview': 'md预览',
   'MD Font': 'md渲染字体',
   'MD Font Size': 'md渲染文字大小',
-  'Inherit UI Font': '继承界面字体',
   'Appearance': '外观',
   'Color Theme': '基础配色',
   'Style Theme': '风格主题',

@@ -25,7 +25,7 @@ export function applyMdFont(): void {
   } catch {}
 }
 
-// 主窗口 UI 字体（App.tsx 写到 --ide-font-family）；宠物气泡/按钮和 MD 字体 fallback 都用它
+// 主窗口 UI 字体（App.tsx 写到 --ide-font-family）；宠物气泡/按钮都用它
 export function applyUiFont(): void {
   try {
     const f = localStorage.getItem('vibe-ide-font-family')

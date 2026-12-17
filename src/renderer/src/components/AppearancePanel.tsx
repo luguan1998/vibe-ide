@@ -9,6 +9,7 @@ import { DEFAULT_SESSION_EMOJIS, type DefaultSessionIcon } from '../sessionResto
 import { getPetScale, setPetScale, getPetVisible, setPetVisible, onPetPrefsChanged, setPetLogicalState, setPetLogicalFrames, getPetFrameRate, setPetFrameRate, getPetLogicalFramesOverride, getPetLogicalStateOverride, getPetListenAi, setPetListenAi, PET_SCALE_MIN, PET_SCALE_MAX, PET_FRAME_RATE_MIN, PET_FRAME_RATE_MAX } from './DesktopPet/petSettings'
 import { resolveStateName, PET_LOGICAL_STATES, PET_LOGICAL_LABEL, DEFAULT_PET_LOGICAL_STATE } from './DesktopPet/stateMap'
 
+const BUNDLED_MD_FONT = 'LXGW WenKai GB'
 const FALLBACK_FONTS = [
   'Consolas', 'Cascadia Code', 'JetBrains Mono', 'Fira Code',
   'Source Code Pro', 'IBM Plex Mono', 'Monaco', 'Courier New', 'monospace',
@@ -229,14 +230,13 @@ const AppearancePanel = function AppearancePanel({
     try { localStorage.setItem('vibe-ide-terminal-font-weight', weight) } catch {}
   }
   const [mdFontFamily, setMdFontFamily] = useState(() => {
-    try { return localStorage.getItem('vibe-ide-md-font') || '' } catch { return '' }
+    try { return localStorage.getItem('vibe-ide-md-font') || BUNDLED_MD_FONT } catch { return BUNDLED_MD_FONT }
   })
   const [mdFontSize, setMdFontSize] = useState(() => {
     try { return parseInt(localStorage.getItem('vibe-ide-md-font-size') || '15', 10) } catch { return 15 }
   })
   useEffect(() => {
-    if (mdFontFamily) document.documentElement.style.setProperty('--md-font-family', mdFontFamily)
-    else document.documentElement.style.removeProperty('--md-font-family')
+    document.documentElement.style.setProperty('--md-font-family', mdFontFamily)
     try { localStorage.setItem('vibe-ide-md-font', mdFontFamily) } catch {}
   }, [mdFontFamily])
   useEffect(() => {
@@ -414,6 +414,17 @@ const AppearancePanel = function AppearancePanel({
     </>)
   }
 
+  const renderMdFontOptions = (currentValue: string) => {
+    const raw = systemFonts.length > 0 ? systemFonts : FALLBACK_FONTS
+    const list = raw.filter(f => f !== BUNDLED_MD_FONT)
+    const prepend = !!currentValue && currentValue !== BUNDLED_MD_FONT && !list.includes(currentValue)
+    return (<>
+      <option value={BUNDLED_MD_FONT}>{BUNDLED_MD_FONT}</option>
+      {prepend && <option key={`__cur__${currentValue}`} value={currentValue}>{currentValue}</option>}
+      {list.map((f) => <option key={f} value={f}>{f}</option>)}
+    </>)
+  }
+
   if (!open) return null
 
   const zones = NAV_ITEMS.find(n => n.id === activeCategory)!.zones
@@ -430,7 +441,7 @@ const AppearancePanel = function AppearancePanel({
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={() => {
                   onResetUiStyle?.()
-                  setMdFontFamily(''); setMdFontSize(15)
+                  setMdFontFamily(BUNDLED_MD_FONT); setMdFontSize(15)
                   setTerminalFontWeight(null)
                   try { localStorage.removeItem('vibe-ide-terminal-font-weight') } catch {}
                 }}
@@ -690,24 +701,7 @@ const AppearancePanel = function AppearancePanel({
                   <span className="text-xs font-semibold text-ide-text-muted uppercase tracking-wide">{t('MD Preview')}</span>
                   <div className="flex-1 border-t border-ide-border/60" />
                 </div>
-                <div className="flex items-start justify-between gap-3 py-2">
-                  <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-ide-text">{t('MD Font')}</span>
-                      <Pill zone="editor" />
-                    </div>
-                  </div>
-                  <select
-                    className="shrink-0 bg-ide-hover border border-ide-border rounded text-sm text-ide-text px-1.5 py-0.5 outline-none focus:border-ide-accent"
-                    value={mdFontFamily}
-                    onChange={(e) => setMdFontFamily(e.target.value)}
-                    onClick={(e) => e.stopPropagation()}
-                    onFocus={loadSystemFonts}
-                  >
-                    <option value="">{t('Inherit UI Font')}</option>
-                    {renderFontOptions(mdFontFamily, 'Consolas')}
-                  </select>
-                </div>
+                <FontRow labelKey="MD Font" value={mdFontFamily} onChange={setMdFontFamily} zone="editor" loadFonts={loadSystemFonts} renderOptions={renderMdFontOptions} />
                 <StepperRow labelKey="MD Font Size"
                   value={mdFontSize} display={String(mdFontSize)} onDelta={(d) => setMdFontSize(mdFontSize + d)}
                   min={8} max={30} zone="editor" />
