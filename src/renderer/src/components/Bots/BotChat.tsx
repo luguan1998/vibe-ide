@@ -6,6 +6,7 @@ import { botsStore } from '../../botsStore'
 import { cwdStore, useRecentDirs } from '../../cwdStore'
 import { isLocalAbsPath } from '../../utils/filePathUtils'
 import { aiStore, useAiSession } from '../../aiStore'
+import { draftStore } from '../../draftStore'
 import { useI18n } from '../../i18n'
 import { BotAvatar } from '../../bots/BotAvatar'
 import { BOT_KIND_ICONS, BOT_KIND_LABELS } from '../../bots/kindMeta'
@@ -183,6 +184,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
     setCwd(next)
     window.api.ai.destroy(bot.id)
     aiStore.clearSession(bot.id)
+    draftStore.clear(bot.id)
     graphArtifactStore.clear(bot.id)
     botsStore.resetConversation(bot.id)
   }

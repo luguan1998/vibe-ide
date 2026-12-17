@@ -29,6 +29,7 @@ import type { RevertTurnRef } from './components/AiTab/messages'
 import ConversationGraph from './components/AiTab/ConversationGraph'
 import { aiStore, readAiCliConfig, queuePendingSend } from './aiStore'
 import { botsStore, useBots, isCwdDisabledForBot } from './botsStore'
+import { draftStore } from './draftStore'
 import { useSelectedGraphArtifact } from './bots/graphArtifactStore'
 import { registerWait, removeWaitsForSession } from './botAutomation'
 import type { Bot } from './bots/types'
@@ -461,6 +462,8 @@ export default function App() {
   const selectedBotGraph = useSelectedGraphArtifact(activeBotId)
   const activeBotRef = useRef<Bot | null>(null)
   activeBotRef.current = activeBot
+  const botsRef = useRef(bots)
+  botsRef.current = bots
   const [botModal, setBotModal] = useState<{ bot: Bot | null } | null>(null)
   const [botSessionNonce, setBotSessionNonce] = useState(0)
   const projectSessions = stableSessions
@@ -2178,7 +2181,7 @@ export default function App() {
         }
       }
 
-      // terminal.next / terminal.prev → blur right panel, switch session, focus terminal
+      // terminal.next / terminal.prev → 左侧面板自上而下 bots + project 会话连成一个循环
       // 用 stableSessions(稳定组序),与左侧面板视觉排布一致:删除会话不改变组序
       const visualOrder = stableSessions
       // 与左侧点击共用 handleSwitchSession：先读历史再切 active，避免新 tab 先闪空态
@@ -2194,22 +2197,30 @@ export default function App() {
           }, 0)
         })
       }
-
-      if (eventMatchesBinding(e, bindings['terminal.next'])) {
+      const nextMatch = eventMatchesBinding(e, bindings['terminal.next'])
+      const prevMatch = eventMatchesBinding(e, bindings['terminal.prev'])
+      if (nextMatch || prevMatch) {
         e.preventDefault()
         e.stopImmediatePropagation()
         ;(document.activeElement as HTMLElement)?.blur()
-        const idx = visualOrder.findIndex(s => s.id === activeSessionId)
-        const next = (idx + 1) % visualOrder.length
-        if (visualOrder[next]) switchTo(visualOrder[next].id)
-      }
-      if (eventMatchesBinding(e, bindings['terminal.prev'])) {
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        ;(document.activeElement as HTMLElement)?.blur()
-        const idx = visualOrder.findIndex(s => s.id === activeSessionId)
-        const next = (idx - 1 + visualOrder.length) % visualOrder.length
-        if (visualOrder[next]) switchTo(visualOrder[next].id)
+        const botList = botsRef.current
+        const order = [
+          ...botList.map(b => ({ kind: 'bot' as const, id: b.id })),
+          ...visualOrder.map(s => ({ kind: 'session' as const, id: s.id })),
+        ]
+        const inBots = centerView === 'bots' && !!activeBotId
+        const cur = inBots
+          ? order.findIndex(x => x.kind === 'bot' && x.id === activeBotId)
+          : order.findIndex(x => x.kind === 'session' && x.id === activeSessionId)
+        const dir = nextMatch ? 1 : -1
+        const target = cur >= 0 ? order[(cur + dir + order.length) % order.length] : order[dir > 0 ? 0 : order.length - 1]
+        if (target?.kind === 'bot') {
+          setActiveBotId(target.id)
+          setCenterView('bots')
+        } else if (target) {
+          switchTo(target.id)
+        }
+        return
       }
 
 
@@ -2379,7 +2390,7 @@ export default function App() {
     // capture phase: intercept before xterm.js gets it
     window.addEventListener('keydown', handleKeyDown, true)
     return () => window.removeEventListener('keydown', handleKeyDown, true)
-  }, [centerView, centerBrowserHidden, sessions, activeSessionId])
+  }, [centerView, centerBrowserHidden, sessions, activeSessionId, activeBotId])
 
   // Brush keyup → deactivate feather pen
   React.useEffect(() => {
@@ -2913,6 +2924,7 @@ export default function App() {
   const restartBotChat = useCallback((botId: string, clearHistory: boolean) => {
     window.api.ai.destroy(botId)
     aiStore.clearSession(botId)
+    draftStore.clear(botId)
     if (clearHistory) botsStore.resetConversation(botId)
     setBotSessionNonce(v => v + 1)
   }, [])
@@ -2934,6 +2946,7 @@ export default function App() {
   const handleDeleteBot = useCallback((bot: Bot) => {
     window.api.ai.destroy(bot.id)
     aiStore.clearSession(bot.id)
+    draftStore.clear(bot.id)
     botsStore.remove(bot.id)
     if (activeBotRef.current?.id === bot.id) {
       setActiveBotId(null)
@@ -3055,6 +3068,7 @@ export default function App() {
     // 清理该 session 的 AI 子进程 + renderer 单例 store 中的状态(消除残骸)
     window.api.ai.destroy(id)
     aiStore.clearSession(id)
+    draftStore.clear(id)
     // 图打开的那个会话被关掉：不留下指向已死会话的 graphOpenFor（否则右栏 overlay 判定会一直为真）
     setGraphOpenFor(prev => (prev === id ? null : prev))
     if (activeSessionId === id) {

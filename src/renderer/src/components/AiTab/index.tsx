@@ -5,6 +5,7 @@ import type { AiSessionState, AiPermissionMode, AiGraphNode, BotKind } from '@sh
 import { useI18n } from '../../i18n'
 import { loadFilterRules } from '../../utils/fileFilter'
 import { aiStore, useAiSession, EMPTY_SESSION, enrichSlashCommands, SLASH_COMMAND_DESCRIPTIONS, readAiCliConfig, takePendingSend } from '../../aiStore'
+import { draftStore, useAiDraft, EMPTY_DRAFT, type DraftAttachment } from '../../draftStore'
 import { BOT_EXAMPLE_PROMPTS, EXAMPLE_PROMPTS } from '../examplePrompts'
 import { ArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Paperclip, Slash, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2, Heading } from 'lucide-react'
 import { formatConversationMarkdown, buildSessionDigest } from '../../utils/aiConversationFormatter'
@@ -215,33 +216,24 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   // changes (matters for memoized child components consuming the setter).
   const activeSessionIdRef = useRef(activeSessionId)
   activeSessionIdRef.current = activeSessionId
-  const [inputValues, setInputValues] = useState<Record<string, string>>({})
-  const inputValuesRef = useRef(inputValues)
-  inputValuesRef.current = inputValues
-  const inputValue = activeSessionId ? (inputValues[activeSessionId] || '') : ''
+  const draft = useAiDraft(activeSessionId)
+  const inputValue = draft.text
+  const attachments = draft.attachments
   const setInputValue = useCallback((v: string) => {
     const sid = activeSessionIdRef.current
     if (!sid) return
-    setInputValues(prev => ({ ...prev, [sid]: v }))
+    draftStore.update(sid, d => (d.text === v ? d : { ...d, text: v }))
   }, [])
 
   // 输入框气泡：快捷提示词/图片以 chip 展示，textarea 只留手打文字；发送时再拼回完整文本
-  type DraftAttachment =
-    | { id: string; kind: 'prompt'; label: string; text: string }
-    | { id: string; kind: 'image'; label: string; text: string; src: string; path: string; ephemeral?: boolean }
-    | { id: string; kind: 'ref'; label: string; text: string }
-  const [inputAttachments, setInputAttachments] = useState<Record<string, DraftAttachment[]>>({})
-  const inputAttachmentsRef = useRef(inputAttachments)
-  inputAttachmentsRef.current = inputAttachments
-  const attachments = activeSessionId ? (inputAttachments[activeSessionId] || []) : []
   const addAttachment = useCallback((att: DraftAttachment) => {
     const sid = activeSessionIdRef.current
     if (!sid) return
-    setInputAttachments(prev => {
-      const list = prev[sid] || []
-      if (att.kind === 'prompt' && list.some(a => a.kind === 'prompt' && a.text === att.text)) return prev
-      if (att.kind === 'ref' && list.some(a => a.kind === 'ref' && a.text === att.text)) return prev
-      return { ...prev, [sid]: [...list, att] }
+    draftStore.update(sid, d => {
+      const list = d.attachments
+      if (att.kind === 'prompt' && list.some(a => a.kind === 'prompt' && a.text === att.text)) return d
+      if (att.kind === 'ref' && list.some(a => a.kind === 'ref' && a.text === att.text)) return d
+      return { ...d, attachments: [...list, att] }
     })
   }, [])
 
@@ -255,38 +247,26 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   const removeAttachment = useCallback((id: string) => {
     const sid = activeSessionIdRef.current
     if (!sid) return
-    const att = (inputAttachmentsRef.current[sid] || []).find(a => a.id === id)
+    const att = draftStore.get(sid).attachments.find(a => a.id === id)
     // 仅清理本应用落盘的粘贴图；拖拽/粘贴进来的外部原图只移除气泡，绝不删用户文件
     if (att?.kind === 'image' && att.ephemeral) {
       window.api.file.delete(att.path).catch(() => {})
     }
-    setInputAttachments(prev => {
-      const list = prev[sid]
-      if (!list) return prev
-      return { ...prev, [sid]: list.filter(a => a.id !== id) }
-    })
-  }, [])
-  const clearAttachments = useCallback(() => {
-    const sid = activeSessionIdRef.current
-    if (!sid) return
-    setInputAttachments(prev => {
-      if (!prev[sid]?.length) return prev
-      return { ...prev, [sid]: [] }
-    })
+    draftStore.update(sid, d => d.attachments.some(a => a.id === id)
+      ? { ...d, attachments: d.attachments.filter(a => a.id !== id) }
+      : d)
   }, [])
   // 摘要等长文本 chip：点击主体展开到输入框二次编辑（chip 文本前插 textarea，编辑落回 chip）
   const expandAttachmentToInput = useCallback((id: string) => {
     const sid = activeSessionIdRef.current
     if (!sid) return
-    const att = (inputAttachmentsRef.current[sid] || []).find(a => a.id === id)
+    const curDraft = draftStore.get(sid)
+    const att = curDraft.attachments.find(a => a.id === id)
     if (!att || att.kind === 'image') return
-    const cur = inputValuesRef.current[sid] || ''
-    setInputValues(prev => ({ ...prev, [sid]: `${att.text}\n${cur}` }))
-    setInputAttachments(prev => {
-      const list = prev[sid]
-      if (!list) return prev
-      return { ...prev, [sid]: list.filter(a => a.id !== id) }
-    })
+    draftStore.update(sid, d => ({
+      text: `${att.text}\n${d.text}`,
+      attachments: d.attachments.filter(a => a.id !== id),
+    }))
     requestAnimationFrame(() => {
       const el = inputRef.current
       if (!el) return
@@ -701,11 +681,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     appendText: (text: string) => {
       const sid = activeSessionIdRef.current
       if (!sid) return
-      setInputValues(prev => {
-        const cur = prev[sid] || ''
-        const sep = cur.trim() ? ';\n' : ''
-        return { ...prev, [sid]: cur + sep + text }
-      })
+      draftStore.update(sid, d => ({ ...d, text: d.text + (d.text.trim() ? ';\n' : '') + text }))
       requestAnimationFrame(() => {
         const el = inputRef.current
         if (!el) return
@@ -722,7 +698,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     },
     getInputValue: () => {
       const sid = activeSessionIdRef.current
-      return sid ? (inputValuesRef.current[sid] || '') : ''
+      return sid ? draftStore.get(sid).text : ''
     },
     addRef: (rel: string, start?: number, end?: number) => {
       addRef(rel, start, end)
@@ -734,7 +710,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     revealTurnIndex: (turnIdx: number) => {
       revealTurnIndexRef.current?.(turnIdx)
     },
-  }), [setInputValue, setInputValues, addRef])
+  }), [setInputValue, addRef])
 
   const autoGrow = useCallback(() => {
     const el = inputRef.current
@@ -1156,16 +1132,14 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
 
   // ── 立即派发输入框内容（busy 时即插话，不排队）──
   const dispatchInput = useCallback(async () => {
-    const sid = activeSessionId
-    const atts = sid ? (inputAttachmentsRef.current[sid] || []) : []
-    const message = composeDraft(inputValue, atts).trim()
-    if (!sid || !message) return
-    setInputValue('')
-    clearAttachments()
+    if (!activeSessionId) return
+    const message = composeDraft(inputValue, draftStore.get(activeSessionId).attachments).trim()
+    if (!message) return
+    draftStore.update(activeSessionId, () => EMPTY_DRAFT)
     closePredictions()
     setPredictions([])
     await dispatchMessage(message)
-  }, [activeSessionId, inputValue, setInputValue, clearAttachments, composeDraft, dispatchMessage, closePredictions])
+  }, [activeSessionId, inputValue, composeDraft, dispatchMessage, closePredictions])
 
   // ── Send handler (immediate, idle only) ──
   const handleSend = useCallback(async () => {
@@ -1179,12 +1153,11 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   // buffer is auto-dispatched when the session returns to idle.
   const handleEnter = useCallback(() => {
     if (!activeSessionId) return
-    const atts = inputAttachmentsRef.current[activeSessionId] || []
+    const atts = draftStore.get(activeSessionId).attachments
     const text = composeDraft(inputValue, atts).trim()
     if (!text) return
     if (state.busy) {
-      setInputValue('')
-      clearAttachments()
+      draftStore.update(activeSessionId, () => EMPTY_DRAFT)
       updateSession(activeSessionId, (s) => {
         const prev = s.pipedPrompt || ''
         const sep = prev ? '\n' : ''
@@ -1193,7 +1166,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
       return
     }
     handleSend()
-  }, [activeSessionId, inputValue, state.busy, setInputValue, clearAttachments, composeDraft, updateSession, handleSend])
+  }, [activeSessionId, inputValue, state.busy, composeDraft, updateSession, handleSend])
 
   // ── Auto-dispatch piped prompt when session returns to idle ──
   // busy true→false (turn done) and no pending permission → flush piped.
