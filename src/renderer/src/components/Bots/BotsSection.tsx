@@ -225,40 +225,31 @@ export function BotsSection({ bots, activeBotId, onSelectBot, onRequestNew, onRe
         </button>
       </div>
 
-      {!collapsed && (
-        bots.length === 0 ? (
-          <button
-            onClick={onRequestNew}
-            className="mt-1 w-full h-9 flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-ide-border text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover hover:border-ide-accent transition-colors"
-          >
-            <Plus size={13} /> {t('New Bot')}
-          </button>
-        ) : (
-          <div className="mt-1 flex flex-col gap-1">
-            {bots.map(bot => (
-              <BotRow
-                key={bot.id}
-                bot={bot}
-                active={activeBotId === bot.id}
-                dragging={dragId === bot.id}
-                dropBefore={dropId === bot.id ? dropBefore : null}
-                dragId={dragId}
-                onSelect={() => onSelectBot(bot.id)}
-                onNew={onRequestNew}
-                onEdit={() => onRequestEdit(bot)}
-                onDelete={() => setDeleteTarget(bot)}
-                onDragStart={() => { setDragId(bot.id); setDropId(null) }}
-                onDragOver={(before) => { setDropId(bot.id); setDropBefore(before) }}
-                onDragLeave={() => setDropId(prev => (prev === bot.id ? null : prev))}
-                onDrop={() => {
-                  if (dragId && dragId !== bot.id) botsStore.reorder(dragId, bot.id, dropBefore)
-                  clearDrag()
-                }}
-                onDragEnd={clearDrag}
-              />
-            ))}
-          </div>
-        )
+      {!collapsed && bots.length > 0 && (
+        <div className="mt-1 flex flex-col gap-1">
+          {bots.map(bot => (
+            <BotRow
+              key={bot.id}
+              bot={bot}
+              active={activeBotId === bot.id}
+              dragging={dragId === bot.id}
+              dropBefore={dropId === bot.id ? dropBefore : null}
+              dragId={dragId}
+              onSelect={() => onSelectBot(bot.id)}
+              onNew={onRequestNew}
+              onEdit={() => onRequestEdit(bot)}
+              onDelete={() => setDeleteTarget(bot)}
+              onDragStart={() => { setDragId(bot.id); setDropId(null) }}
+              onDragOver={(before) => { setDropId(bot.id); setDropBefore(before) }}
+              onDragLeave={() => setDropId(prev => (prev === bot.id ? null : prev))}
+              onDrop={() => {
+                if (dragId && dragId !== bot.id) botsStore.reorder(dragId, bot.id, dropBefore)
+                clearDrag()
+              }}
+              onDragEnd={clearDrag}
+            />
+          ))}
+        </div>
       )}
 
       {deleteTarget && (
