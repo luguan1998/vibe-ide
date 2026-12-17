@@ -570,7 +570,7 @@ export function BusyStatus({ startAt, backend, tool, toolCount }: {
   const quip = useMemo(() => BUSY_QUIPS[Math.floor(Math.random() * BUSY_QUIPS.length)], [])
   const parts: string[] = []
   if (timeLabel) parts.push(timeLabel)
-  if (toolCount) parts.push(`${toolCount} tools`)
+  if (timeLabel && toolCount) parts.push(`${toolCount} tools`)
   const label = quip + (parts.length ? ` (${parts.join(' · ')})` : '')
   return (
     <div className="ai-tab__busy-status flex items-center gap-1.5 px-1 pb-1 text-[13px] leading-none text-ide-accent/60 select-none">
