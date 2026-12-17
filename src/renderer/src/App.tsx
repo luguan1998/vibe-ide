@@ -1091,12 +1091,13 @@ export default function App() {
   const [browserDocked, setBrowserDocked] = useState(false)
   const [browserDockNonce, setBrowserDockNonce] = useState(0)
   const browserDockedRef = useRef(false)
-  // 单实例浏览器归属某个 cwd；切到别的 cwd 只隐藏保活，切回来恢复
-  const [browserCwd, setBrowserCwd] = useState<string | null>(null)
-  const browserCwdRef = useRef<string | null>(null)
-  const activeSessionCwdRef = useRef(activeSessionCwd)
-  activeSessionCwdRef.current = activeSessionCwd
-  const browserVisible = browserCwd !== null && browserCwd === (activeSessionCwd ?? '')
+  // 单实例浏览器归属某个 cwd 或 bot；切到别处只隐藏保活，切回来恢复
+  const activeBrowserOwner = activeBotId ? `bot:${activeBotId}` : (activeSessionCwd ?? '')
+  const activeBrowserOwnerRef = useRef(activeBrowserOwner)
+  activeBrowserOwnerRef.current = activeBrowserOwner
+  const [browserOwner, setBrowserOwner] = useState<string | null>(null)
+  const browserOwnerRef = useRef<string | null>(null)
+  const browserVisible = browserOwner !== null && browserOwner === activeBrowserOwner
   const centerBrowserHidden = centerView === 'browser' && !browserDocked && !browserVisible
   const browserDockPrevWidth = useRef<{ key: string; width: number } | null>(null)
   const rightPanelRef = useRef<HTMLDivElement>(null)
@@ -1331,7 +1332,7 @@ export default function App() {
   React.useEffect(() => {
     const handler = window.api.onFontAdjust((delta: number) => {
       const hiddenBrowser = centerViewRef.current === 'browser'
-        && browserCwdRef.current !== (activeSessionCwdRef.current ?? '')
+        && browserOwnerRef.current !== activeBrowserOwnerRef.current
       if (centerViewRef.current === 'terminal' || hiddenBrowser) {
         setTerminalFontSize(prev => Math.max(8, Math.min(30, prev + delta)))
       } else {
@@ -1665,17 +1666,17 @@ export default function App() {
 
   const handleBrowseUrl = useCallback((url: string) => {
     if (!url) return
-    const cwd = activeSessionCwdRef.current ?? ''
-    const hadBrowser = browserCwdRef.current !== null
-    browserCwdRef.current = cwd
-    setBrowserCwd(cwd)
+    const owner = activeBrowserOwnerRef.current
+    const hadBrowser = browserOwnerRef.current !== null
+    browserOwnerRef.current = owner
+    setBrowserOwner(owner)
     if (hadBrowser && browserViewRef.current) {
       if (browserDockedRef.current) setBrowserDockNonce(n => n + 1)
       browserViewRef.current.loadURL(url)
       if (!browserDockedRef.current) setCenterView('browser')
       return
     }
-    if (rightPanelWideRef.current && cwd) {
+    if (rightPanelWideRef.current && owner) {
       setBrowserStartUrl(url)
       browserDockedRef.current = true
       setBrowserDocked(true)
@@ -1716,7 +1717,7 @@ export default function App() {
     }
     ;(window as any).__vibeBrowse = handleBrowseUrl
     ;(window as any).__vibeIsBrowserOpen = () => {
-      if (browserCwdRef.current !== (activeSessionCwdRef.current ?? '')) return false
+      if (browserOwnerRef.current !== activeBrowserOwnerRef.current) return false
       return browserDockedRef.current || centerViewRef.current === 'browser'
     }
   }, [waitDraftIdle, sendDraftLine, handleBrowseUrl])
@@ -3306,26 +3307,29 @@ export default function App() {
   const handleCloseBrowser = useCallback(() => {
     browserDockedRef.current = false
     setBrowserDocked(false)
-    browserCwdRef.current = null
-    setBrowserCwd(null)
+    browserOwnerRef.current = null
+    setBrowserOwner(null)
     restoreBrowserDockWidth()
     setCenterView(activeBotRef.current ? 'bots' : 'terminal')
   }, [restoreBrowserDockWidth])
 
   useEffect(() => {
-    if (!browserCwd || sessions.some(s => s.cwd === browserCwd)) return
-    browserCwdRef.current = null
-    setBrowserCwd(null)
+    if (!browserOwner) return
+    if (browserOwner.startsWith('bot:')) {
+      if (bots.some(b => `bot:${b.id}` === browserOwner)) return
+    } else if (sessions.some(s => s.cwd === browserOwner)) return
+    browserOwnerRef.current = null
+    setBrowserOwner(null)
     browserDockedRef.current = false
     setBrowserDocked(false)
-  }, [sessions, browserCwd])
+  }, [sessions, bots, browserOwner])
 
   const handleToggleBrowserDock = useCallback(() => {
     const next = !browserDockedRef.current
     browserDockedRef.current = next
     setBrowserDocked(next)
     if (next) {
-      if (centerViewRef.current === 'browser') setCenterView('terminal')
+      if (centerViewRef.current === 'browser') setCenterView(activeBotRef.current ? 'bots' : 'terminal')
       setBrowserDockNonce(n => n + 1)
     } else {
       restoreBrowserDockWidth()
@@ -3335,14 +3339,15 @@ export default function App() {
 
   // 打开网页调试：默认跟随右栏模式（宽栏则落右栏覆盖 Nga tab，否则落中栏），之后仍可在浏览器内手动切换停靠
   const handleOpenWebDebug = useCallback(() => {
-    browserCwdRef.current = activeSessionCwd ?? ''
-    setBrowserCwd(browserCwdRef.current)
+    const owner = activeBrowserOwnerRef.current
+    browserOwnerRef.current = owner
+    setBrowserOwner(owner)
     if (browserDockedRef.current) {
       setBrowserDockNonce(n => n + 1)
       return
     }
-    if (isRightPanelWide(rightPanelCollapsed, rightPanelWidth) && activeSessionCwd) {
-      if (centerViewRef.current === 'browser') setCenterView('terminal')
+    if (isRightPanelWide(rightPanelCollapsed, rightPanelWidth) && owner) {
+      if (centerViewRef.current === 'browser') setCenterView(activeBotRef.current ? 'bots' : 'terminal')
       browserDockedRef.current = true
       setBrowserDocked(true)
       setBrowserDockNonce(n => n + 1)
@@ -3353,9 +3358,10 @@ export default function App() {
 
   // Nga 内置浏览器入口：不受右栏模式影响，直接停靠右栏并加宽右栏
   const handleOpenBrowserRight = useCallback(() => {
-    browserCwdRef.current = activeSessionCwd ?? ''
-    setBrowserCwd(browserCwdRef.current)
-    if (centerViewRef.current === 'browser') setCenterView('terminal')
+    const owner = activeBrowserOwnerRef.current
+    browserOwnerRef.current = owner
+    setBrowserOwner(owner)
+    if (centerViewRef.current === 'browser') setCenterView(activeBotRef.current ? 'bots' : 'terminal')
     browserDockedRef.current = true
     setBrowserDocked(true)
     if (browserDockPrevWidth.current === null) {
