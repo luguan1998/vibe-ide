@@ -631,6 +631,7 @@ const ZH_MAP: Record<string, string> = {
   'Working': '工作中',
   'Idle': '空闲',
   'Bot name': 'Bot 名称',
+  'Bot name (required)': 'Bot 名称（必填）',
   'Avatar': '头像',
   'Type': '类型',
   'Working Directory': '工作目录',

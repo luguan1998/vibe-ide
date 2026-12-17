@@ -102,7 +102,7 @@ export function BotCreateModal({ bot, onClose, onSubmit }: {
                   autoFocus
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  placeholder={t('Bot name')}
+                  placeholder={t('Bot name (required)')}
                   className="w-full h-8 px-2.5 rounded-lg bg-ide-bg border border-ide-border text-sm text-ide-text outline-none focus:border-ide-accent"
                 />
               </div>

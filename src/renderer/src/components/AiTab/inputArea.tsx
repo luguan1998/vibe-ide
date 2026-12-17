@@ -4,7 +4,7 @@ import { DEFAULT_AI_CONTEXT_WINDOW } from '@shared/types'
 import { FileIcon, FolderIcon } from '../FileIcons'
 import { aiStore } from '../../aiStore'
 import { useI18n } from '../../i18n'
-import { Bot, Brain, Check, Pencil, Plus, X, Sparkles, RefreshCw, Loader2, ClipboardList, SquarePen, ShieldAlert, type LucideIcon } from 'lucide-react'
+import { Bot, Brain, Check, Pencil, Plus, X, Sparkles, RefreshCw, Loader2, ClipboardList, SquarePen, ShieldAlert, Scale, Zap, type LucideIcon } from 'lucide-react'
 const MODE_OPTIONS: { value: AiPermissionMode; label: string; icon: LucideIcon; desc: string }[] = [
   { value: 'plan', label: 'Plan', icon: ClipboardList, desc: 'Plan mode — read-only: analyzes and proposes a plan, no file changes' },
   { value: 'acceptEdits', label: 'Edit', icon: SquarePen, desc: 'Edit mode — auto-approves file edits; other actions still ask' },
@@ -175,14 +175,14 @@ export function ContextBar({ percent, sessionId }: { percent: number | null; ses
 
 // ── ModelBadge ──────────────────────────────────────────────────────
 type ModelAlias = 'default' | 'opus' | 'sonnet' | 'haiku'
-interface ModelRow { alias: ModelAlias; label: string; icon: string; desc: string }
+interface ModelRow { alias: ModelAlias; label: string; icon?: LucideIcon }
 
 const MODEL_OPTIONS: ModelRow[] = [
-  { alias: 'opus', label: 'Opus', icon: '🧠', desc: '最强推理' },
-  { alias: 'sonnet', label: 'Sonnet', icon: '⚖️', desc: '均衡' },
-  { alias: 'haiku', label: 'Haiku', icon: '⚡', desc: '最快' },
+  { alias: 'opus', label: 'Opus', icon: Brain },
+  { alias: 'sonnet', label: 'Sonnet', icon: Scale },
+  { alias: 'haiku', label: 'Haiku', icon: Zap },
 ]
-const DEFAULT_ROW: ModelRow = { alias: 'default', label: 'Default', icon: '✨', desc: '' }
+const DEFAULT_ROW: ModelRow = { alias: 'default', label: 'Default' }
 
 const CUSTOM_MODELS_KEY = 'vibe.ai.customModels'
 const MAX_CUSTOM_MODELS = 3
@@ -347,7 +347,6 @@ export function ModelBadge({
             const isCurrent = !pendingModel && opt.alias === currentOption?.alias
             const isPending = pendingModel === opt.alias || pendingModel === name
             const marked = isCurrent || isPending
-            const desc = resolved && resolved[opt.alias] !== opt.alias ? opt.alias : opt.desc
             return (
               <button
                 key={opt.alias}
@@ -359,9 +358,8 @@ export function ModelBadge({
                     : 'text-ide-text hover:bg-ide-hover'
                 }`}
               >
-                <span className="text-xs leading-none shrink-0">{opt.icon}</span>
+                {opt.icon && <opt.icon size={12} strokeWidth={2} className="shrink-0" />}
                 <span className="truncate min-w-0">{resolved ? name : opt.label}</span>
-                <span className={`text-[10px] truncate shrink-0 ${marked ? 'text-ide-accent/60' : 'text-ide-text-muted/50'}`}>{desc}</span>
               </button>
             )
           })}
