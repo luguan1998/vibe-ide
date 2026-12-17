@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
-  AlertTriangle, ChevronDown, ChevronRight, FolderGit2, ListTodo, Loader2,
+  AlertTriangle, ChevronDown, ChevronRight, Focus, ListTodo, Loader2,
   MessageSquare, Plus, Square, TerminalSquare, X,
 } from 'lucide-react'
 import type { AiPermissionRequest, GitWorkspaceSummary } from '@shared/types'
@@ -13,6 +13,7 @@ import { botsStore } from '../../botsStore'
 import { removeWaitsForSession } from '../../botAutomation'
 import { useI18n } from '../../i18n'
 import { Toggle } from './Toggle'
+import { FolderIcon } from '../FileIcons'
 
 const normPath = (p: string | null | undefined) =>
   (p ?? '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
@@ -500,7 +501,7 @@ export function DispatchBotPanel({ bot, sessions, agentStatus, onOpenSession }: 
               const off = disabled.has(g.key)
               return (
                 <div key={g.key} className="flex items-center gap-2 h-7 px-2 rounded-lg hover:bg-ide-hover/60 transition-colors">
-                  <FolderGit2 size={12} className={`shrink-0 ${off ? 'text-ide-text-muted/50' : 'text-ide-accent'}`} />
+                  <FolderIcon name={baseName(g.key)} expanded={!off} className={`ft-icon${off ? ' opacity-50' : ''}`} />
                   <span className={`truncate flex-1 text-xs ${off ? 'text-ide-text-muted/60' : 'text-ide-text'}`} title={g.key}>
                     {baseName(g.key)}
                   </span>
@@ -515,8 +516,8 @@ export function DispatchBotPanel({ bot, sessions, agentStatus, onOpenSession }: 
           onClick={() => setCwdOpen(v => !v)}
           className="w-full flex items-center gap-2 h-8 px-3 text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover/40 transition-colors"
         >
-          <FolderGit2 size={12} className="shrink-0" />
-          <span className="flex-1 text-left">{t('Filter projects')}</span>
+          <Focus size={12} className="shrink-0" />
+          <span className="flex-1 text-left">{t('Focus projects')}</span>
           {disabled.size > 0 && <span className="section-head__count">{disabled.size}</span>}
           <ChevronDown size={12} className={`shrink-0 transition-transform ${cwdOpen ? 'rotate-180' : ''}`} />
         </button>

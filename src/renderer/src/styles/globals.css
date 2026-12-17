@@ -1617,9 +1617,9 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 8px 8px 10px;
-  border-radius: 12px;
+  gap: 7px;
+  padding: 5px 8px 5px 8px;
+  border-radius: 10px;
   border: 1px solid rgb(var(--ide-border) / 0.45);
   background: linear-gradient(180deg, rgb(var(--ide-bg) / 0.35), rgb(var(--ide-bg) / 0.15));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
@@ -1658,9 +1658,9 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   color: rgb(var(--ide-text-muted));
   background: rgb(var(--ide-hover) / 0.65);
   box-shadow: inset 0 0 0 1px rgb(var(--ide-border) / 0.55);

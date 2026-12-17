@@ -539,7 +539,7 @@ const ZH_MAP: Record<string, string> = {
   'Todo': '待办',
   'Jot down tasks...': '记点待办…',
   'Add todo': '新增待办',
-  'Filter projects': '过滤项目',
+  'Focus projects': '专注项目',
   'Session not loaded — click the session to load': '会话未载入 — 点击该会话即可加载',
   'No outline': '无大纲',
   'Search symbols...': '搜索符号...',

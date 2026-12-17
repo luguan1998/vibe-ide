@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { FileCode2, FolderOpen, RefreshCw } from 'lucide-react'
+import { Puzzle, FolderOpen, RefreshCw } from 'lucide-react'
 import type { SnippetsLoadResult } from '@shared/types'
 import { useI18n } from '../../i18n'
 import { Toggle } from './Toggle'
@@ -36,7 +36,7 @@ export function AppearanceBotPanel({ onOpenFile }: {
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="bot-panel-head shrink-0 px-3 py-2 flex items-center gap-2">
         <span className="bot-head-icon">
-          <FileCode2 size={13} />
+          <Puzzle size={13} />
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-xs font-medium text-ide-text truncate">{t('CSS Snippets')}</div>
@@ -54,11 +54,11 @@ export function AppearanceBotPanel({ onOpenFile }: {
           <RefreshCw size={12} />
         </button>
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5">
+      <div className="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-1">
         {!data || data.snippets.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center gap-3 px-4 text-center">
             <span className="bot-panel-empty__emblem">
-              <FileCode2 size={20} />
+              <Puzzle size={20} />
             </span>
             <div className="max-w-[220px] text-[11px] leading-relaxed text-ide-text-muted/70">
               {t('Ask the bot to change the interface. CSS snippets will appear here.')}
@@ -70,16 +70,16 @@ export function AppearanceBotPanel({ onOpenFile }: {
             className={`group bot-snippet-card${s.enabled ? ' bot-snippet-card--on' : ''}`}
           >
             <span className="bot-snippet-card__icon">
-              <FileCode2 size={13} />
+              <Puzzle size={13} />
             </span>
             <button
               onClick={() => onOpenFile?.(joinPath(data.dir, s.name))}
-              className="flex-1 min-w-0 text-left"
+              className="flex-1 min-w-0 text-left leading-tight"
             >
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="truncate text-[12px] font-medium text-ide-text">{s.name}</span>
               </div>
-              {s.desc && <div className="truncate text-[10px] text-ide-text-muted/70">{s.desc}</div>}
+              {s.desc && <div className="truncate text-[10px] text-ide-text-muted/70 mt-0.5">{s.desc}</div>}
             </button>
             <Toggle checked={s.enabled} onChange={v => void toggle(s.name, v)} />
           </div>
