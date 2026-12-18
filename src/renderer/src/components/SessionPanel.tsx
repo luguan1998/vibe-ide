@@ -2016,7 +2016,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
       )}
       {botsSection}
 
-      <div className="mx-2 mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none">
+      <div className="group mx-2 mt-1 h-7 pl-2 pr-1.5 flex items-center text-sm font-medium text-ide-text-muted select-none">
         <button onClick={toggleProjectsCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
           <span className="shrink-0 w-4 h-4 flex items-center justify-center">
             {projectsCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
@@ -2026,6 +2026,14 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         {projectsCollapsed && sessionGroups.length > 0 && (
           <span className="section-head__count ml-1.5">{sessionGroups.length}</span>
         )}
+        <div className="flex-1" />
+        <button
+          onClick={() => onCreateSession(termType)}
+          title={t('New Session')}
+          className="hidden group-hover:flex w-5 h-5 rounded-md items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+        >
+          <Plus size={13} />
+        </button>
       </div>
 
       {/* Session List */}
@@ -2061,13 +2069,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
           }}
           onContextMenu={handleEmptyAreaContextMenu}
         >
-        {sessionGroups.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-ide-text-muted text-sm">
-            {t('No sessions yet')}
-          </div>
-        ) : (
-          sessionGroups.map((group, gi) => renderGroupCard(group, gi))
-        )}
+        {sessionGroups.map((group, gi) => renderGroupCard(group, gi))}
         {dropGroupIndex !== null && dropGroupIndex === sessionGroups.length && dropGroupIndex !== dragGroupIndex && (
           <div className="session-drop-tail mt-1" />
         )}
