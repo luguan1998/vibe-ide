@@ -58,6 +58,8 @@ const TerminalView = lazy(() => import('./components/TerminalView'))
 
 const PANEL_TAB_RAIL_MIN_W = 700
 const RIGHT_PANEL_DEFAULT_W = 308
+const RIGHT_PANEL_MIN_W = 200
+const CAPSULE_TABS_MIN_W = 240
 const RIGHT_PANEL_EXPAND_W = 760
 const BROWSER_DOCK_W = 860
 const BROWSER_DOCK_MIN_CENTER_W = 450
@@ -3222,8 +3224,8 @@ export default function App() {
 
     const onMouseMove = (ev: MouseEvent) => {
       const delta = startX - ev.clientX
-      const maxWidth = Math.max(280, window.innerWidth - 240)
-      const newWidth = Math.max(280, Math.min(maxWidth, startWidth + delta))
+      const maxWidth = Math.max(RIGHT_PANEL_MIN_W, window.innerWidth - 240)
+      const newWidth = Math.max(RIGHT_PANEL_MIN_W, Math.min(maxWidth, startWidth + delta))
       setRightPanelWidth(newWidth)
     }
 
@@ -3242,7 +3244,7 @@ export default function App() {
     if (rightPanelWidth >= PANEL_TAB_RAIL_MIN_W) {
       setRightPanelWidth(RIGHT_PANEL_DEFAULT_W)
     } else {
-      setRightPanelWidth(Math.min(RIGHT_PANEL_EXPAND_W, Math.max(280, window.innerWidth - 240)))
+      setRightPanelWidth(Math.min(RIGHT_PANEL_EXPAND_W, Math.max(RIGHT_PANEL_MIN_W, window.innerWidth - 240)))
     }
   }, [rightPanelWidth, setRightPanelWidth])
 
@@ -3989,6 +3991,7 @@ export default function App() {
 
   const hasBots = bots.length > 0
   const panelWide = (!isWelcome || !!activeBot) && rightPanelWidth >= PANEL_TAB_RAIL_MIN_W
+  const effectiveCapsuleTabs = capsuleTabs && rightPanelWidth >= CAPSULE_TABS_MIN_W
   const leftPanelShown = (!isWelcome || hasBots) && !leftPanelCollapsed
   const rightPanelShown = (!isWelcome || !!activeBot) && !rightPanelCollapsed
   // 右面板宽栏时收紧中间卡片与右面板的间隙（原始宽度保持对称），并去掉中间栏边框使两栏融合
@@ -4463,7 +4466,7 @@ export default function App() {
             onWorktreeNavChange={setWorktreeBrowseNav}
             onDiffScroll={handleDiffScroll}
             onHunkNav={handleHunkNav}
-            capsuleTabs={capsuleTabs}
+            capsuleTabs={effectiveCapsuleTabs}
             onToggleCapsuleTabs={() => setCapsuleTabs(v => !v)}
             panelWide={rightPanelWidth >= PANEL_TAB_RAIL_MIN_W}
             contentOverlay={rightOverlay}
