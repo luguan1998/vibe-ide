@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { FolderPlus, FolderUp, HardDrive, Server, Plus, Trash2, Pencil, Monitor, Download, Home } from 'lucide-react'
+import { FolderPlus, FolderUp, HardDrive, Server, Plus, Trash2, Pencil, Monitor, Download, Home, ChevronDown } from 'lucide-react'
 import { ModalOverlay } from './ModalOverlay'
 import { FolderIcon } from './FileIcons'
 import { ToolIcon } from './AiTab/tools'
@@ -146,6 +146,7 @@ export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
   const [specialDirs, setSpecialDirs] = useState<{ key: 'downloads' | 'home' | 'desktop'; label: string; path: string }[]>([])
   const [editingPath, setEditingPath] = useState(false)
   const [pathText, setPathText] = useState(initialDir)
+  const [recentOpen, setRecentOpen] = useState(false)
   const [creatingFolder, setCreatingFolder] = useState(false)
   const [newFolderError, setNewFolderError] = useState<string | null>(null)
   const [launchMenuOpen, setLaunchMenuOpen] = useState(false)
@@ -222,14 +223,29 @@ export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
   }
 
   // 盘符/列表导航时同步路径文本，并取消未完成的新建
-  useEffect(() => { setPathText(cwd); setCreatingFolder(false); setNewFolderError(null) }, [cwd])
+  useEffect(() => { setPathText(cwd); setCreatingFolder(false); setNewFolderError(null); setRecentOpen(false) }, [cwd])
 
-  const startEdit = () => { setPathText(cwd); setEditingPath(true) }
+  const startEdit = () => { setPathText(cwd); setEditingPath(true); setRecentOpen(recentDirs.length > 0) }
   const commitPath = () => {
     const p = pathText.trim()
     setEditingPath(false)
+    setRecentOpen(false)
     if (p && p !== cwd) setCwd(p)
   }
+  const pickRecent = (dir: string) => { setEditingPath(false); setRecentOpen(false); setCwd(dir) }
+  const query = editingPath ? pathText.trim().toLowerCase() : ''
+  const filteredRecent = query && query !== cwd.trim().toLowerCase()
+    ? recentDirs.filter(d => d.toLowerCase().includes(query))
+    : recentDirs
+
+  useEffect(() => {
+    if (!recentOpen) return
+    const handleDown = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('.dir-picker__path')) setRecentOpen(false)
+    }
+    document.addEventListener('mousedown', handleDown, true)
+    return () => document.removeEventListener('mousedown', handleDown, true)
+  }, [recentOpen])
 
   const cancelCreateFolder = () => { setCreatingFolder(false); setNewFolderError(null) }
 
@@ -427,21 +443,6 @@ export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
 
         {tab === 'local' ? (
           <>
-            {recentDirs.length > 0 && (
-              <div className="px-2 py-1.5 border-b border-ide-border shrink-0 grid grid-cols-2 gap-0.5 overflow-y-auto overflow-x-auto max-h-[120px]">
-                {recentDirs.map(d => (
-                  <button
-                    key={d}
-                    onClick={() => setCwd(d)}
-                    title={d}
-                    className="flex items-center gap-1 px-1.5 py-0.5 rounded text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors min-w-0"
-                  >
-                    <FolderIcon name={d.split(/[\\/]/).filter(Boolean).pop() || ''} className="w-3 h-3 shrink-0 text-ide-text-muted" />
-                    <RecentDirPath path={d} />
-                  </button>
-                ))}
-              </div>
-            )}
             <div className="flex flex-1 min-h-0">
               <div className="w-[104px] shrink-0 border-r border-ide-border overflow-y-auto py-1.5 flex flex-col gap-0.5">
                 <div className="px-3 pb-0.5">
@@ -485,24 +486,60 @@ export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
               </div>
               <div className="flex-1 min-w-0 flex flex-col">
                 <div className="flex items-center gap-1 px-3 py-2 border-b border-ide-border shrink-0">
-                  <div className={`flex-1 min-w-0 flex items-center gap-0.5 pl-2 pr-2 py-1 rounded bg-ide-sidebar border font-mono text-xs ${error ? 'border-ide-danger' : 'border-ide-border'}`}>
-                    {editingPath ? (
-                      <input
-                        autoFocus
-                        value={pathText}
-                        onChange={e => setPathText(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter') commitPath(); else if (e.key === 'Escape') setEditingPath(false) }}
-                        onBlur={() => setEditingPath(false)}
-                        spellCheck={false}
-                        className="flex-1 min-w-0 bg-transparent text-ide-text outline-none placeholder:text-ide-text-muted"
-                      />
-                    ) : (
+                  <div className="dir-picker__path relative flex-1 min-w-0">
+                    <div className={`flex items-center gap-0.5 pl-2 pr-1 py-1 rounded bg-ide-sidebar border font-mono text-xs ${error ? 'border-ide-danger' : 'border-ide-border'}`}>
+                      {editingPath ? (
+                        <input
+                          autoFocus
+                          value={pathText}
+                          onChange={e => { setPathText(e.target.value); setRecentOpen(true) }}
+                          onFocus={() => setRecentOpen(recentDirs.length > 0)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') commitPath()
+                            else if (e.key === 'Escape') { setRecentOpen(false); setEditingPath(false) }
+                          }}
+                          onBlur={() => { setEditingPath(false); setRecentOpen(false) }}
+                          spellCheck={false}
+                          className="flex-1 min-w-0 bg-transparent text-ide-text outline-none placeholder:text-ide-text-muted"
+                        />
+                      ) : (
+                        <div
+                          onClick={startEdit}
+                          className="flex-1 min-w-0 flex items-center gap-0.5 cursor-text overflow-hidden"
+                          title={cwd}
+                        >
+                          <Breadcrumbs items={crumbs} onNavigate={setCwd} />
+                        </div>
+                      )}
+                      {recentDirs.length > 0 && (
+                        <button
+                          onMouseDown={e => e.preventDefault()}
+                          onClick={() => setRecentOpen(v => !v)}
+                          title={t('Recent Directories')}
+                          className="shrink-0 flex items-center justify-center w-4 h-4 rounded text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+                        >
+                          <ChevronDown size={12} className={`transition-transform ${recentOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                      )}
+                    </div>
+                    {recentOpen && (
                       <div
-                        onClick={startEdit}
-                        className="flex-1 min-w-0 flex items-center gap-0.5 cursor-text overflow-hidden"
-                        title={cwd}
+                        onMouseDown={e => e.preventDefault()}
+                        className="absolute left-0 right-0 top-full mt-1 max-h-[220px] overflow-y-auto bg-ide-bg border border-ide-border rounded shadow-lg py-1 z-50"
                       >
-                        <Breadcrumbs items={crumbs} onNavigate={setCwd} />
+                        {filteredRecent.length === 0 ? (
+                          <div className="px-2 py-1.5 text-xs text-ide-text-muted">{t('No recent directories')}</div>
+                        ) : filteredRecent.map(d => (
+                          <button
+                            key={d}
+                            onClick={() => pickRecent(d)}
+                            title={d}
+                            className="w-full flex items-center gap-1.5 px-2 py-1 rounded-none text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors min-w-0"
+                          >
+                            <FolderIcon name={d.split(/[\\/]/).filter(Boolean).pop() || ''} className="w-3 h-3 shrink-0 text-ide-text-muted" />
+                            <RecentDirPath path={d} />
+                          </button>
+                        ))}
                       </div>
                     )}
                   </div>
