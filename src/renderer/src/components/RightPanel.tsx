@@ -61,6 +61,7 @@ interface RightPanelProps {
   onBrowserAnnotate?: (line: string) => void
   onBrowserToggleDock?: () => void
   panelWide?: boolean
+  panelWidth?: number
   contentOverlay?: React.ReactNode
   contentOverlayKind?: 'files' | 'graph' | null
   onOpenBrowser?: () => void
@@ -253,6 +254,7 @@ function TabBar({
   capsuleTabs = true,
   onToggleCapsuleTabs,
   divided = false,
+  compact = false,
 }: {
   tabs: GitSection[]
   activeSection: GitSection
@@ -263,6 +265,7 @@ function TabBar({
   capsuleTabs?: boolean
   onToggleCapsuleTabs?: () => void
   divided?: boolean
+  compact?: boolean
 }) {
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null)
   const [dragOverSection, setDragOverSection] = useState<GitSection | null>(null)
@@ -325,7 +328,7 @@ function TabBar({
               return (
                 <button
                   key={section}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors right-panel__tab${active ? ' right-panel__tab--active' : ''} ${
+                  className={`flex items-center ${compact ? 'gap-1 px-1.5' : 'gap-1.5 px-3'} py-1 rounded-md text-xs font-medium transition-colors right-panel__tab${active ? ' right-panel__tab--active' : ''} ${
                     active ? 'bg-ide-accent/15 text-ide-accent' : 'text-ide-text-muted hover:text-ide-text'
                   } ${dragOverSection === section ? 'ring-1 ring-ide-accent' : ''}`}
                   onClick={() => onSelect(section)}
@@ -339,7 +342,7 @@ function TabBar({
                   ref={(el) => { if (el) (el as any).__section = section }}
                 >
                   {TAB_DEFS[section].icon}
-                  <span style={{ fontFamily: 'var(--ide-app-name-font)' }}>{TAB_DEFS[section].label}</span>
+                  <span className="whitespace-nowrap" style={{ fontFamily: 'var(--ide-app-name-font)' }}>{TAB_DEFS[section].label}</span>
                 </button>
               )
             })}
@@ -419,6 +422,7 @@ function RightPanel({
   onBrowserAnnotate,
   onBrowserToggleDock,
   panelWide,
+  panelWidth,
   contentOverlay,
   contentOverlayKind,
   onOpenBrowser,
@@ -633,6 +637,7 @@ function RightPanel({
       capsuleTabs={splitWide ? false : capsuleTabs}
       onToggleCapsuleTabs={onToggleCapsuleTabs}
       divided={divided}
+      compact={!!panelWidth && panelWidth < 260}
     />
   )
 

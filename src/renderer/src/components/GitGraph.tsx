@@ -61,7 +61,7 @@ const REF_STYLES: Record<RefItem['type'], string> = {
 
 function RefBadge({ item }: { item: RefItem }) {
   return (
-    <span className={`inline-flex items-center px-1.5 rounded-sm text-[10px] font-medium leading-tight ${REF_STYLES[item.type]}`}>
+    <span className={`block min-w-0 truncate px-1.5 rounded-sm text-[10px] font-medium leading-tight ${REF_STYLES[item.type]}`}>
       {item.display}
     </span>
   )
@@ -337,7 +337,7 @@ export default function GitGraph({
               </div>
 
               {refItems.length > 0 && (
-                <div className="flex items-center gap-px flex-shrink-0 ml-1.5">
+                <div className="flex items-center gap-px min-w-0 shrink ml-1.5 overflow-hidden">
                   {refItems.map((item, idx) => (
                     <RefBadge key={idx} item={item} />
                   ))}

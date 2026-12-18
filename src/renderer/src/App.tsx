@@ -58,8 +58,7 @@ const TerminalView = lazy(() => import('./components/TerminalView'))
 
 const PANEL_TAB_RAIL_MIN_W = 700
 const RIGHT_PANEL_DEFAULT_W = 308
-const RIGHT_PANEL_MIN_W = 200
-const CAPSULE_TABS_MIN_W = 240
+const RIGHT_PANEL_MIN_W = 240
 const RIGHT_PANEL_EXPAND_W = 760
 const BROWSER_DOCK_W = 860
 const BROWSER_DOCK_MIN_CENTER_W = 450
@@ -3991,7 +3990,6 @@ export default function App() {
 
   const hasBots = bots.length > 0
   const panelWide = (!isWelcome || !!activeBot) && rightPanelWidth >= PANEL_TAB_RAIL_MIN_W
-  const effectiveCapsuleTabs = capsuleTabs && rightPanelWidth >= CAPSULE_TABS_MIN_W
   const leftPanelShown = (!isWelcome || hasBots) && !leftPanelCollapsed
   const rightPanelShown = (!isWelcome || !!activeBot) && !rightPanelCollapsed
   // 右面板宽栏时收紧中间卡片与右面板的间隙（原始宽度保持对称），并去掉中间栏边框使两栏融合
@@ -4466,9 +4464,10 @@ export default function App() {
             onWorktreeNavChange={setWorktreeBrowseNav}
             onDiffScroll={handleDiffScroll}
             onHunkNav={handleHunkNav}
-            capsuleTabs={effectiveCapsuleTabs}
+            capsuleTabs={capsuleTabs}
             onToggleCapsuleTabs={() => setCapsuleTabs(v => !v)}
             panelWide={rightPanelWidth >= PANEL_TAB_RAIL_MIN_W}
+            panelWidth={rightPanelWidth}
             contentOverlay={rightOverlay}
             contentOverlayKind={overlayKind}
             brushActive={brushActive}

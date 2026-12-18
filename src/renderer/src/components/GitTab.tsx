@@ -1419,7 +1419,7 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
       )}
 
       {/* Content */}
-      <div ref={containerRef} tabIndex={-1} className={`git-tab-container flex-1 min-h-0 overflow-y-auto flex flex-col outline-none focus:outline-none focus:ring-0 git-tab${brushActive ? ' brush-copy-mode' : ''}`}>
+      <div ref={containerRef} tabIndex={-1} className={`git-tab-container flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col outline-none focus:outline-none focus:ring-0 git-tab${brushActive ? ' brush-copy-mode' : ''}`}>
         {message && (
           <div className="px-3 py-2 text-sm text-ide-accent bg-ide-accent/10 animate-fade-in">
             <p>{message}</p>
