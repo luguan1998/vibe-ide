@@ -1,4 +1,3 @@
-
 import React, { useState, useCallback, useMemo, lazy, Suspense, useRef, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { loadSessionWorkspace, saveSessionWorkspace, resolveDefaultIcon, defaultSessionName, sessionGroupKey, isDefaultSessionName, isSshSession, type Session, type SessionTab } from './sessionRestore'
@@ -544,6 +543,9 @@ export default function App() {
   const [isDragging, setIsDragging] = useState(false)
   const [isDragOverEdit, setIsDragOverEdit] = useState(false)
   const [centerView, setCenterView] = useState<CenterView>('terminal')
+  const petTargetBot = centerView === 'bots' ? activeBot : null
+  const petSessionId = petTargetBot ? petTargetBot.id : activeSessionId
+  const petSessionCwd = petTargetBot ? (petTargetBot.cwd || activeSessionCwd) : activeSessionCwd
   // ── 文件 Tab 系统（全局共享一份，见 doc/file-tabs）──
   const [tabDirtyMap, setTabDirtyMap] = useState<Record<string, boolean>>({})
   const tabRuntimeRef = useRef(new Map<string, TabRuntime>())
@@ -794,8 +796,9 @@ export default function App() {
         ? state === 'working' || state === 'blocked' || state === 'error'
         : !!(terminalBusy[s.id] || aiBusy[s.id])
     }
+    for (const b of bots) result[b.id] = !!aiBusy[b.id]
     return result
-  }, [sessions, programStatus, terminalBusy, aiBusy])
+  }, [sessions, bots, programStatus, terminalBusy, aiBusy])
   const agentStatus = useMemo(() => {
     const result: Record<string, 'running' | 'idle' | 'warn'> = {}
     for (const s of sessions) {
@@ -898,15 +901,15 @@ export default function App() {
   // 宠物逻辑状态：approval(全局) > busy(当前 session terminal|ai) > 失焦完成(警告) > unfocused > idle
   const petLogicalState = useMemo<PetLogicalState>(() => {
     if (Object.values(warnSessions).some(Boolean)) return 'approval'
-    const sid = activeSessionId ?? ''
+    const sid = petSessionId ?? ''
     if (sessionBusy[sid]) return 'busy'
     if (!appFocused && !petFocused) return completedUnfocused ? 'approval' : 'unfocused'
     return 'idle'
-  }, [warnSessions, sessionBusy, activeSessionId, appFocused, petFocused, completedUnfocused])
+  }, [warnSessions, sessionBusy, petSessionId, appFocused, petFocused, completedUnfocused])
 
   // 失焦期间当前会话 busy → idle：标记警告态；回到 IDE 或切会话后清除
   useEffect(() => {
-    const sid = activeSessionId
+    const sid = petSessionId
     const busy = !!sessionBusy[sid ?? '']
     const prev = petPrevBusyRef.current
     petPrevBusyRef.current = { sid, busy }
@@ -919,7 +922,7 @@ export default function App() {
       return
     }
     if (prev.busy && !busy) setCompletedUnfocused(true)
-  }, [sessionBusy, activeSessionId, appFocused, petFocused, completedUnfocused])
+  }, [sessionBusy, petSessionId, appFocused, petFocused, completedUnfocused])
 
   // 独立宠物窗口：状态快照（app 是唯一真相源，宠物窗口只渲染）
   const [petPrefsTick, setPetPrefsTick] = useState(0)
@@ -931,15 +934,17 @@ export default function App() {
   useEffect(() => {
     const state: PetWinState = {
       logicalState: petLogicalState,
-      activeSessionId,
-      activeSessionCwd,
-      sessions: sessions.map(s => ({ id: s.id, cwd: s.cwd, kind: s.kind })),
+      activeSessionId: petSessionId,
+      activeSessionCwd: petSessionCwd,
+      sessions: petTargetBot
+        ? [...sessions.map(s => ({ id: s.id, cwd: s.cwd, kind: s.kind })), { id: petTargetBot.id, cwd: petSessionCwd ?? '', kind: 'gui' }]
+        : sessions.map(s => ({ id: s.id, cwd: s.cwd, kind: s.kind })),
       aiConfigDir: readAiCliConfig().configDir,
       themeId: currentThemeId,
       prefs: getPetPrefs()
     }
     window.api.petWin.pushState(state)
-  }, [petLogicalState, activeSessionId, activeSessionCwd, sessions, currentThemeId, petPrefsTick])
+  }, [petLogicalState, petSessionId, petSessionCwd, petTargetBot, sessions, currentThemeId, petPrefsTick])
 
   const [aiPermissionModes, setAiPermissionModes] = useState<Record<string, AiPermissionMode>>({})
   // GitTab 手动导航打开的工作树浏览态（仅内存）；会话自身的 worktree 身份从 SessionTab 字段派生，
@@ -1470,7 +1475,7 @@ export default function App() {
 
   const sendDraftLine = useCallback(async (sessionId: string | null | undefined, text: string) => {
     if (!sessionId) return
-    const mode = sessionsRef.current.find(s => s.id === sessionId)?.kind
+    const mode = sessionsRef.current.find(s => s.id === sessionId)?.kind ?? (botsRef.current.some(b => b.id === sessionId) ? 'gui' : undefined)
     if (mode === 'gui') {
       // /btw prefix → non-interrupting side question. This funnel is the single
       // entry for keypad / context input, so detection lives here once and the
@@ -1629,12 +1634,14 @@ export default function App() {
   cancelPipeRef.current = cancelPipe
   const activeSessionIdRef = useRef(activeSessionId)
   activeSessionIdRef.current = activeSessionId
+  const petSessionIdRef = useRef(petSessionId)
+  petSessionIdRef.current = petSessionId
 
   // 宠物窗口意图 → 主窗口执行（终端写入 / AI 发送 / 读取中间栏草稿）
   useEffect(() => {
     const h = window.api.petWin.onIntent((intent) => {
       if (intent.type === 'sendLine') {
-        void sendDraftLine(activeSessionIdRef.current, intent.text || '')
+        void sendDraftLine(petSessionIdRef.current, intent.text || '')
         return
       }
       if (intent.type === 'getInput') window.api.petWin.replyIntent(intent.id, (window as any).__vibeGetInput?.() ?? '')
@@ -1707,9 +1714,10 @@ export default function App() {
       }
     }
     ;(window as any).__vibeGetInput = () => {
-      const sid = activeSessionIdRef.current
+      const sid = petSessionIdRef.current
       if (!sid) return ''
-      if (sessionsRef.current.find(s => s.id === sid)?.kind !== 'gui') return ''
+      const isGui = sessionsRef.current.find(s => s.id === sid)?.kind === 'gui' || botsRef.current.some(b => b.id === sid)
+      if (!isGui) return ''
       return aiTabRefs.current[sid]?.getInputValue() ?? ''
     }
     ;(window as any).__vibeAnnotationToAi = () => {
@@ -4274,6 +4282,8 @@ export default function App() {
                 preferredCwd={activeSessionCwd}
                 onOpenFile={handleOpenFileFromAiTab}
                 onRestoreSession={handleBackgroundRestoreSession}
+                aiTabRef={(node) => { if (node) aiTabRefs.current[activeBot.id] = node }}
+                onAgentStatusChange={handleAiAgentStatusChange}
               />
             </div>
           )}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { Check, ChevronDown, FolderOpen, Loader2 } from 'lucide-react'
 import type { BotSessionRestoreInfo } from '@shared/types'
 import type { Bot } from '../../bots/types'
@@ -13,7 +13,7 @@ import { BOT_KIND_ICONS, BOT_KIND_LABELS } from '../../bots/kindMeta'
 import { graphArtifactStore } from '../../bots/graphArtifactStore'
 import { requestBrowserPlaybookSummary } from '../../bots/playbookPrompt'
 import { FolderIcon } from '../FileIcons'
-import AiTab from '../AiTab'
+import AiTab, { type AiTabHandle } from '../AiTab'
 
 function folderName(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() || p
@@ -114,12 +114,14 @@ function CwdSelect({ cwd, extra, onPick }: { cwd: string; extra?: string | null;
   )
 }
 
-export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSession }: {
+export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSession, aiTabRef, onAgentStatusChange }: {
   bot: Bot
   isActive: boolean
   preferredCwd?: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
   onRestoreSession?: (info: BotSessionRestoreInfo) => void | Promise<void>
+  aiTabRef?: Ref<AiTabHandle>
+  onAgentStatusChange?: (sessionId: string, status: 'running' | 'idle') => void
 }) {
   const { t } = useI18n()
   const [cwd, setCwd] = useState(bot.kind === 'codegraph' ? '' : bot.cwd)
@@ -267,6 +269,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
 
   return (
     <AiTab
+      ref={aiTabRef}
       activeSessionId={bot.id}
       workspacePath={cwd}
       isActive={isActive}
@@ -274,6 +277,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
       permissionMode="bypassPermissions"
       onPermissionModeChange={() => {}}
       backend="claude"
+      onAgentStatusChange={onAgentStatusChange}
       onViewAi={() => {}}
       onRenameSession={() => {}}
       onOpenFile={onOpenFile}
