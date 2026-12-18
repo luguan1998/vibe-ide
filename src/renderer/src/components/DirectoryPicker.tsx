@@ -534,7 +534,7 @@ export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
                             key={d}
                             onClick={() => pickRecent(d)}
                             title={d}
-                            className="w-full flex items-center gap-1.5 px-2 py-1 rounded-none text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors min-w-0"
+                            className="w-full flex items-center gap-1.5 px-2 py-1 text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors min-w-0"
                           >
                             <FolderIcon name={d.split(/[\\/]/).filter(Boolean).pop() || ''} className="w-3 h-3 shrink-0 text-ide-text-muted" />
                             <RecentDirPath path={d} />
