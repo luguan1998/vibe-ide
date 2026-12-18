@@ -340,7 +340,6 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
         name: args?.name,
         site: args?.site,
         summary: args?.summary,
-        params: args?.params,
         steps: args?.steps,
         notes: args?.notes,
       })

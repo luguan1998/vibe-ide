@@ -636,12 +636,6 @@ export interface BotAvatarImage {
   url: string
 }
 
-export interface BrowserPlaybookParam {
-  name: string
-  description?: string
-  example?: string
-}
-
 export interface BrowserPlaybookStep {
   tool?: string
   action: string
@@ -652,7 +646,6 @@ export interface BrowserPlaybook {
   name: string
   site: string
   summary?: string
-  params: BrowserPlaybookParam[]
   steps: BrowserPlaybookStep[]
   notes?: string
   updatedAt: number

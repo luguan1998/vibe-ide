@@ -17,30 +17,17 @@ const BROWSER_TOOL_HINTS = [
   'browser_screenshot', 'browser_click_xy', 'browser_type', 'browser_dialog', 'browser_eval',
 ]
 
-function buildRunPrompt(pb: BrowserPlaybook, values: Record<string, string>): string {
-  const lines = [
+function buildRunPrompt(pb: BrowserPlaybook): string {
+  return [
     `请按自动化记忆执行任务「${pb.name}」（playbook id: ${pb.id}）。`,
     '先用 browser_playbook_get 读取这条记忆的完整步骤，再按步骤操作。',
-  ]
-  if (pb.params.length) {
-    lines.push('参数：')
-    for (const p of pb.params) {
-      const v = (values[p.name] || '').trim()
-      lines.push(`- ${p.name}${v ? `: ${v}` : `（未填写${p.example ? `，示例: ${p.example}` : ''}）`}`)
-    }
-  }
-  lines.push('完成后汇报结果。')
-  return lines.join('\n')
+    '完成后汇报结果。',
+  ].join('\n')
 }
 
-function PlaybookCard({ pb, executing, values, onChangeValue, onStartExecute, onCancelExecute, onSendExecute, onEdit, onDelete }: {
+function PlaybookCard({ pb, onExecute, onEdit, onDelete }: {
   pb: BrowserPlaybook
-  executing: boolean
-  values: Record<string, string>
-  onChangeValue: (name: string, value: string) => void
-  onStartExecute: () => void
-  onCancelExecute: () => void
-  onSendExecute: (values: Record<string, string>) => void
+  onExecute: () => void
   onEdit: () => void
   onDelete: () => void
 }) {
@@ -79,10 +66,7 @@ function PlaybookCard({ pb, executing, values, onChangeValue, onStartExecute, on
     setMenuOpen(v => !v)
   }
 
-  const run = () => {
-    if (pb.params.length) onStartExecute()
-    else onSendExecute({})
-  }
+  const run = () => onExecute()
 
   return (
     <div className="bot-quest-card group px-2.5 py-2 cursor-pointer" onClick={onEdit}>
@@ -100,9 +84,6 @@ function PlaybookCard({ pb, executing, values, onChangeValue, onStartExecute, on
           )}
           <div className="mt-1 flex items-center gap-1.5 min-w-0 text-[10px] text-ide-text-muted/70">
             <span className="shrink-0 whitespace-nowrap">{t('{n} steps').replace('{n}', String(pb.steps.length))}</span>
-            {pb.params.length > 0 && (
-              <span className="truncate">· {t('{n} params').replace('{n}', String(pb.params.length))}</span>
-            )}
           </div>
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
@@ -126,40 +107,6 @@ function PlaybookCard({ pb, executing, values, onChangeValue, onStartExecute, on
           </button>
         </div>
       </div>
-
-      {executing && (
-        <div className="mt-2 pl-8 space-y-1.5" onClick={e => e.stopPropagation()}>
-          {pb.params.map((p, i) => (
-            <div key={`${p.name}-${i}`} className="flex items-center gap-1.5">
-              <span className="w-16 shrink-0 truncate text-[11px] text-ide-text-muted" title={[p.name, p.description].filter(Boolean).join(' · ')}>
-                {p.name}
-              </span>
-              <input
-                autoFocus={i === 0}
-                value={values[p.name] ?? ''}
-                onChange={e => onChangeValue(p.name, e.target.value)}
-                placeholder={p.example || p.description || ''}
-                title={p.description || undefined}
-                className="flex-1 min-w-0 h-7 px-2 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent placeholder:text-ide-text-muted/50"
-              />
-            </div>
-          ))}
-          <div className="flex items-center justify-end gap-1.5 pt-0.5">
-            <button
-              onClick={onCancelExecute}
-              className="h-7 px-2 rounded-md text-[11px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
-            >
-              {t('Cancel')}
-            </button>
-            <button
-              onClick={() => onSendExecute(values)}
-              className="bot-btn-accent h-7 px-2.5 rounded-lg text-[11px] font-medium flex items-center gap-1"
-            >
-              <Play size={11} />{t('Execute')}
-            </button>
-          </div>
-        </div>
-      )}
 
       {menuOpen && menuPos && createPortal(
         <div
@@ -200,19 +147,9 @@ function FieldLabel({ children }: { children: ReactNode }) {
   return <div className="mb-1 text-xs font-medium text-ide-text-muted">{children}</div>
 }
 
-interface ParamDraft {
-  name: string
-  description: string
-  example: string
-}
-
 interface StepDraft {
   tool: string
   action: string
-}
-
-function initialParams(pb?: BrowserPlaybook): ParamDraft[] {
-  return (pb?.params || []).map(p => ({ name: p.name, description: p.description || '', example: p.example || '' }))
 }
 
 function initialSteps(pb?: BrowserPlaybook): StepDraft[] {
@@ -231,16 +168,9 @@ function PlaybookEditor({ botId, playbook, onSaved, onClose, onExecute }: {
   const [name, setName] = useState(playbook?.name || '')
   const [site, setSite] = useState(playbook?.site || '')
   const [summary, setSummary] = useState(playbook?.summary || '')
-  const [params, setParams] = useState<ParamDraft[]>(() => initialParams(playbook))
   const [steps, setSteps] = useState<StepDraft[]>(() => initialSteps(playbook))
   const [notes, setNotes] = useState(playbook?.notes || '')
   const [saving, setSaving] = useState(false)
-
-  const updateParam = (i: number, patch: Partial<ParamDraft>) => {
-    setParams(prev => prev.map((p, idx) => idx === i ? { ...p, ...patch } : p))
-  }
-  const removeParam = (i: number) => setParams(prev => prev.filter((_, idx) => idx !== i))
-  const addParam = () => setParams(prev => [...prev, { name: '', description: '', example: '' }])
 
   const updateStep = (i: number, patch: Partial<StepDraft>) => {
     setSteps(prev => prev.map((s, idx) => idx === i ? { ...s, ...patch } : s))
@@ -257,11 +187,6 @@ function PlaybookEditor({ botId, playbook, onSaved, onClose, onExecute }: {
       name: name.trim(),
       site: site.trim(),
       summary: summary.trim(),
-      params: params.filter(p => p.name.trim()).map(p => ({
-        name: p.name.trim(),
-        ...(p.description.trim() ? { description: p.description.trim() } : {}),
-        ...(p.example.trim() ? { example: p.example.trim() } : {}),
-      })),
       steps: steps.filter(s => s.action.trim()).map(s => ({
         ...(s.tool.trim() ? { tool: s.tool.trim() } : {}),
         action: s.action.trim(),
@@ -345,55 +270,6 @@ function PlaybookEditor({ botId, playbook, onSaved, onClose, onExecute }: {
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <FieldLabel>{t('Parameters')}</FieldLabel>
-              <button
-                type="button"
-                onClick={addParam}
-                className="flex items-center gap-1 h-6 px-2 rounded-md text-[11px] text-ide-accent hover:bg-ide-accent/10 transition-colors"
-              >
-                <Plus size={11} />{t('Add parameter')}
-              </button>
-            </div>
-            <div className="space-y-1.5">
-              {params.map((p, i) => (
-                <div key={i} className="rounded-lg border border-ide-border bg-ide-bg/40 p-2 space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      value={p.name}
-                      onChange={e => updateParam(i, { name: e.target.value })}
-                      placeholder={t('Parameter name')}
-                      className="flex-1 min-w-0 h-8 px-2 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeParam(i)}
-                      title={t('Remove')}
-                      className="shrink-0 w-6 h-6 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-danger hover:bg-ide-danger/10 transition-colors"
-                    >
-                      <X size={11} />
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      value={p.description}
-                      onChange={e => updateParam(i, { description: e.target.value })}
-                      placeholder={t('Description (optional)')}
-                      className="flex-1 min-w-0 h-8 px-2 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent"
-                    />
-                    <input
-                      value={p.example}
-                      onChange={e => updateParam(i, { example: e.target.value })}
-                      placeholder={t('Example (optional)')}
-                      className="flex-1 min-w-0 h-8 px-2 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1">
               <FieldLabel>{t('Steps')}</FieldLabel>
               <button
                 type="button"
@@ -420,7 +296,7 @@ function PlaybookEditor({ botId, playbook, onSaved, onClose, onExecute }: {
                   <input
                     value={s.action}
                     onChange={e => updateStep(i, { action: e.target.value })}
-                    placeholder={t('Step description, e.g. click "Submit" or fill {orderNo}')}
+                    placeholder={t('Step description, e.g. click "Submit"')}
                     className="flex-1 min-w-0 h-8 px-2 rounded-md bg-ide-bg border border-ide-border text-xs text-ide-text outline-none focus:border-ide-accent placeholder:text-ide-text-muted/50"
                   />
                   <button
@@ -492,8 +368,6 @@ export function BrowserPlaybookPanel({ bot, onEdit, onRestart }: {
   const [playbooks, setPlaybooks] = useState<BrowserPlaybook[]>([])
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<{ playbook?: BrowserPlaybook } | null>(null)
-  const [executingId, setExecutingId] = useState<string | null>(null)
-  const [execValues, setExecValues] = useState<Record<string, string>>({})
   const [summarized, setSummarized] = useState(false)
   const KindIcon = BOT_KIND_ICONS[bot.kind]
 
@@ -502,8 +376,6 @@ export function BrowserPlaybookPanel({ bot, onEdit, onRestart }: {
     setPlaybooks([])
     setQuery('')
     setEditing(null)
-    setExecutingId(null)
-    setExecValues({})
     setSummarized(false)
     const load = () => {
       window.api.bot.playbooks(bot.id)
@@ -518,19 +390,8 @@ export function BrowserPlaybookPanel({ bot, onEdit, onRestart }: {
     }
   }, [bot.id])
 
-  const sendRun = (pb: BrowserPlaybook, values: Record<string, string>) => {
-    sendBotPlaybookPrompt(bot.id, buildRunPrompt(pb, values), pb.name)
-    setExecutingId(null)
-    setExecValues({})
-  }
-
   const executePlaybook = (pb: BrowserPlaybook) => {
-    if (!pb.params.length) {
-      sendRun(pb, {})
-      return
-    }
-    setExecutingId(pb.id)
-    setExecValues({})
+    sendBotPlaybookPrompt(bot.id, buildRunPrompt(pb), pb.name)
   }
 
   const executeFromEditor = (pb: BrowserPlaybook) => {
@@ -550,7 +411,6 @@ export function BrowserPlaybookPanel({ bot, onEdit, onRestart }: {
     if (!q) return playbooks
     return playbooks.filter(p => [
       p.name, p.site, p.summary || '', p.notes || '',
-      ...p.params.map(x => `${x.name} ${x.description || ''} ${x.example || ''}`),
       ...p.steps.map(x => `${x.tool || ''} ${x.action}`),
     ].some(s => s.toLowerCase().includes(q)))
   }, [playbooks, query])
@@ -653,12 +513,7 @@ export function BrowserPlaybookPanel({ bot, onEdit, onRestart }: {
                 <PlaybookCard
                   key={pb.id}
                   pb={pb}
-                  executing={executingId === pb.id}
-                  values={execValues}
-                  onChangeValue={(name, value) => setExecValues(prev => ({ ...prev, [name]: value }))}
-                  onStartExecute={() => executePlaybook(pb)}
-                  onCancelExecute={() => { setExecutingId(null); setExecValues({}) }}
-                  onSendExecute={values => sendRun(pb, values)}
+                  onExecute={() => executePlaybook(pb)}
                   onEdit={() => setEditing({ playbook: pb })}
                   onDelete={() => { void window.api.bot.deletePlaybook(bot.id, pb.id).then(setPlaybooks) }}
                 />

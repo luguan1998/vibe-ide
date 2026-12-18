@@ -2,7 +2,7 @@ import { BrowserWindow } from 'electron'
 import { randomBytes } from 'crypto'
 import { mkdir, readFile, writeFile } from 'fs/promises'
 import { join } from 'path'
-import { IPC_CHANNELS, type BrowserPlaybook, type BrowserPlaybookInput, type BrowserPlaybookParam, type BrowserPlaybookStep } from '../shared/types'
+import { IPC_CHANNELS, type BrowserPlaybook, type BrowserPlaybookInput, type BrowserPlaybookStep } from '../shared/types'
 import { botMemoryDir } from './bot-memory'
 
 const INDEX_MAX_CHARS = 6000
@@ -33,19 +33,6 @@ function notifyBrowserPlaybooksChanged(botId: string): void {
   }
 }
 
-function cleanParams(raw: unknown): BrowserPlaybookParam[] {
-  if (!Array.isArray(raw)) return []
-  const out: BrowserPlaybookParam[] = []
-  for (const p of raw) {
-    const name = String(p?.name ?? '').trim()
-    if (!name) continue
-    const description = String(p?.description ?? '').trim()
-    const example = String(p?.example ?? '').trim()
-    out.push({ name, ...(description ? { description } : {}), ...(example ? { example } : {}) })
-  }
-  return out
-}
-
 function cleanSteps(raw: unknown): BrowserPlaybookStep[] {
   if (!Array.isArray(raw)) return []
   const out: BrowserPlaybookStep[] = []
@@ -62,7 +49,6 @@ export async function saveBrowserPlaybook(botId: string, input: BrowserPlaybookI
   const playbooks = await loadBrowserPlaybooks(botId)
   const name = String(input.name ?? '').trim()
   const site = String(input.site ?? '').trim()
-  const params = cleanParams(input.params)
   const steps = cleanSteps(input.steps)
   const notes = String(input.notes ?? '').trim() || undefined
   const summary = String(input.summary ?? '').trim() || undefined
@@ -71,7 +57,7 @@ export async function saveBrowserPlaybook(botId: string, input: BrowserPlaybookI
   const idx = input.id ? playbooks.findIndex(p => p.id === input.id) : -1
   let entry: BrowserPlaybook
   if (idx >= 0) {
-    entry = { ...playbooks[idx], name, site, summary, params, steps, notes, updatedAt: now }
+    entry = { ...playbooks[idx], name, site, summary, steps, notes, updatedAt: now }
     playbooks[idx] = entry
   } else {
     entry = {
@@ -79,7 +65,6 @@ export async function saveBrowserPlaybook(botId: string, input: BrowserPlaybookI
       name,
       site,
       ...(summary ? { summary } : {}),
-      params,
       steps,
       ...(notes ? { notes } : {}),
       updatedAt: now,
@@ -101,15 +86,9 @@ export async function deleteBrowserPlaybook(botId: string, id: string): Promise<
   return next
 }
 
-function paramSummary(p: BrowserPlaybookParam): string {
-  const extras = [p.description, p.example ? `示例: ${p.example}` : ''].filter(Boolean).join('; ')
-  return extras ? `${p.name}（${extras}）` : p.name
-}
-
 export function renderBrowserPlaybook(pb: BrowserPlaybook): string {
   const lines = [`### ${pb.name} [${pb.id}]`, `站点: ${pb.site}`]
   if (pb.summary) lines.push(`适用: ${pb.summary}`)
-  if (pb.params.length) lines.push(`参数: ${pb.params.map(paramSummary).join('；')}`)
   lines.push('步骤:')
   pb.steps.forEach((s, i) => lines.push(`${i + 1}. ${s.tool ? `[${s.tool}] ` : ''}${s.action}`))
   if (pb.notes) lines.push(`注意事项: ${pb.notes.replace(/\n/g, '\n  ')}`)
@@ -123,9 +102,8 @@ export function renderBrowserPlaybookIndex(playbooks: BrowserPlaybook[]): string
   let used = 0
   let omitted = 0
   for (const pb of sorted) {
-    const params = pb.params.length ? ` | 参数: ${pb.params.map(p => p.name).join(', ')}` : ''
     const summary = pb.summary ? ` | ${pb.summary}` : ''
-    const line = `- ${pb.name} [${pb.id}] | 站点: ${pb.site}${params}${summary}`
+    const line = `- ${pb.name} [${pb.id}] | 站点: ${pb.site}${summary}`
     if (lines.length && used + line.length > INDEX_MAX_CHARS) {
       omitted++
       continue
@@ -189,7 +167,7 @@ export async function browserPlaybookHint(sessionId: string, url: string): Promi
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, HINT_MAX_PLAYBOOKS)
   if (!matches.length) return ''
-  let out = `[自动化记忆] 当前页面命中 ${matches.length} 条已保存的 playbook，可直接参考执行（步骤中的 {参数} 需替换为实际值；若步骤与当前页面不符，以页面实际为准）：\n\n${matches.map(renderBrowserPlaybook).join('\n\n')}`
+  let out = `[自动化记忆] 当前页面命中 ${matches.length} 条已保存的 playbook，可直接参考执行（若步骤与当前页面不符，以页面实际为准）：\n\n${matches.map(renderBrowserPlaybook).join('\n\n')}`
   if (out.length > HINT_MAX_CHARS) out = `${out.slice(0, HINT_MAX_CHARS)}\n…(truncated)`
   return out
 }
