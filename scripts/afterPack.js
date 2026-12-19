@@ -73,18 +73,4 @@ exports.default = async function (context) {
       }
     }
   }
-
-  // tesseract.js-core ships 4 WASM variants — only tesseract-core.* is needed
-  const tessCoreDir = path.join(appDir, 'resources', 'app.asar.unpacked', 'node_modules', 'tesseract.js-core')
-  if (fs.existsSync(tessCoreDir)) {
-    for (const file of fs.readdirSync(tessCoreDir)) {
-      if (
-        file.startsWith('tesseract-core-simd') ||
-        file.startsWith('tesseract-core-lstm') ||
-        file === 'tesseract-core.asm.js'
-      ) {
-        fs.unlinkSync(path.join(tessCoreDir, file))
-      }
-    }
-  }
 }

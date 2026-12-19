@@ -153,9 +153,6 @@ export const IPC_CHANNELS = {
   // Perf
   PERF_SNAPSHOT: 'perf:snapshot',
 
-  // OCR
-  OCR_RECOGNIZE: 'ocr:recognize',
-
   // Voice input (sherpa-onnx sidecar)
   VOICE_INFO: 'voice:info',
   VOICE_ENSURE_SERVER: 'voice:ensureServer',

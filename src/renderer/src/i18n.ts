@@ -591,8 +591,6 @@ const ZH_MAP: Record<string, string> = {
   'Plugin Name': '插件包名',
   'Restarting...': '重启中...',
   'Done': '完成',
-  'OCR Image to Text': '图片OCR转文字',
-  'Drag image or Ctrl+V to extract text from images and paste into terminal': '拖入图片或 Ctrl+V 将图片文字识别并粘贴到终端',
   'Force DOM Renderer': '强制 DOM 渲染',
   'Disable WebGL terminal renderer, fall back to DOM/canvas. Restart terminal session to take effect.': '回退到 DOM 渲染（可以解决字体发虚问题）, 更稳定但cpu占用高。需新建终端 session 生效',
   'Configure MCP': '配置 MCP',

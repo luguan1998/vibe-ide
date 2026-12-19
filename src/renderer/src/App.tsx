@@ -218,9 +218,6 @@ declare global {
         setScopes: (cwds: string[]) => Promise<{ ok: boolean }>
         createCompileDb: (args: import('@shared/types').LspCreateDbArgs) => Promise<import('@shared/types').LspCreateDbResult>
       }
-      ocr: {
-        recognize: (input: string | { buffer: Uint8Array; name: string }) => Promise<string>
-      }
       voice: {
         info: (refresh?: boolean) => Promise<import('@shared/types').VoiceInfo>
         ensureServer: () => Promise<import('@shared/types').VoiceServerResult>
@@ -992,9 +989,6 @@ export default function App() {
   const [showAppInfo, setShowAppInfo] = useState(() => {
     try { return localStorage.getItem('vibe-ide-app-info-row') !== 'false' } catch { return true }
   })
-  const [ocrEnabled, setOcrEnabled] = useState(() => {
-    try { return localStorage.getItem('vibe-ide-ocr-enabled') === '1' } catch { return false }
-  })
   const [forceDomRenderer, setForceDomRenderer] = useState(() => {
     try { return localStorage.getItem('vibe-ide-force-dom-renderer') === '1' } catch { return false }
   })
@@ -1260,9 +1254,6 @@ export default function App() {
   React.useEffect(() => {
     try { localStorage.setItem('vibe-ide-word-wrap', String(wordWrap)) } catch {}
   }, [wordWrap])
-  React.useEffect(() => {
-    try { localStorage.setItem('vibe-ide-ocr-enabled', ocrEnabled ? '1' : '0') } catch {}
-  }, [ocrEnabled])
   React.useEffect(() => {
     try { localStorage.setItem('vibe-ide-force-dom-renderer', forceDomRenderer ? '1' : '0') } catch {}
   }, [forceDomRenderer])
@@ -4230,8 +4221,6 @@ export default function App() {
             onSetLspMultiDef={setLspMultiDef}
             lspIdleKill={lspIdleKill}
             onToggleLspIdleKill={setLspIdleKill}
-            ocrEnabled={ocrEnabled}
-            onToggleOcrEnabled={setOcrEnabled}
             forceDomRenderer={forceDomRenderer}
             onToggleForceDomRenderer={setForceDomRenderer}
             inlineDiff={inlineDiff}
@@ -4427,18 +4416,18 @@ export default function App() {
                     ) : twinId ? (
                       <>
                         <div className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ flexGrow: splitRatios[session.id] ?? 0.5, flexBasis: 0 }}>
-                          <TerminalView ref={(node) => { if (node) terminalRefs.current[session.id] = node }} sessionId={session.id} sessionName={session.name} sessionCwd={session.cwd} onOpenFile={handleOpenFileFromTerminal} onCommand={onCommandForSession(session.id)} showHeader={false} fontSize={terminalFontSize} fontFamily={termFontFamily} isActive={isActive} ocrEnabled={ocrEnabled} newlineShortcut={getShortcuts()['terminal.newline']} pageDownShortcut={getShortcuts()['terminal.pageDown']} pageUpShortcut={getShortcuts()['terminal.pageUp']} onAgentStatusChange={handleAgentStatusChange} onProgramStatus={handleProgramStatusChange} onOscTitle={handleOscTitleChange} />
+                          <TerminalView ref={(node) => { if (node) terminalRefs.current[session.id] = node }} sessionId={session.id} sessionName={session.name} sessionCwd={session.cwd} onOpenFile={handleOpenFileFromTerminal} onCommand={onCommandForSession(session.id)} showHeader={false} fontSize={terminalFontSize} fontFamily={termFontFamily} isActive={isActive} newlineShortcut={getShortcuts()['terminal.newline']} pageDownShortcut={getShortcuts()['terminal.pageDown']} pageUpShortcut={getShortcuts()['terminal.pageUp']} onAgentStatusChange={handleAgentStatusChange} onProgramStatus={handleProgramStatusChange} onOscTitle={handleOscTitleChange} />
                         </div>
                         <div
                           className="shrink-0 h-1 cursor-ns-resize bg-ide-border hover:bg-ide-accent/60 transition-colors"
                           onMouseDown={(e) => startSplitDrag(e, session.id)}
                         />
                         <div className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ flexGrow: 1 - (splitRatios[session.id] ?? 0.5), flexBasis: 0 }}>
-                          <TerminalView ref={(node) => { if (node) terminalRefs.current[twinId] = node }} sessionId={twinId} sessionCwd={session.cwd} onOpenFile={handleOpenFileFromTerminal} showHeader={false} fontSize={terminalFontSize} fontFamily={termFontFamily} isActive={isActive} ocrEnabled={ocrEnabled} newlineShortcut={getShortcuts()['terminal.newline']} pageDownShortcut={getShortcuts()['terminal.pageDown']} pageUpShortcut={getShortcuts()['terminal.pageUp']} />
+                          <TerminalView ref={(node) => { if (node) terminalRefs.current[twinId] = node }} sessionId={twinId} sessionCwd={session.cwd} onOpenFile={handleOpenFileFromTerminal} showHeader={false} fontSize={terminalFontSize} fontFamily={termFontFamily} isActive={isActive} newlineShortcut={getShortcuts()['terminal.newline']} pageDownShortcut={getShortcuts()['terminal.pageDown']} pageUpShortcut={getShortcuts()['terminal.pageUp']} />
                         </div>
                       </>
                     ) : (
-                      <TerminalView ref={(node) => { if (node) terminalRefs.current[session.id] = node }} sessionId={session.id} sessionName={session.name} sessionCwd={session.cwd} onOpenFile={handleOpenFileFromTerminal} onCommand={onCommandForSession(session.id)} showHeader={false} fontSize={terminalFontSize} fontFamily={termFontFamily} isActive={isActive} ocrEnabled={ocrEnabled} newlineShortcut={getShortcuts()['terminal.newline']} pageDownShortcut={getShortcuts()['terminal.pageDown']} pageUpShortcut={getShortcuts()['terminal.pageUp']} onAgentStatusChange={handleAgentStatusChange} onProgramStatus={handleProgramStatusChange} onOscTitle={handleOscTitleChange} />
+                      <TerminalView ref={(node) => { if (node) terminalRefs.current[session.id] = node }} sessionId={session.id} sessionName={session.name} sessionCwd={session.cwd} onOpenFile={handleOpenFileFromTerminal} onCommand={onCommandForSession(session.id)} showHeader={false} fontSize={terminalFontSize} fontFamily={termFontFamily} isActive={isActive} newlineShortcut={getShortcuts()['terminal.newline']} pageDownShortcut={getShortcuts()['terminal.pageDown']} pageUpShortcut={getShortcuts()['terminal.pageUp']} onAgentStatusChange={handleAgentStatusChange} onProgramStatus={handleProgramStatusChange} onOscTitle={handleOscTitleChange} />
                     )}
                   </div>
                 )

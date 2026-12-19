@@ -29,7 +29,6 @@ import { registerFileHandlers } from './file'
 import { registerSearchHandlers } from './search'
 import { registerCodeGraphHandlers, closeCodeGraph } from './codegraph'
 import { registerLspHandlers, cleanupLsp } from './lsp'
-import { recognizeImage, terminateOcrWorker } from './ocr'
 import { registerVoiceHandlers, stopVoiceServer, setVoiceMainWindow } from './voice'
 import { registerPetWindowHandlers } from './pet-window'
 import { IPC_CHANNELS } from '../shared/types'
@@ -578,14 +577,6 @@ app.whenReady().then(() => {
     }
   })
 
-  // OCR — recognize text from image path or buffer
-  ipcMain.handle(IPC_CHANNELS.OCR_RECOGNIZE, (_event, input: string | { buffer: Uint8Array; name: string }) => {
-    if (typeof input === 'string') {
-      return recognizeImage(input)
-    }
-    return recognizeImage(input.buffer)
-  })
-
   // Perf snapshot — returns per-process memory + CPU usage
   ipcMain.handle(IPC_CHANNELS.PERF_SNAPSHOT, () => ({
     memory: process.memoryUsage(),
@@ -608,7 +599,6 @@ function cleanupAndExit(): void {
   stopWatching()
   closeCodeGraph()
   cleanupLsp()
-  terminateOcrWorker()
   stopVoiceServer()
 }
 

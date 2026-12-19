@@ -229,12 +229,6 @@ const api = {
       ipcRenderer.send(IPC_CHANNELS.TITLE_BAR_UPDATE, options)
   },
 
-  // OCR
-  ocr: {
-    recognize: (input: string | { buffer: Uint8Array; name: string }) =>
-      ipcRenderer.invoke(IPC_CHANNELS.OCR_RECOGNIZE, input) as Promise<string>
-  },
-
   voice: {
     info: (refresh?: boolean) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_INFO, refresh) as Promise<import('../shared/types').VoiceInfo>,
     ensureServer: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_ENSURE_SERVER) as Promise<import('../shared/types').VoiceServerResult>,

@@ -157,7 +157,6 @@ Vibe IDE’s center area has three core usage modes — **Terminal**, **Claude G
 - **Skills / Memory** — manage Claude skills and per-project memory (`memory/MEMORY.md`) from the Nga toolbox
 - **Beads** — turn any photo into perler bead pixel art, with editable color blocks and PNG export
 - Mini-games: 2048, Sandspiel (falling sand), Balatro (poker roguelike), Vampire Survivors
-- **OCR** — Tesseract.js (chi_sim + eng) on images / screenshots
 - **i18n** — Chinese / English
 - **Filesystem watcher** — live refresh on cwd changes
 - **Crash log** — lifecycle / crash logging for diagnostics
@@ -182,7 +181,6 @@ Vibe IDE’s center area has three core usage modes — **Terminal**, **Claude G
 | **Markdown** | react-markdown + remark-gfm + mermaid |
 | **Spreadsheet** | papaparse + read-excel-file |
 | **File clipboard** | clipboard-files (native) |
-| **OCR** | tesseract.js |
 | **Encoding** | jschardet + iconv-lite |
 | **Icons** | lucide-react |
 | **Packaging** | electron-builder |
@@ -358,7 +356,6 @@ src/
 │   ├── computer-use.ts            # Desktop control MCP (screenshot, mouse, keyboard)
 │   ├── pet-window.ts              # Dedicated transparent always-on-top pet window
 │   ├── snippets.ts                # CSS snippets read/write/broadcast/capture
-│   ├── ocr.ts                     # Tesseract.js OCR
 │   ├── lifecycle-log.ts           # Crash / lifecycle logging
 │   └── watcher.ts                 # Filesystem watcher
 ├── relay/                         # Node relay deployed to SSH remote hosts
@@ -454,7 +451,6 @@ resources/                         # MCP helpers (bot / browser / computer-use, 
 - [Claude Code](https://github.com/anthropics/claude-code)
 - [dagre](https://github.com/dagrejs/dagre)
 - [mermaid](https://github.com/mermaid-js/mermaid)
-- [tesseract.js](https://github.com/naptha/tesseract.js)
 - [ssh2](https://github.com/mscdex/ssh2)
 
 ---

@@ -157,7 +157,6 @@ Vibe IDE 的中间栏有三种核心使用方式 —— **终端（Terminal）**
 - **Skills / Memory** — 在 Nga 工具箱中管理 Claude 技能与项目记忆（`memory/MEMORY.md`）
 - **Beads** — 把任意照片转成拼豆像素画，支持编辑色块与导出 PNG
 - 小游戏：2048、Sandspiel（落沙模拟）、Balatro（扑克 Roguelike）、Vampire Survivors
-- **OCR** — Tesseract.js（chi_sim + eng），识别图片/截图
 - **i18n** — 中文 / 英文
 - **文件系统监听** — cwd 变更实时刷新
 - **崩溃日志** — 记录生命周期/崩溃信息用于诊断
@@ -182,7 +181,6 @@ Vibe IDE 的中间栏有三种核心使用方式 —— **终端（Terminal）**
 | **Markdown** | react-markdown + remark-gfm + mermaid |
 | **表格** | papaparse + read-excel-file |
 | **文件剪贴板** | clipboard-files（原生模块） |
-| **OCR** | tesseract.js |
 | **编码** | jschardet + iconv-lite |
 | **图标** | lucide-react |
 | **打包** | electron-builder |
@@ -343,7 +341,6 @@ src/
 │   ├── computer-use.ts            # 桌面控制 MCP（截图、鼠标、键盘）
 │   ├── pet-window.ts              # 独立透明置顶宠物窗口
 │   ├── snippets.ts                # CSS 片段读写/广播/截图
-│   ├── ocr.ts                     # Tesseract.js OCR
 │   ├── lifecycle-log.ts           # 生命周期 / 崩溃日志
 │   └── watcher.ts                 # 文件系统监听
 ├── relay/                         # 部署到 SSH 远端的 Node relay
@@ -439,7 +436,6 @@ resources/                         # MCP 辅助脚本（bot / browser / computer
 - [Claude Code](https://github.com/anthropics/claude-code)
 - [dagre](https://github.com/dagrejs/dagre)
 - [mermaid](https://github.com/mermaid-js/mermaid)
-- [tesseract.js](https://github.com/naptha/tesseract.js)
 - [ssh2](https://github.com/mscdex/ssh2)
 
 ---

@@ -133,9 +133,6 @@
     "nodeGypRebuild": false,
     "npmRebuild": false,
     "asarUnpack": [
-      "node_modules/tesseract.js/**",
-      "node_modules/tesseract.js-core/**",
-      "node_modules/@tesseract.js-data/**",
       "node_modules/pyright/**",
       "node_modules/typescript/**",
       "node_modules/typescript-language-server/**",
@@ -146,8 +143,6 @@
   "dependencies": {
     "@electron-toolkit/utils": "^3.0.0",
     "@monaco-editor/react": "^4.6.0",
-    "@tesseract.js-data/chi_sim": "^1.0.0",
-    "@tesseract.js-data/eng": "^1.0.0",
     "@types/dagre": "^0.7.54",
     "@xterm/addon-clipboard": "^0.3.0-beta.290",
     "@xterm/addon-fit": "^0.12.0-beta.290",
@@ -174,7 +169,6 @@
     "remark-parse": "^11.0.0",
     "simple-git": "^3.27.0",
     "ssh2": "^1.17.0",
-    "tesseract.js": "^6.0.1",
     "typescript": "^5.9.3",
     "typescript-language-server": "5.1.1",
     "unified": "^11.0.5"
@@ -202,7 +196,6 @@
     "electron": true,
     "esbuild@0.21.5": true,
     "node-pty": true,
-    "tesseract.js@6.0.1": true,
     "clipboard-files": true,
     "ssh2": true
   }

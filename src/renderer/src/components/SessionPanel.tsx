@@ -417,8 +417,6 @@ interface SessionPanelProps {
   onSetDiffSplitRatio?: (value: number) => void
   capsuleTabs?: boolean
   onToggleCapsuleTabs?: (value: boolean) => void
-  ocrEnabled?: boolean
-  onToggleOcrEnabled?: (value: boolean) => void
   forceDomRenderer?: boolean
   onToggleForceDomRenderer?: (value: boolean) => void
   focusSettingsTrigger?: number
@@ -704,8 +702,6 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   onSetLspMultiDef,
   lspIdleKill,
   onToggleLspIdleKill,
-  ocrEnabled = false,
-  onToggleOcrEnabled,
   forceDomRenderer = false,
   onToggleForceDomRenderer,
   inlineDiff = false,
@@ -2788,10 +2784,6 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
                   className="w-full px-3 py-2 text-sm font-mono bg-ide-sidebar border border-ide-border rounded text-ide-text placeholder:text-ide-text-muted/50 focus:outline-none focus:border-ide-accent/60"
                 />
               </label>
-              {onToggleOcrEnabled && (
-                <CliConfigToggle labelKey="OCR Image to Text" descKey="Drag image or Ctrl+V to extract text from images and paste into terminal"
-                  checked={ocrEnabled} onChange={onToggleOcrEnabled} />
-              )}
               {onToggleForceDomRenderer && (
                 <CliConfigToggle labelKey="Force DOM Renderer" descKey="Disable WebGL terminal renderer, fall back to DOM/canvas. Restart terminal session to take effect."
                   checked={forceDomRenderer} onChange={onToggleForceDomRenderer} />

@@ -62,7 +62,6 @@ src/
 │   ├── bot-control.ts            # main → renderer 控制请求桥
 │   ├── bot-events.ts             # 会话事件缓冲与注入
 │   ├── snippets.ts               # CSS snippets 读写/广播/截图
-│   ├── ocr.ts                    # tesseract.js 图片 OCR
 │   ├── voice.ts                  # 语音输入 sherpa-onnx sidecar（SenseVoiceSmall int8，模型放 exe 同级 models/sensevoice-small）
 │   └── …                          # 其余见 git history 命名即功能
 ├── preload/
@@ -105,7 +104,7 @@ src/
 
 ```
 
-**IPC 频道**（`src/shared/types.ts`，preload 暴露 17 命名空间：terminal/git/file/claudeConfig/workspace/search/theme/ocr/snippets/pet/perf/system/code/ai/bot/voice）：
+**IPC 频道**（`src/shared/types.ts`，preload 暴露 17 命名空间：terminal/git/file/claudeConfig/workspace/search/theme/snippets/pet/perf/system/code/ai/bot/voice）：
 - **pty**：create/write/resize/rename/close/getShells/refreshEnv/data/exit
 - **git**：setWorkspace/status/log/lineLog/graph/diff/add/reset/commit/amend/branches/checkout/applyBranch/stash/push/init/show/showFile/diffCommitFile/worktree/deleteBranch/setFilterRules/discard
 - **file**：read/write/readEncoding/writeEncoding/list/tree/delete/rename/createDir/openExplorer/copy/move/getDrives/find/searchByName + `fs:changed` 推送
@@ -113,10 +112,10 @@ src/
 - **code**：setWorkspace/init/searchNodes/getCallers/getCallees/isIndexing/progress/cancelInit/getStats/installMcp/findRelevantContext/explore/setEnabled/checkAvailable
 - **ai**：create/send/cancel/forceStop/destroy/checkAvailable/会话管理（list/load/delete/search，按 dir 与按 session 两套）/permissionResponse/planExecute/setPermissionMode/setModel/setContextWindow/resolveConfigDir/revert/fork/reply（init/stop/read/reply 桌宠气泡）+ 推送 streamToken/message/progress/permission/ready/modelChanged/error/fileChange
 - **bot**：control/controlReply（main → renderer 创建/续聊/关闭会话）；snippets:changed 推送
-- **pet**：list/setActive/delete/changed；杂项：claudeConfig:dir、titlebar:update、font:adjust/list、focus:settings、startup:openPath、perf:snapshot、ocr:recognize、app:version、snippets:load/toggle
+- **pet**：list/setActive/delete/changed；杂项：claudeConfig:dir、titlebar:update、font:adjust/list、focus:settings、startup:openPath、perf:snapshot、app:version、snippets:load/toggle
 - **voice**：info/ensureServer/openModelDir；main 按需 spawn `sherpa-onnx-offline-websocket-server`（随机端口，二进制由 `scripts/prepare-sherpa.mjs` 下载到 `resources/sherpa-onnx/`），renderer 录 16k PCM → ws → 插入光标处（input/textarea/contenteditable/Monaco/xterm），快捷键 `voice.input` 默认 Ctrl+Space
 
-**关键依赖：** `node-pty`（external from Rollup）、`@xterm/xterm`、`@monaco-editor/react`、`simple-git`、`tesseract.js`（OCR，语言数据随 `@tesseract.js-data/*` 走 asarUnpack）、`iconv-lite`/`jschardet`（编码）、`pyright`/`typescript`/`typescript-language-server`（LSP，按路径解析）。搜索用系统 `rg`（PATH），无则回落 Node.js 实现；pi 后端走全局安装的 `pi` CLI，无本地依赖
+**关键依赖：** `node-pty`（external from Rollup）、`@xterm/xterm`、`@monaco-editor/react`、`simple-git`、`iconv-lite`/`jschardet`（编码）、`pyright`/`typescript`/`typescript-language-server`（LSP，按路径解析）。搜索用系统 `rg`（PATH），无则回落 Node.js 实现；pi 后端走全局安装的 `pi` CLI，无本地依赖
 - 渲染层：`@xterm/xterm` + addons（fit/webgl/search/clipboard/unicode-graphemes/web-links）、`@monaco-editor/react`、`react-markdown` + `remark-gfm`（AI 消息渲染，代码块走 Monaco 高亮）、`mermaid` + `dagre`（调用图/流程图）、`lucide-react`
 - **终端背景图 (`--terminal-bg-image`)**：xterm.js >= 6.1.0-beta 已修复 CSS 黑底 + WebGL 透明问题（`.xterm:not(.allow-transparency) .xterm-viewport` 条件化 + PR #5561）。背景图 CSS 变量由主进程 `resolveCssUrls()` 将 `url()` 转 base64 以绕过 dev 模式跨域。详见 `terminal-bg-image` 记忆
 - **xterm 自绘滚动条**：xterm.js 6.x 使用自定义 DOM 滚动条（`.xterm-scrollable-element > .xterm-scrollbar > .xterm-slider`），而非浏览器原生滚动条。`::-webkit-scrollbar-*` 伪元素对其无效。xterm 运行时动态注入 `<style>` 设置 `.xterm-slider` 的 `background`，snippets CSS 需 `!important` 覆盖。原生 `.xterm-viewport` 滚动条应 `display: none` 隐藏，否则底部会露出多余轨道空隙
