@@ -418,6 +418,21 @@ function makeSnippet(text: string, terms: string[]): string {
   return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
 }
 
+export async function listBotHistoryDays(botId: string): Promise<string[]> {
+  await rollupOldStaging(botId)
+  const docs = await loadAllRecords(botId)
+  return [...new Set(docs.map(d => d.date))].sort((a, b) => b.localeCompare(a))
+}
+
+export async function getBotHistoryDay(botId: string, date: string): Promise<BotMemoryRecord[]> {
+  await rollupOldStaging(botId)
+  const docs = await loadAllRecords(botId)
+  return docs
+    .filter(d => d.date === date)
+    .sort((a, b) => a.ts - b.ts)
+    .map(d => ({ ts: d.ts, role: d.role, text: d.text }))
+}
+
 export async function searchBotMemory(botId: string, query: string, kRaw: number) {
   const q = query.trim()
   if (!q) return []

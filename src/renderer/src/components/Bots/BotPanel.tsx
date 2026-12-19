@@ -24,7 +24,7 @@ function defaultTab(bot: Bot): 'automation' | 'panel' {
   return bot.kind === 'browser' ? 'panel' : 'automation'
 }
 
-export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSession, onOpenFile, onEdit, onRestart, onReloadBot }: {
+export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSession, onOpenFile, onEdit, onRestart }: {
   bot: Bot
   sessions: SessionTab[]
   agentStatus: Record<string, 'running' | 'idle' | 'warn'>
@@ -33,7 +33,6 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'auto' | 'edit' | 'diff' | 'text') => void
   onEdit: () => void
   onRestart: () => void
-  onReloadBot?: () => void
 }) {
   const { t } = useI18n()
   const waits = useBotWaits(bot.id)
@@ -74,7 +73,7 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
 
       <div className="bot-panel-card flex-1 min-h-0 mx-1 mb-1.5 bg-ide-sidebar border border-ide-border rounded-xl overflow-hidden flex flex-col right-panel__content">
         {tab === 'automation' ? (
-          <BotAutomationPanel bot={bot} sessions={sessions} onOpenFile={onOpenFile} onReloadBot={onReloadBot} />
+          <BotAutomationPanel bot={bot} sessions={sessions} onOpenFile={onOpenFile} onRestart={onRestart} />
         ) : bot.kind === 'browser' ? (
           <BrowserPlaybookPanel bot={bot} onEdit={onEdit} onRestart={onRestart} />
         ) : bot.kind === 'dispatch' ? (

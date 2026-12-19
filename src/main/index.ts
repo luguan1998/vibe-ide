@@ -18,7 +18,7 @@ import { registerBotControl } from './bot-control'
 import { registerBotEvents } from './bot-events'
 import { registerBotMailbox, stopBotMailbox } from './bot-mailbox'
 import { writeBotConfig, removeBotConfig, registerBotReplyHandler } from './bot-tools'
-import { ensureBotMemoryFile } from './bot-memory'
+import { ensureBotMemoryFile, listBotHistoryDays, getBotHistoryDay, searchBotMemory } from './bot-memory'
 import { loadBrowserPlaybooks, saveBrowserPlaybook, deleteBrowserPlaybook } from './browser-playbooks'
 import { buildSnippetsResult, toggleSnippet, notifySnippetsChanged, listBotAvatars } from './snippets'
 import { registerPiHistoryHandlers, registerPiConfigHandlers, resolvePiAgentDir } from './pi'
@@ -364,6 +364,9 @@ app.whenReady().then(() => {
   // Bot 头像候选：snippets/assets/avatar-* 图片，renderer 存名字/URL 后直接渲染
   ipcMain.handle(IPC_CHANNELS.BOT_AVATARS, () => listBotAvatars())
   ipcMain.handle(IPC_CHANNELS.BOT_MEMORY_FILE, (_event, botId: string) => ensureBotMemoryFile(botId))
+  ipcMain.handle(IPC_CHANNELS.BOT_HISTORY_DAYS, (_event, botId: string) => listBotHistoryDays(botId))
+  ipcMain.handle(IPC_CHANNELS.BOT_HISTORY_DAY, (_event, botId: string, date: string) => getBotHistoryDay(botId, date))
+  ipcMain.handle(IPC_CHANNELS.BOT_HISTORY_SEARCH, (_event, botId: string, query: string) => searchBotMemory(botId, query, 20))
   ipcMain.handle(IPC_CHANNELS.BOT_PLAYBOOKS_LIST, (_event, botId: string) => loadBrowserPlaybooks(botId))
   ipcMain.handle(IPC_CHANNELS.BOT_PLAYBOOKS_SAVE, async (_event, botId: string, input: any) => (await saveBrowserPlaybook(botId, input)).playbooks)
   ipcMain.handle(IPC_CHANNELS.BOT_PLAYBOOKS_DELETE, (_event, botId: string, id: string) => deleteBrowserPlaybook(botId, id))

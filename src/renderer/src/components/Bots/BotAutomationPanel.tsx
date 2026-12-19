@@ -14,11 +14,14 @@ import {
 } from '../../botAutomation'
 import type { SessionTab } from '../../sessionRestore'
 import { useI18n } from '../../i18n'
+import { useAiSession } from '../../aiStore'
 import { ModalOverlay } from '../ModalOverlay'
 import { ToolIcon } from '../AiTab/tools'
 import { Toggle } from './Toggle'
+import { BotHistorySearch } from './BotHistorySearch'
 
 const WEEKDAYS = [1, 2, 3, 4, 5]
+const REFRESH_HINT_CONTEXT_PERCENT = 60
 
 function pad(n: number): string { return String(n).padStart(2, '0') }
 
@@ -781,16 +784,19 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
   )
 }
 
-export function BotAutomationPanel({ bot, sessions, onOpenFile, onReloadBot }: {
+export function BotAutomationPanel({ bot, sessions, onOpenFile, onRestart }: {
   bot: Bot
   sessions: SessionTab[]
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'auto' | 'edit' | 'diff' | 'text') => void
-  onReloadBot?: () => void
+  onRestart?: () => void
 }) {
   const { t } = useI18n()
   const waits = useBotWaits(bot.id)
   const triggers = bot.triggers || []
   const paused = !!bot.automationPaused
+  const aiState = useAiSession(bot.id)
+  const contextPercent = aiState.contextPercent != null ? Math.round(aiState.contextPercent) : null
+  const recommendRefresh = contextPercent != null && contextPercent >= REFRESH_HINT_CONTEXT_PERCENT
   const [editing, setEditing] = useState<{ trigger?: BotTrigger; wait?: BotWait } | null>(null)
   const [mailbox, setMailbox] = useState<BotMailboxInfo | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -905,6 +911,7 @@ export function BotAutomationPanel({ bot, sessions, onOpenFile, onReloadBot }: {
             <Sparkles size={12} />{t('Add daily dream')}
           </button>
         )}
+        <BotHistorySearch key={bot.id} botId={bot.id} />
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => { void openMemoryFile() }}
@@ -914,11 +921,19 @@ export function BotAutomationPanel({ bot, sessions, onOpenFile, onReloadBot }: {
             <Brain size={12} />{t('Memory')}
           </button>
           <button
-            onClick={() => onReloadBot?.()}
-            title={t('Restart bot and reload memory')}
-            className="flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg border border-ide-border bg-ide-bg/40 text-[11px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+            onClick={() => onRestart?.()}
+            title={recommendRefresh
+              ? t('Context {n}% used · History is archived · Start a fresh conversation').replace('{n}', String(contextPercent))
+              : t('New conversation')}
+            className={`flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg text-[11px] transition-colors ${
+              recommendRefresh
+                ? 'bot-btn-accent font-medium'
+                : 'border border-ide-border bg-ide-bg/40 text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'
+            }`}
           >
-            <RefreshCw size={12} />{t('Restart bot')}
+            <RefreshCw size={12} className="shrink-0" />
+            <span className="truncate">{recommendRefresh ? t('Refresh now') : t('New conversation')}</span>
+            {recommendRefresh && <span className="shrink-0 tabular-nums opacity-70">{contextPercent}%</span>}
           </button>
         </div>
       </div>

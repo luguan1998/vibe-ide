@@ -227,6 +227,9 @@ export const IPC_CHANNELS = {
   BOT_MAILBOX_INFO: 'bot:mailboxInfo',     // invoke: webhook endpoint info
   BOT_AVATARS: 'bot:avatars',              // invoke: snippets/assets/avatar-* image list
   BOT_MEMORY_FILE: 'bot:memoryFile',       // invoke: ensure & return bot MEMORY.md path
+  BOT_HISTORY_DAYS: 'bot:historyDays',     // invoke: archived history days for a bot
+  BOT_HISTORY_DAY: 'bot:historyDay',       // invoke: archived records of one day
+  BOT_HISTORY_SEARCH: 'bot:historySearch', // invoke: BM25 search over archived history
   BOT_PLAYBOOKS_LIST: 'bot:playbooksList', // invoke: browser bot playbooks
   BOT_PLAYBOOKS_SAVE: 'bot:playbooksSave', // invoke: create/update a playbook
   BOT_PLAYBOOKS_DELETE: 'bot:playbooksDelete', // invoke: delete a playbook
@@ -678,6 +681,23 @@ export interface BotMailboxInfo {
 export interface BotAvatarImage {
   name: string
   url: string
+}
+
+export interface BotHistoryEntry {
+  ts: number
+  role: 'user' | 'assistant'
+  text: string
+}
+
+export interface BotHistoryHit {
+  date: string
+  ts: string
+  role: 'user' | 'assistant'
+  session?: string
+  tools?: string[]
+  score: number
+  snippet: string
+  path: string
 }
 
 export interface BrowserPlaybookStep {
