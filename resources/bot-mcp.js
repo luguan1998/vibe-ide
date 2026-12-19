@@ -20,9 +20,9 @@ if (!PIPE || !TOKEN || !SESSION || !KIND) {
 const S = (props, required) => ({ type: 'object', properties: props, required: required || [], additionalProperties: false })
 
 const DISPATCH_TOOLS = [
-  { name: 'list_sessions', description: 'List every IDE session with id, name, cwd, kind, busy, waiting, botId and last activity, plus workspaces: every directory shown in the IDE left sidebar in panel order (cwd, name, sessionCount), including workspace groups that have no sessions yet. Always address sessions by id; resolve any directory the user names from workspaces/sessions cwd and never search the filesystem or guess a path.', inputSchema: S({}) },
+  { name: 'list_sessions', description: 'List every IDE session with id, name, cwd, kind, busy, waiting, botId, lastAt and createdAt (epoch ms), plus workspaces: every directory shown in the IDE left sidebar in panel order (cwd, name, sessionCount), including workspace groups that have no sessions yet. Always address sessions by id; resolve any directory the user names from workspaces/sessions cwd and never search the filesystem or guess a path. Result includes `now` (current local time); use it to make lastAt/createdAt relative.', inputSchema: S({}) },
   { name: 'read_session', description: 'Read the latest content of a session; the source is chosen automatically by session type. AI sessions (claude/pi) return the last N user turns and the latest assistant text; terminal sessions return the last N lines of raw output (ANSI stripped). limit: AI session user turns (default 5, max 20) or terminal lines (default 80, max 500).', inputSchema: S({ sessionId: { type: 'string' }, limit: { type: 'integer', minimum: 1 } }, ['sessionId']) },
-  { name: 'list_history', description: 'List historical Claude/Pi sessions for a working directory.', inputSchema: S({ cwd: { type: 'string' } }) },
+  { name: 'list_history', description: 'List historical Claude/Pi sessions for a working directory. Returns `now` (current local time).', inputSchema: S({ cwd: { type: 'string' } }) },
   { name: 'create_session', description: 'Create a new IDE session and optionally queue its first prompt. mode: claude (GUI AI, default) | pi | term. Pass a complete self-contained prompt: the new session cannot see this conversation. Set worktree: true when the task will modify the repo concurrently with other sessions, so it runs in an isolated git worktree (claude mode only).', inputSchema: S({ cwd: { type: 'string' }, mode: { type: 'string', enum: ['claude', 'pi', 'term'] }, name: { type: 'string' }, prompt: { type: 'string' }, worktree: { type: 'boolean' } }) },
   { name: 'send_to_session', description: 'Send a message to an existing AI session or write a line to a terminal session. The target is watched automatically.', inputSchema: S({ sessionId: { type: 'string' }, text: { type: 'string' } }, ['sessionId', 'text']) },
   { name: 'interrupt_session', description: 'Interrupt the current turn of an AI session, or send Ctrl+C to a terminal session.', inputSchema: S({ sessionId: { type: 'string' } }, ['sessionId']) },
@@ -51,13 +51,46 @@ const BROWSER_TOOLS = [
   { name: 'browser_playbook_save', description: 'Save a reusable browser automation playbook as a NEW entry (always creates a new one; never overwrites). ONLY call when the user explicitly asks to remember/summarize a browser workflow (e.g. clicks 「总结本次操作」 in the right panel, or says to remember the flow in chat). Describe each step by visible text/label or semantic target; never store transient snapshot refs like e12 (they expire); put pitfalls and verification steps in notes.', inputSchema: S({ name: { type: 'string', description: 'short task name' }, site: { type: 'string', description: 'domain (example.com), subdomain wildcard (*.example.com), URL prefix/glob (https://example.com/orders/*) or local path fragment' }, summary: { type: 'string', description: 'when to use this playbook' }, steps: { type: 'array', items: S({ action: { type: 'string' }, tool: { type: 'string', description: 'optional suggested browser tool, e.g. browser_click' } }, ['action']) }, notes: { type: 'string' } }, ['name', 'site', 'steps']) },
 ]
 
+const TRIGGER_TOOLS = [
+  {
+    name: 'trigger_list',
+    description: 'List this bot\'s automation triggers in the right Automation panel (id, kind, label, enabled, schedule/target, prompt, next/last run epoch ms, last status, paused state). Result includes `now`; use it for relative-time answers.',
+    inputSchema: S({}),
+  },
+  {
+    name: 'trigger_create',
+    description: 'Create an automation trigger for this bot. When it fires, `prompt` is sent to the bot as a user message, so write it as a complete, self-contained instruction in the user\'s language.\n'
+      + 'If required details are missing or ambiguous (time/frequency, what to do, which session or weekday, event name), do not guess — ask the user a short clarifying question in their language first, then create after confirmation.\n'
+      + 'For relative times ("in 10 minutes", "tomorrow", "next Monday"), call trigger_list first and compute runAt from its `now`; never guess the date.\n'
+      + 'kind: schedule (preset minutes/hours + interval, or daily/weekdays + time "HH:MM" and weekdays 0=Sun..6=Sat) | once (runAt local ISO, e.g. "2026-12-20T09:00") | session (sessionId = id or name; optional events; once default true) | external (event or "*"). Avoid duplicates; confirm the result in 1-2 lines.',
+    inputSchema: S({
+      kind: { type: 'string', enum: ['schedule', 'once', 'session', 'external'] },
+      prompt: { type: 'string', description: 'message sent to this bot when it fires' },
+      label: { type: 'string', description: 'short name (optional)' },
+      enabled: { type: 'boolean', description: 'default true' },
+      schedule: S({
+        preset: { type: 'string', enum: ['minutes', 'hours', 'daily', 'weekdays'], description: 'minutes/hours = every N; daily = every day; weekdays = weekly on chosen days' },
+        interval: { type: 'integer', minimum: 1, description: '1-1440 for minutes, 1-168 for hours' },
+        time: { type: 'string', description: '24-hour HH:MM local time' },
+        weekdays: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: '0=Sun .. 6=Sat' },
+      }),
+      runAt: { type: 'string', description: 'local ISO date-time, e.g. 2026-12-20T09:00' },
+      sessionId: { type: 'string', description: 'session id or name' },
+      events: { type: 'array', items: { type: 'string', enum: ['turn_end', 'permission_waiting', 'ask_user', 'process_exit'] }, description: 'default all' },
+      once: { type: 'boolean', description: 'stop after first turn_end (default true)' },
+      event: { type: 'string', description: 'webhook event name, or * for all' },
+    }, ['kind', 'prompt']),
+  },
+]
+
 const MEMORY_TOOLS = [
-  { name: 'memory_search', description: 'Search this bot\'s daily conversation archive (lossless journal of every past user/assistant message) with BM25 keyword full-text search. Use it to recall details not in the current context before saying you do not know. Returns matching messages with date, role, score, a snippet and the archive file path; Read that path for full context.', inputSchema: S({ query: { type: 'string' }, k: { type: 'integer', minimum: 1, maximum: 20 } }, ['query']) },
-  { name: 'memory_recent', description: 'Read this bot\'s most recent journal messages from the last N days (default 3, max 14).', inputSchema: S({ days: { type: 'integer', minimum: 1, maximum: 14 } }) },
+  { name: 'memory_search', description: 'Search this bot\'s daily conversation archive (lossless journal of every past user/assistant message) with BM25 keyword full-text search. Use it to recall details not in the current context before saying you do not know. Returns { now, results }; results holds matching messages with date, role, score, snippet and archive file path (Read that path for full context).', inputSchema: S({ query: { type: 'string' }, k: { type: 'integer', minimum: 1, maximum: 20 } }, ['query']) },
+  { name: 'memory_recent', description: 'Read this bot\'s most recent journal messages from the last N days (default 3, max 14). Returns { now, messages }.', inputSchema: S({ days: { type: 'integer', minimum: 1, maximum: 14 } }) },
 ]
 
 const TOOLS = [
   ...MEMORY_TOOLS,
+  ...TRIGGER_TOOLS,
   ...(KIND === 'dispatch'
     ? DISPATCH_TOOLS
     : KIND === 'appearance'

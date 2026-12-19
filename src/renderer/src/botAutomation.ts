@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
 import type { AiMessage, BotActivityEvent, BotEventKind, BotExternalEvent } from '@shared/types'
-import type { Bot, BotTrigger, BotWait } from './bots/types'
-import { EVENT_LABELS } from './bots/types'
-import { botsStore } from './botsStore'
+import type { Bot, BotTrigger, BotWait, SchedulePreset } from './bots/types'
+import { ALL_EVENTS, EVENT_LABELS } from './bots/types'
+import { botsStore, newTriggerId } from './botsStore'
 import { aiStore } from './aiStore'
 import { isLocalAbsPath } from './utils/filePathUtils'
+import { localTimeInfo } from '@shared/localTime'
 
 type SourceKind = NonNullable<AiMessage['sourceKind']>
 
@@ -493,6 +494,96 @@ export function stopBotAutomation(): void {
 
 export function computeNextRun(trigger: BotTrigger, from = Date.now()): number | undefined {
   return nextOccurrence(trigger, from)
+}
+
+function resolveTriggerSession(raw: string, sessions: { id: string; name?: string }[]): { id: string; name: string } {
+  const wanted = raw.trim()
+  if (!wanted) throw new Error('sessionId is required for session triggers; ask the user which session to watch')
+  const listed = sessions.map(s => `${s.name || s.id} (${s.id})`).join(', ') || '(none)'
+  const byId = sessions.find(s => s.id === wanted)
+  if (byId) return { id: byId.id, name: (byId.name || '').trim() || byId.id }
+  const lower = wanted.toLowerCase()
+  const exact = sessions.filter(s => (s.name || '').trim().toLowerCase() === lower)
+  const matches = exact.length ? exact : sessions.filter(s => (s.name || '').toLowerCase().includes(lower))
+  if (matches.length === 1) return { id: matches[0].id, name: (matches[0].name || '').trim() || matches[0].id }
+  if (matches.length > 1) throw new Error(`multiple sessions match "${wanted}": ${matches.map(s => `${s.name || s.id} (${s.id})`).join(', ')}; ask the user which one`)
+  throw new Error(`no open session matches "${wanted}"; open sessions: ${listed}; ask the user which session to watch`)
+}
+
+export function createTriggerFromSpec(botId: string, input: any, sessions: { id: string; name?: string }[]): BotTrigger {
+  const bot = botsStore.getBot(botId)
+  if (!bot) throw new Error(`no such bot: ${botId}`)
+  const kind = input?.kind
+  if (kind !== 'schedule' && kind !== 'once' && kind !== 'session' && kind !== 'external') {
+    throw new Error('kind must be schedule, once, session or external')
+  }
+  const prompt = String(input?.prompt || '').trim()
+  if (!prompt) throw new Error('prompt is required')
+  const now = Date.now()
+  const trigger: BotTrigger = {
+    id: newTriggerId(),
+    kind,
+    label: String(input?.label || '').trim(),
+    prompt,
+    enabled: input?.enabled !== false,
+    createdAt: now,
+    updatedAt: now,
+    origin: 'bot',
+  }
+  if (kind === 'schedule') {
+    const s = input?.schedule
+    const preset = s?.preset as SchedulePreset
+    if (preset !== 'minutes' && preset !== 'hours' && preset !== 'daily' && preset !== 'weekdays') {
+      throw new Error('schedule.preset must be minutes, hours, daily or weekdays')
+    }
+    if (preset === 'minutes' || preset === 'hours') {
+      const max = preset === 'minutes' ? 1440 : 168
+      const interval = Number(s?.interval)
+      if (!Number.isInteger(interval) || interval < 1 || interval > max) {
+        throw new Error(`schedule.interval must be an integer from 1 to ${max} for ${preset}`)
+      }
+      trigger.schedule = { preset, interval }
+    } else {
+      const time = String(s?.time || '')
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('schedule.time must be HH:MM (24-hour)')
+      if (preset === 'daily') {
+        trigger.schedule = { preset, time }
+      } else {
+        const weekdays = Array.isArray(s?.weekdays)
+          ? Array.from(new Set<number>(s.weekdays.map(Number).filter((d: number) => Number.isInteger(d) && d >= 0 && d <= 6))).sort((a, b) => a - b)
+          : []
+        if (!weekdays.length) throw new Error('schedule.weekdays is required for the weekdays preset (0=Sun .. 6=Sat)')
+        trigger.schedule = { preset, time, weekdays }
+      }
+    }
+    if (trigger.enabled) trigger.nextRunAt = nextOccurrence(trigger, now)
+  } else if (kind === 'once') {
+    const raw = input?.runAt
+    const runAt = typeof raw === 'number' ? raw : Date.parse(String(raw || ''))
+    if (!Number.isFinite(runAt)) throw new Error('runAt is required for once triggers (local ISO 8601 date-time, e.g. 2026-12-20T09:00)')
+    if (runAt <= now) {
+      const cur = localTimeInfo(new Date(now))
+      throw new Error(`runAt is in the past (current local time: ${cur.local} ${cur.weekday}); ask the user for the intended future local date and time`)
+    }
+    trigger.runAt = runAt
+  } else if (kind === 'session') {
+    const resolved = resolveTriggerSession(String(input?.sessionId || ''), sessions)
+    trigger.sessionId = resolved.id
+    trigger.sessionName = resolved.name
+    const events = Array.isArray(input?.events) && input.events.length
+      ? input.events.filter((e: any) => ALL_EVENTS.includes(e))
+      : ALL_EVENTS
+    if (!events.length) throw new Error(`events must be a subset of: ${ALL_EVENTS.join(', ')}`)
+    trigger.events = events
+    trigger.once = input?.once !== false
+  } else {
+    const event = String(input?.event || '').trim()
+    if (!event) throw new Error('event is required for external triggers (webhook event name, or * to match every event)')
+    if (/\s/.test(event)) throw new Error('event must not contain spaces')
+    trigger.event = event
+  }
+  botsStore.addTrigger(botId, trigger)
+  return trigger
 }
 
 export function runTriggerNow(botId: string, triggerId: string): void {

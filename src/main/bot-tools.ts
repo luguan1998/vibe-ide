@@ -3,17 +3,17 @@ import { createServer, type Server, type Socket } from 'net'
 import { randomBytes } from 'crypto'
 import { writeFileSync, unlinkSync } from 'fs'
 import { join } from 'path'
-import { open, stat } from 'fs/promises'
 import { IPC_CHANNELS, type BotKind, type BotLatestReply } from '../shared/types'
-import { aiSessions, readUserTurnsCached, resolveProjectDir } from './ai'
+import { aiSessions, botTranscriptPath, resolveProjectDir } from './ai'
 import { recentBotMemory, searchBotMemory } from './bot-memory'
 import { loadBrowserPlaybooks, renderBrowserPlaybook, saveBrowserPlaybook } from './browser-playbooks'
 import { hasPiSession, sendPiTurn, cancelPiTurn, piSessionMeta } from './pi'
 import { findPiSessionFile } from './pi/history'
-import { textFromContent } from './pi/protocol'
+import { readTranscriptDigest } from './transcript-digest'
 import { readTerminalTail, writeTerminalSession } from './pty'
 import { callRenderer } from './bot-control'
 import { getBotEvents } from './bot-events'
+import { localTimeInfo } from '../shared/localTime'
 import {
   buildSnippetsResult, writeSnippet, toggleSnippet, deleteSnippet,
   notifySnippetsChanged, captureAppWindow, APPEARANCE_GUIDE,
@@ -159,87 +159,25 @@ function flushOutbox(): void {
   }
 }
 
-async function readTailAssistant(jsonlPath: string, maxBytes = 65536): Promise<string> {
-  const st = await stat(jsonlPath).catch(() => null)
-  if (!st) return ''
-  const start = Math.max(0, st.size - maxBytes)
-  const length = st.size - start
-  if (length <= 0) return ''
-  const buf = Buffer.alloc(length)
-  const fh = await open(jsonlPath, 'r').catch(() => null)
-  if (!fh) return ''
-  try { await fh.read(buf, 0, length, start) } finally { await fh.close() }
-  const lines = buf.toString('utf-8').split('\n')
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (!lines[i].trim()) continue
-    try {
-      const msg = JSON.parse(lines[i])
-      if (msg.type !== 'assistant') continue
-      const content = msg.message?.content
-      if (typeof content === 'string') return content.slice(0, 4000)
-      if (Array.isArray(content)) {
-        const parts = content.filter((p: any) => p?.type === 'text' && typeof p.text === 'string')
-        if (parts.length) return parts.map((p: any) => p.text).join('\n').slice(0, 4000)
-      }
-    } catch { /* truncated first line */ }
+async function readTailAssistant(jsonlPath: string): Promise<string> {
+  return (await readTranscriptDigest(jsonlPath, 'claude', 0, 65536))?.lastAssistant || ''
+}
+
+async function readPiTail(jsonlPath: string): Promise<{ tail: string }> {
+  return { tail: (await readTranscriptDigest(jsonlPath, 'pi', 0, 262144))?.lastAssistant || '' }
+}
+
+async function resolveTranscript(sessionId: string, session: any, configDir?: string): Promise<{ backend: 'claude' | 'pi'; jsonlPath: string } | null> {
+  if (session.backend === 'pi') {
+    const pid = piSessionMeta(sessionId)?.piSessionId || session.resumeSessionId
+    const jsonlPath = pid ? await findPiSessionFile(pid) : null
+    return jsonlPath ? { backend: 'pi', jsonlPath } : null
   }
-  return ''
-}
-
-async function claudeDigest(sessionId: string, lastN: number): Promise<ToolResult> {
-  const session = aiSessions.get(sessionId)
-  if (!session) return fail(`no live AI session: ${sessionId}`)
-  const projectDir = resolveProjectDir(session.cwd, session.configDir)
-  if (!projectDir || !session.claudeSessionId) return fail('session has no transcript yet')
-  const jsonlPath = join(projectDir, `${session.claudeSessionId}.jsonl`)
-  const turns = await readUserTurnsCached(jsonlPath)
-  const tail = await readTailAssistant(jsonlPath)
-  const picked = turns.slice(-lastN).map(turn => ({
-    content: turn.content.length > 1200 ? turn.content.slice(0, 1200) + '…' : turn.content,
-  }))
-  return text({ sessionId, kind: 'ai', backend: 'claude', turns: picked, lastAssistant: tail })
-}
-
-async function readPiTail(jsonlPath: string): Promise<{ turns: string[]; tail: string }> {
-  const st = await stat(jsonlPath).catch(() => null)
-  if (!st) return { turns: [], tail: '' }
-  const start = Math.max(0, st.size - 262144)
-  const length = st.size - start
-  const buf = Buffer.alloc(length)
-  const fh = await open(jsonlPath, 'r').catch(() => null)
-  if (!fh) return { turns: [], tail: '' }
-  try { await fh.read(buf, 0, length, start) } finally { await fh.close() }
-  const turns: string[] = []
-  let tail = ''
-  for (const line of buf.toString('utf-8').split('\n')) {
-    if (!line.trim()) continue
-    let rec: any
-    try { rec = JSON.parse(line) } catch { continue }
-    if (rec?.type !== 'message') continue
-    const role = rec.message?.role
-    const content = textFromContent(rec.message?.content)
-    if (role === 'user') {
-      if (content.trim()) turns.push(content)
-    } else if (role === 'assistant') {
-      if (content.trim()) tail = content.slice(0, 4000)
-    }
-  }
-  return { turns, tail }
-}
-
-async function piDigest(sessionId: string, lastN: number): Promise<ToolResult> {
-  if (!hasPiSession(sessionId)) return fail(`no live pi session: ${sessionId}`)
-  const meta = piSessionMeta(sessionId)
-  if (!meta?.piSessionId) return fail('session has no transcript yet')
-  const jsonlPath = await findPiSessionFile(meta.piSessionId)
-  if (!jsonlPath) return fail('session has no transcript yet')
-  const st = await stat(jsonlPath).catch(() => null)
-  if (!st) return fail('session has no transcript yet')
-  const { turns, tail } = await readPiTail(jsonlPath)
-  const picked = turns.slice(-lastN).map(content => ({
-    content: content.length > 1200 ? content.slice(0, 1200) + '…' : content,
-  }))
-  return text({ sessionId, kind: 'ai', backend: 'pi', turns: picked, lastAssistant: tail })
+  const live = aiSessions.get(sessionId)
+  const claudeSessionId = live?.claudeSessionId || session.resumeSessionId
+  const cwd = live?.cwd || session.resumeCwd || session.cwd
+  if (!claudeSessionId || !cwd) return null
+  return { backend: 'claude', jsonlPath: botTranscriptPath(cwd, live?.configDir ?? configDir, claudeSessionId) }
 }
 
 async function readLatestReply(sessionId: string): Promise<BotLatestReply> {
@@ -282,7 +220,14 @@ async function readSession(sessionId: string, limit: number): Promise<ToolResult
   if (!session) return fail(`no such session: ${sessionId}`)
   if (session.kind === 'gui') {
     const lastN = Math.min(Math.max(limit || 5, 1), 20)
-    return session.backend === 'pi' ? piDigest(sessionId, lastN) : claudeDigest(sessionId, lastN)
+    const resolved = await resolveTranscript(sessionId, session, snapshot?.configDir)
+    if (!resolved) return fail('session has no transcript yet')
+    const digest = await readTranscriptDigest(resolved.jsonlPath, resolved.backend, lastN)
+    if (!digest) return fail('session has no transcript yet')
+    const turns = digest.turns.slice(-lastN).map(content => ({
+      content: content.length > 1200 ? content.slice(0, 1200) + '…' : content,
+    }))
+    return text({ sessionId, kind: 'ai', backend: resolved.backend, turns, lastAssistant: digest.lastAssistant })
   }
   const lines = Math.min(Math.max(limit || 80, 1), 500)
   return text({ sessionId, kind: 'terminal', lines: readTerminalTail(sessionId, lines) })
@@ -310,11 +255,20 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
     if (!botId) return fail('bot id is missing')
     const query = String(args?.query || '').trim()
     if (!query) return fail('query is required')
-    return text(await searchBotMemory(botId, query, Number(args?.k) || 5))
+    return text({ now: localTimeInfo(), results: await searchBotMemory(botId, query, Number(args?.k) || 5) })
   }
   if (name === 'memory_recent') {
     if (!botId) return fail('bot id is missing')
-    return text(await recentBotMemory(botId, Number(args?.days) || 3))
+    return text({ now: localTimeInfo(), messages: await recentBotMemory(botId, Number(args?.days) || 3) })
+  }
+  if (name === 'trigger_list') {
+    if (!botId) return fail('bot id is missing')
+    return text(await callRenderer('listTriggers', { botId }))
+  }
+  if (name === 'trigger_create') {
+    if (!botId) return fail('bot id is missing')
+    const res = await callRenderer('createTrigger', { botId, trigger: args || {} })
+    return text({ created: res?.created, now: res?.now, note: 'Trigger created and shown in the Automation panel. Confirm to the user in 1-2 lines what it does and when it fires.' })
   }
   if (name === 'browser_playbook_get') {
     if (!botId) return fail('bot id is missing')
@@ -392,7 +346,7 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
   switch (name) {
     case 'list_sessions': {
       const snapshot = await callRenderer('snapshot', { botId })
-      return text(snapshot)
+      return text({ now: localTimeInfo(), ...snapshot })
     }
     case 'read_session': {
       const target = String(args?.sessionId || '')
@@ -402,7 +356,7 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
     }
     case 'list_history': {
       const res = await callRenderer('listHistory', { cwd: args?.cwd, configDir: args?.configDir, botId }, 30000)
-      return text(res)
+      return text({ now: localTimeInfo(), ...res })
     }
     case 'create_session': {
       if (args?.cwd && await isCwdDisabledForBot(botId, String(args.cwd))) return fail(`workspace ${args.cwd} is disabled`)
@@ -485,7 +439,7 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       return text(`stopped watching ${ids.join(', ')}`)
     }
     case 'get_events':
-      return text({ events: getBotEvents(Number(args?.since) || undefined) })
+      return text({ now: localTimeInfo(), events: getBotEvents(Number(args?.since) || undefined) })
     default:
       return fail(`unknown tool: ${name}`)
   }

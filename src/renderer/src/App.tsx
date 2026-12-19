@@ -30,7 +30,8 @@ import { aiStore, readAiCliConfig, queuePendingSend } from './aiStore'
 import { botsStore, useBots, isCwdDisabledForBot } from './botsStore'
 import { draftStore } from './draftStore'
 import { useSelectedGraphArtifact } from './bots/graphArtifactStore'
-import { registerWait, removeWaitsForSession } from './botAutomation'
+import { registerWait, removeWaitsForSession, createTriggerFromSpec } from './botAutomation'
+import { localTimeInfo } from '@shared/localTime'
 import type { Bot } from './bots/types'
 import { BotsSection } from './components/Bots/BotsSection'
 import { BotChat } from './components/Bots/BotChat'
@@ -3736,6 +3737,8 @@ export default function App() {
             kind: s.kind,
             botId: s.botId,
             backend: s.kind === 'gui' ? (s.aiBackend ?? 'claude') : 'term',
+            resumeSessionId: s.resumeSessionId,
+            resumeCwd: s.resumeCwd,
             branch: s.worktreeBranch,
             worktreePath: s.worktreePath,
             busy: !!(terminalBusyRef.current[s.id] || aiBusyRef.current[s.id]),
@@ -3744,6 +3747,7 @@ export default function App() {
             createdAt: s.createdAt,
           }
         }),
+        configDir: readAiCliConfig().configDir,
         workspaces: effectiveGroupOrder.filter(cwd => !disabled.has(cwd)).map(cwd => ({
           cwd,
           name: cwd.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || cwd,
@@ -3760,6 +3764,15 @@ export default function App() {
       const name = sessionName || sessionsRef.current.find(s => s.id === sessionId)?.name || sessionId
       registerWait({ botId, sessionId, sessionName: name, events, prompt, once, origin })
       return { ok: true }
+    },
+    listTriggers: ({ botId }: any) => {
+      const bot = botsStore.getBot(String(botId || ''))
+      if (!bot) throw new Error(`no such bot: ${botId}`)
+      return { now: localTimeInfo(), automationPaused: !!bot.automationPaused, triggers: bot.triggers || [] }
+    },
+    createTrigger: ({ botId, trigger }: any) => {
+      const created = createTriggerFromSpec(String(botId || ''), trigger || {}, sessionsRef.current.map(s => ({ id: s.id, name: s.name })))
+      return { created, now: localTimeInfo() }
     },
     ensureSessionLoadedForBot: async ({ sessionId }: any) => {
       const id = String(sessionId || '')

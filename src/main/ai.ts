@@ -282,7 +282,7 @@ function platformPrompt(cwd: string): string {
   return `You are running on ${platformDesc}. The workspace directory is: ${cwd}`
 }
 
-function botTranscriptPath(cwd: string, configDir: string | undefined, claudeSessionId: string): string {
+export function botTranscriptPath(cwd: string, configDir: string | undefined, claudeSessionId: string): string {
   const projectDir = resolveProjectDir(cwd, configDir) || join(getProjectsRoot(configDir), normalizeCwdToProjectDir(cwd))
   return join(projectDir, `${claudeSessionId}.jsonl`)
 }

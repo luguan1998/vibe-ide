@@ -254,18 +254,18 @@ function framesOf(c: WebContents): WebFrameMain[] {
   return out
 }
 
-const PAGE_BLOCKED_MSG = 'page is blocked by a dialog — call browser_dialog with action "accept" or "dismiss"'
+const EVAL_TIMEOUT_MS = 16000
 
 function withTimeout<T>(p: Promise<T>, ms = 8000): Promise<T> {
   return Promise.race([
     p,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(PAGE_BLOCKED_MSG)), ms)),
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(`timed out after ${Math.round(ms / 1000)}s`)), ms)),
   ])
 }
 
-async function safeExec<T = any>(f: WebFrameMain, js: string, ug = false): Promise<{ v?: T; err?: string }> {
+async function safeExec<T = any>(f: WebFrameMain, js: string, ug = false, ms = 8000): Promise<{ v?: T; err?: string }> {
   try {
-    return { v: (await withTimeout(f.executeJavaScript(js, ug))) as T }
+    return { v: (await withTimeout(f.executeJavaScript(js, ug), ms)) as T }
   } catch (e: any) {
     return { err: String(e?.message || e) }
   }
@@ -1417,11 +1417,11 @@ return { ok: 1 };
         const js = buildEvalJs(ref, code)
         let r: any
         if (inSub) {
-          const rr = await safeExec(target!, js, true)
+          const rr = await safeExec(target!, js, true, EVAL_TIMEOUT_MS)
           if (rr.err) return textResult(`eval error: ${rr.err}`, true)
           r = rr.v
         } else {
-          r = await withTimeout(c.executeJavaScript(js, true))
+          r = await withTimeout(c.executeJavaScript(js, true), EVAL_TIMEOUT_MS)
         }
         if (r?.err) return textResult(`eval error: ${r.err}`, true)
         const label = inSub ? `\n(evaluated in frame ${frameUrl(target!)})` : ''
