@@ -147,56 +147,16 @@ function resampleLinear(input: Float32Array, fromRate: number, toRate: number): 
   return out
 }
 
-function transcribeSamples(samples: Float32Array, port: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    let ws: WebSocket
-    try {
-      ws = new WebSocket(`ws://127.0.0.1:${port}`)
-    } catch (err: any) {
-      reject(new Error(err?.message || 'websocket error'))
-      return
-    }
-    ws.binaryType = 'arraybuffer'
-    const timer = setTimeout(() => fail(new Error('timeout')), 60000)
-    const fail = (err: Error) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      try { ws.close() } catch {}
-      reject(err)
-    }
-    ws.onopen = () => {
-      try {
-        const payload = new ArrayBuffer(8 + samples.length * 4)
-        const view = new DataView(payload)
-        view.setInt32(0, 16000, true)
-        view.setInt32(4, samples.length * 4, true)
-        new Float32Array(payload, 8).set(samples)
-        const CHUNK = 32 * 1024
-        for (let offset = 0; offset < payload.byteLength; offset += CHUNK) {
-          ws.send(payload.slice(offset, Math.min(offset + CHUNK, payload.byteLength)))
-        }
-      } catch (err: any) {
-        fail(new Error(err?.message || 'send failed'))
-      }
-    }
-    ws.onmessage = (ev) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      let text = ''
-      try {
-        const json = JSON.parse(typeof ev.data === 'string' ? ev.data : '')
-        if (typeof json?.text === 'string') text = json.text
-      } catch {}
-      try { ws.send('Done') } catch {}
-      try { ws.close() } catch {}
-      resolve(text.trim())
-    }
-    ws.onerror = () => fail(new Error('websocket error'))
-    ws.onclose = () => { if (!settled) fail(new Error('websocket closed')) }
-  })
+async function transcribeSamples(samples: Float32Array): Promise<string> {
+  const result = await window.api.voice.transcribe(samples)
+  if (!result.ok) {
+    const err = new Error(result.error || 'transcribe failed') as Error & { code?: string; modelDir?: string; binaryPath?: string }
+    err.code = result.code
+    err.modelDir = result.modelDir
+    err.binaryPath = result.binaryPath
+    throw err
+  }
+  return (result.text ?? '').trim()
 }
 
 interface RecordingSession {
@@ -217,7 +177,16 @@ let errorTimer: ReturnType<typeof setTimeout> | null = null
 let modelsScanned = false
 let serverReadyOnce = false
 let stopTailTimer: ReturnType<typeof setTimeout> | null = null
+let pendingRelease = false
 const RELEASE_TAIL_MS = 400
+
+export function markVoiceKeyReleased(): void {
+  pendingRelease = true
+}
+
+export function clearPendingVoiceRelease(): void {
+  pendingRelease = false
+}
 
 function clearErrorTimer(): void {
   if (errorTimer) { clearTimeout(errorTimer); errorTimer = null }
@@ -376,7 +345,7 @@ async function stopRecordingAndTranscribe(): Promise<void> {
   setState({ status: 'transcribing', level: 0, firstLoad: !serverReadyOnce })
   const server = await s.serverPromise
   if (token !== startToken) return
-  if (!server || server.port == null) {
+  if (!server || !server.ok) {
     if (server?.code === 'model-missing') setError('model-missing', server.modelDir)
     else if (server?.code === 'binary-missing') setError('binary-missing', server.binaryPath)
     else setError('start-failed', server?.error)
@@ -386,10 +355,13 @@ async function stopRecordingAndTranscribe(): Promise<void> {
 
   let text = ''
   try {
-    text = await transcribeSamples(samples, server.port)
+    text = await transcribeSamples(samples)
   } catch (err: any) {
     if (token !== startToken) return
-    setError('transcribe-failed', err?.message || String(err))
+    if (err?.code === 'model-missing') setError('model-missing', err.modelDir || err.message)
+    else if (err?.code === 'binary-missing') setError('binary-missing', err.binaryPath || err.message)
+    else if (err?.code === 'start-failed') setError('start-failed', err?.message)
+    else setError('transcribe-failed', err?.message || String(err))
     return
   }
   if (token !== startToken) return
@@ -407,8 +379,20 @@ async function stopRecordingAndTranscribe(): Promise<void> {
   setState(IDLE)
 }
 
-export function startVoiceInput(): void {
-  if (state.status === 'idle' || state.status === 'error') void startRecording()
+export function startVoiceInput(): boolean {
+  if (pendingRelease) {
+    pendingRelease = false
+    return false
+  }
+  if (stopTailTimer) {
+    clearStopTail()
+    return true
+  }
+  if (state.status === 'idle' || state.status === 'error') {
+    void startRecording()
+    return true
+  }
+  return false
 }
 
 function clearStopTail(): void {

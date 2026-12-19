@@ -153,10 +153,11 @@ export const IPC_CHANNELS = {
   // Perf
   PERF_SNAPSHOT: 'perf:snapshot',
 
-  // Voice input (sherpa-onnx sidecar)
+  // Voice input (sherpa-onnx in-process)
   VOICE_INFO: 'voice:info',
   VOICE_ENSURE_SERVER: 'voice:ensureServer',
   VOICE_TOGGLE_SERVER: 'voice:toggleServer',
+  VOICE_TRANSCRIBE: 'voice:transcribe',
   VOICE_OPEN_MODEL_DIR: 'voice:openModelDir',
   VOICE_SET_MODEL: 'voice:setModel',
   VOICE_CHOOSE_MODEL_ROOT: 'voice:chooseModelRoot',
@@ -294,9 +295,18 @@ export interface VoiceRootResult {
 }
 
 export interface VoiceServerResult {
-  port?: number
+  ok?: boolean
   error?: string
   code?: 'model-missing' | 'binary-missing' | 'start-failed'
+  modelDir?: string
+  binaryPath?: string
+}
+
+export interface VoiceTranscribeResult {
+  ok: boolean
+  text?: string
+  error?: string
+  code?: 'model-missing' | 'binary-missing' | 'start-failed' | 'transcribe-failed'
   modelDir?: string
   binaryPath?: string
 }

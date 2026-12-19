@@ -1,16 +1,14 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, shell } from 'electron'
-import { spawn, type ChildProcess } from 'child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
-import net from 'net'
-import { IPC_CHANNELS, type VoiceInfo, type VoiceServerResult } from '../shared/types'
+import { IPC_CHANNELS, type VoiceInfo, type VoiceServerResult, type VoiceTranscribeResult } from '../shared/types'
+import type { OfflineRecognizer } from 'sherpa-onnx-node'
 
-const SIDECAR_EXE = 'sherpa-onnx-offline-websocket-server.exe'
-const START_TIMEOUT_MS = 30000
+const ENGINE_DLL = 'sherpa-onnx-c-api.dll'
 
-let proc: ChildProcess | null = null
-let serverPort: number | null = null
+let recognizer: OfflineRecognizer | null = null
 let starting: Promise<VoiceServerResult> | null = null
+let engineSeq = 0
 let lastError: string | null = null
 
 let mainWin: BrowserWindow | null = null
@@ -139,19 +137,24 @@ function modelsRoot(): string {
   return readConfig().modelRoot || defaultModelsRoot()
 }
 
-function sidecarDir(): string {
-  return app.isPackaged
-    ? join(process.resourcesPath, 'sherpa-onnx')
-    : join(app.getAppPath(), 'resources', 'sherpa-onnx')
+function engineDirs(): string[] {
+  const base = app.getAppPath()
+  return [
+    join(base, 'node_modules', 'sherpa-onnx-win-x64'),
+    join(base + '.unpacked', 'node_modules', 'sherpa-onnx-win-x64'),
+  ]
 }
 
-function sidecarCandidates(): string[] {
-  const dir = sidecarDir()
-  return [join(dir, SIDECAR_EXE), join(dir, 'bin', SIDECAR_EXE)]
+function findEngineLibrary(): string | null {
+  for (const dir of engineDirs()) {
+    const dll = join(dir, ENGINE_DLL)
+    if (existsSync(dll)) return dll
+  }
+  return null
 }
 
-function findSidecar(): string | null {
-  return sidecarCandidates().find(p => existsSync(p)) ?? null
+function engineLibraryPath(): string {
+  return findEngineLibrary() ?? join(engineDirs()[0], ENGINE_DLL)
 }
 
 type VoiceModelFiles =
@@ -252,24 +255,11 @@ function selectModel(models: VoiceModel[]): VoiceModel | null {
   return models.find(m => m.name === stored) ?? models[0] ?? null
 }
 
-function getFreePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer()
-    server.unref()
-    server.on('error', reject)
-    server.listen(0, '0.0.0.0', () => {
-      const address = server.address()
-      const port = typeof address === 'object' && address ? address.port : 0
-      server.close(() => resolve(port))
-    })
-  })
-}
-
 export function getVoiceInfo(force = false): VoiceInfo {
   const models = listModels(force)
   const model = selectModel(models)
-  const binaryPath = findSidecar() ?? sidecarCandidates()[0]
-  const running = !!(proc && proc.exitCode === null && serverPort)
+  const binaryPath = engineLibraryPath()
+  const running = !!recognizer
   return {
     modelDir: model?.dir ?? modelsRoot(),
     modelRoot: modelsRoot(),
@@ -277,125 +267,77 @@ export function getVoiceInfo(force = false): VoiceInfo {
     selectedModel: model?.name ?? null,
     modelFound: !!model,
     binaryPath,
-    binaryFound: !!findSidecar(),
+    binaryFound: findEngineLibrary() !== null,
     running,
     error: lastError,
   }
 }
 
-function modelArgs(files: VoiceModelFiles): string[] {
-  switch (files.kind) {
-    case 'transducer':
-      return [`--tokens=${files.tokens}`, `--encoder=${files.encoder}`, `--decoder=${files.decoder}`, `--joiner=${files.joiner}`, '--model-type=transducer']
-    case 'sense-voice':
-      return [`--tokens=${files.tokens}`, `--sense-voice-model=${files.model}`, '--sense-voice-language=auto', '--sense-voice-use-itn=1']
+function buildRecognizerConfig(files: VoiceModelFiles): unknown {
+  const modelConfig: Record<string, unknown> = {
+    tokens: files.tokens,
+    numThreads: 2,
+    provider: 'cpu',
+    debug: 0,
   }
+  if (files.kind === 'sense-voice') {
+    modelConfig.senseVoice = { model: files.model, language: 'auto', useInverseTextNormalization: 1 }
+  } else {
+    modelConfig.transducer = { encoder: files.encoder, decoder: files.decoder, joiner: files.joiner }
+    modelConfig.modelType = 'transducer'
+  }
+  return { featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig }
 }
 
-interface StartAttempt {
-  ok: boolean
-  child: ChildProcess
-  output: string
-}
-
-function launchServerAttempt(exe: string, args: string[]): Promise<StartAttempt> {
-  const child = spawn(exe, args, {
-    cwd: dirname(exe),
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  let output = ''
-  let settled = false
-  return new Promise<StartAttempt>(resolve => {
-    const finish = (ok: boolean) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      resolve({ ok, child, output })
-    }
-    const timer = setTimeout(() => finish(false), START_TIMEOUT_MS)
-    const onData = (chunk: Buffer) => {
-      output = (output + chunk.toString()).slice(-4000)
-      if (settled) return
-      if (/asio listen error|Address already in use|10013|10048/i.test(output)) finish(false)
-      else if (/Listening on:/i.test(output)) finish(true)
-    }
-    child.stdout?.on('data', onData)
-    child.stderr?.on('data', onData)
-    child.on('error', (err) => {
-      output += `
-${err.message}`
-      finish(false)
-    })
-    child.on('exit', () => finish(false))
-  })
-}
-
-async function startServer(): Promise<VoiceServerResult> {
+async function startEngine(): Promise<VoiceServerResult> {
   lastError = null
   const model = selectModel(listModels())
-  const exe = findSidecar()
   if (!model) {
-    return { code: 'model-missing', error: `Voice model not found in: ${modelsRoot()}`, modelDir: modelsRoot() }
+    const error = `Voice model not found in: ${modelsRoot()}`
+    lastError = error
+    return { ok: false, code: 'model-missing', error, modelDir: modelsRoot() }
   }
-  if (!exe) {
-    return { code: 'binary-missing', error: `Voice engine not found: ${sidecarCandidates()[0]}`, binaryPath: sidecarCandidates()[0] }
+  const libraryPath = engineLibraryPath()
+  if (findEngineLibrary() === null) {
+    const error = `Voice engine not found: ${libraryPath}`
+    lastError = error
+    return { ok: false, code: 'binary-missing', error, binaryPath: libraryPath }
   }
-
-  const logPath = join(app.getPath('userData'), 'voice-sherpa.log')
-  let lastDetail = ''
-  for (let attempt = 0; attempt < 5; attempt++) {
-    let port: number
-    try {
-      port = await getFreePort()
-    } catch (err: any) {
-      const message = err?.message || String(err)
-      lastError = message
-      return { code: 'start-failed', error: message }
-    }
-    const args = [
-      `--port=${port}`,
-      '--num-threads=2',
-      ...modelArgs(model.files),
-      '--max-batch-size=2',
-      '--max-utterance-length=120',
-      `--log-file=${logPath}`,
-    ]
-    const result = await launchServerAttempt(exe, args)
-    if (result.ok && result.child.exitCode === null) {
-      const child = result.child
-      proc = child
-      serverPort = port
-      lastError = null
-      child.on('exit', (code) => {
-        if (proc !== child) return
-        if (serverPort) lastError = `Voice engine exited (${code ?? 'unknown'})`
-        proc = null
-        serverPort = null
-      })
-      return { port }
-    }
-    lastDetail = result.output.trim()
-    try { result.child.kill() } catch {}
+  const seq = ++engineSeq
+  try {
+    const { OfflineRecognizer } = require('sherpa-onnx-node') as typeof import('sherpa-onnx-node')
+    const created = await OfflineRecognizer.createAsync(buildRecognizerConfig(model.files))
+    if (seq !== engineSeq) return { ok: false, code: 'start-failed', error: 'Voice engine stopped' }
+    recognizer = created
+    return { ok: true }
+  } catch (err: any) {
+    const message = err?.message || String(err)
+    if (seq === engineSeq) lastError = message
+    return { ok: false, code: 'start-failed', error: message }
   }
-  const message = lastDetail || 'sherpa-onnx server failed to start'
-  lastError = message
-  return { code: 'start-failed', error: message }
 }
 
 export function ensureVoiceServer(): Promise<VoiceServerResult> {
-  if (proc && proc.exitCode === null && serverPort) return Promise.resolve({ port: serverPort })
+  if (recognizer) return Promise.resolve({ ok: true })
   if (starting) return starting
-  starting = startServer().finally(() => { starting = null })
-  return starting
+  const p = startEngine().finally(() => { if (starting === p) starting = null })
+  starting = p
+  return p
 }
 
 export function stopVoiceServer(): void {
-  const child = proc
-  proc = null
-  serverPort = null
-  if (!child) return
-  try { child.kill() } catch {}
+  engineSeq++
+  starting = null
+  recognizer = null
+}
+
+async function transcribeOnRecognizer(samples: Float32Array, sampleRate: number): Promise<string> {
+  const rec = recognizer
+  if (!rec) throw new Error('Voice engine not running')
+  const stream = rec.createStream()
+  stream.acceptWaveform({ samples, sampleRate })
+  const result = await rec.decodeAsync(stream)
+  return typeof result?.text === 'string' ? result.text : ''
 }
 
 function validateModelRoot(root: string): string | null {
@@ -416,9 +358,8 @@ function applyModelRoot(root: string): { ok: boolean; error?: string; info: Voic
   readConfig().modelRoot = root.trim()
   writeConfig()
   modelsCache = null
-  if (proc) {
+  if (recognizer || starting) {
     stopVoiceServer()
-    serverPort = null
     lastError = null
   }
   return { ok: true, info: getVoiceInfo(true) }
@@ -434,13 +375,26 @@ export function registerVoiceHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.VOICE_INFO, (_e, force?: boolean) => getVoiceInfo(!!force))
   ipcMain.handle(IPC_CHANNELS.VOICE_ENSURE_SERVER, () => ensureVoiceServer())
   ipcMain.handle(IPC_CHANNELS.VOICE_TOGGLE_SERVER, async () => {
-    if (proc && proc.exitCode === null) {
+    if (recognizer) {
       stopVoiceServer()
       lastError = null
     } else {
       await ensureVoiceServer()
     }
     return getVoiceInfo()
+  })
+  ipcMain.handle(IPC_CHANNELS.VOICE_TRANSCRIBE, async (_e, data: Float32Array | ArrayBuffer): Promise<VoiceTranscribeResult> => {
+    const samples = data instanceof Float32Array ? data : new Float32Array(data)
+    const init = await ensureVoiceServer()
+    if (!init.ok) {
+      return { ok: false, code: init.code, error: init.error, modelDir: init.modelDir, binaryPath: init.binaryPath }
+    }
+    try {
+      const text = await transcribeOnRecognizer(samples, 16000)
+      return { ok: true, text }
+    } catch (err: any) {
+      return { ok: false, code: 'transcribe-failed', error: err?.message || String(err) }
+    }
   })
   ipcMain.handle(IPC_CHANNELS.VOICE_OPEN_MODEL_DIR, async () => {
     const dir = modelsRoot()
@@ -467,9 +421,8 @@ export function registerVoiceHandlers(): void {
     if (target.name !== selectModel(models)?.name || readSelectedName() !== target.name) {
       readConfig().model = target.name
       writeConfig()
-      if (proc) {
+      if (recognizer || starting) {
         stopVoiceServer()
-        serverPort = null
         lastError = null
       }
     }

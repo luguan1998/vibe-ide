@@ -6,7 +6,7 @@ import { useTheme } from '../../themes'
 import { applySnippetsCss } from '../../petWindowCss'
 import { ADD_ANNOTATION_EVENT, BTW_REPLY_EVENT, PET_OUTSIDE_CLICK_EVENT } from '../vibeEvents'
 import { getShortcuts, eventMatchesBinding, parseKeybinding } from '../../shortcuts'
-import { startVoiceInput, stopVoiceInput, cancelVoiceInput, isVoiceActive } from '../../voiceInput'
+import { startVoiceInput, stopVoiceInput, cancelVoiceInput, isVoiceActive, markVoiceKeyReleased, clearPendingVoiceRelease } from '../../voiceInput'
 import VoiceInputOverlay from '../VoiceInputOverlay'
 
 export function PetWindowRoot() {
@@ -18,10 +18,10 @@ export function PetWindowRoot() {
 
   useEffect(() => {
     const toggleHandler = window.api.voice.onToggle(() => {
-      voiceHeldRef.current = true
-      startVoiceInput()
+      if (startVoiceInput()) voiceHeldRef.current = true
     })
     const handleKeyDown = (e: KeyboardEvent) => {
+      clearPendingVoiceRelease()
       if (document.querySelector('[data-shortcut-capture="true"]')) return
       if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && isVoiceActive()) {
         e.preventDefault()
@@ -34,17 +34,18 @@ export function PetWindowRoot() {
         e.preventDefault()
         e.stopImmediatePropagation()
         if (!e.repeat) {
-          voiceHeldRef.current = true
-          startVoiceInput()
+          if (startVoiceInput()) voiceHeldRef.current = true
         }
       }
     }
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (!voiceHeldRef.current) return
       const binding = parseKeybinding(getShortcuts()['voice.input'])
-      if (e.code === binding.code) {
+      if (e.code !== binding.code) return
+      if (voiceHeldRef.current) {
         voiceHeldRef.current = false
         stopVoiceInput()
+      } else {
+        markVoiceKeyReleased()
       }
     }
     const handleBlur = () => {

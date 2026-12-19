@@ -232,6 +232,7 @@ const api = {
   voice: {
     info: (refresh?: boolean) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_INFO, refresh) as Promise<import('../shared/types').VoiceInfo>,
     ensureServer: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_ENSURE_SERVER) as Promise<import('../shared/types').VoiceServerResult>,
+    transcribe: (samples: Float32Array) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_TRANSCRIBE, samples) as Promise<import('../shared/types').VoiceTranscribeResult>,
     toggleServer: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_TOGGLE_SERVER) as Promise<import('../shared/types').VoiceInfo>,
     openModelDir: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_OPEN_MODEL_DIR) as Promise<{ ok: boolean; dir: string; error?: string }>,
     setModel: (name: string) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_SET_MODEL, name) as Promise<import('../shared/types').VoiceInfo>,

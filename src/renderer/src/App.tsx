@@ -43,7 +43,7 @@ import { TerminalSession, AuxTerminalTab, RenameTerminalResult, AiPermissionMode
 import { useTheme } from './themes'
 import { THEMES } from './themes/definitions'
 import { getShortcuts, eventMatchesBinding, eventIsModifierPress, parseKeybinding, SHORTCUTS_CHANGED_EVENT } from './shortcuts'
-import { startVoiceInput, stopVoiceInput, cancelVoiceInput, isVoiceActive } from './voiceInput'
+import { startVoiceInput, stopVoiceInput, cancelVoiceInput, isVoiceActive, markVoiceKeyReleased, clearPendingVoiceRelease } from './voiceInput'
 import VoiceInputOverlay from './components/VoiceInputOverlay'
 import { useI18n } from './i18n'
 import { cwdStore, useGroupOrder, useEmptyGroups, orderGroups } from './cwdStore'
@@ -221,6 +221,7 @@ declare global {
       voice: {
         info: (refresh?: boolean) => Promise<import('@shared/types').VoiceInfo>
         ensureServer: () => Promise<import('@shared/types').VoiceServerResult>
+        transcribe: (samples: Float32Array) => Promise<import('@shared/types').VoiceTranscribeResult>
         toggleServer: () => Promise<import('@shared/types').VoiceInfo>
         openModelDir: () => Promise<{ ok: boolean; dir: string; error?: string }>
         setModel: (name: string) => Promise<import('@shared/types').VoiceInfo>
@@ -2129,7 +2130,9 @@ export default function App() {
     }
     syncVoiceShortcut()
     window.addEventListener(SHORTCUTS_CHANGED_EVENT, syncVoiceShortcut)
-    const voiceToggleHandler = window.api.voice.onToggle(() => { voiceHeldRef.current = true; startVoiceInput() })
+    const voiceToggleHandler = window.api.voice.onToggle(() => {
+      if (startVoiceInput()) voiceHeldRef.current = true
+    })
     return () => {
       window.removeEventListener(SHORTCUTS_CHANGED_EVENT, syncVoiceShortcut)
       window.api.voice.removeToggleListener(voiceToggleHandler)
@@ -2138,6 +2141,7 @@ export default function App() {
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      clearPendingVoiceRelease()
       if (document.querySelector('[data-shortcut-capture="true"]')) return
       const bindings = getShortcuts()
 
@@ -2151,8 +2155,7 @@ export default function App() {
         e.preventDefault()
         e.stopImmediatePropagation()
         if (!e.repeat) {
-          voiceHeldRef.current = true
-          startVoiceInput()
+          if (startVoiceInput()) voiceHeldRef.current = true
         }
         return
       }
@@ -2445,17 +2448,20 @@ export default function App() {
   // Brush keyup → deactivate feather pen；voice 长按松开 → 结束输入
   React.useEffect(() => {
     const handleKeyUp = (e: KeyboardEvent) => {
+      const voiceBinding = parseKeybinding(getShortcuts()['voice.input'])
+      if (e.code === voiceBinding.code) {
+        if (voiceHeldRef.current) {
+          voiceHeldRef.current = false
+          stopVoiceInput()
+        } else {
+          markVoiceKeyReleased()
+        }
+        return
+      }
       const brushBinding = parseKeybinding(getShortcuts()['brush.activate'])
       const brushEKey = brushBinding.ctrl ? 'Control' : brushBinding.alt ? 'Alt' : brushBinding.shift ? 'Shift' : 'Meta'
       if (e.key === brushEKey) {
         setBrushActive(false)
-        return
-      }
-      if (!voiceHeldRef.current) return
-      const voiceBinding = parseKeybinding(getShortcuts()['voice.input'])
-      if (e.code === voiceBinding.code) {
-        voiceHeldRef.current = false
-        stopVoiceInput()
       }
     }
     const handleBlur = () => {

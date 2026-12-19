@@ -6,15 +6,15 @@
   "description": "A vibe coding IDE with terminal session management, native terminal, and git management",
   "main": "./out/main/index.js",
   "scripts": {
-    "predev": "node scripts/prepare-clangd.mjs && node scripts/prepare-sherpa.mjs",
+    "predev": "node scripts/prepare-clangd.mjs",
     "dev": "electron-vite dev",
-    "prebuild": "node scripts/prepare-clangd.mjs && node scripts/prepare-sherpa.mjs",
+    "prebuild": "node scripts/prepare-clangd.mjs",
     "build": "electron-vite build && vite build --config vite.pet.config.ts",
     "typecheck": "tsc -b",
     "preview": "electron-vite preview",
     "test": "node --test --test-reporter=spec test/**/*.test.mjs",
     "test:perf": "node test/perf-file-switch.mjs",
-    "prestart": "node scripts/prepare-clangd.mjs && node scripts/prepare-sherpa.mjs",
+    "prestart": "node scripts/prepare-clangd.mjs",
     "start": "electron-vite preview",
     "build:win": "npm run build && cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ npx electron-builder --win --x64",
     "build:win:7z": "npm run build && cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ npx electron-builder --win 7z --x64",
@@ -78,10 +78,6 @@
       {
         "from": "vendor/clangd",
         "to": "clangd"
-      },
-      {
-        "from": "resources/sherpa-onnx",
-        "to": "sherpa-onnx"
       }
     ],
     "extraFiles": [
@@ -137,7 +133,9 @@
       "node_modules/typescript/**",
       "node_modules/typescript-language-server/**",
       "node_modules/node-pty/**",
-      "node_modules/clipboard-files/**"
+      "node_modules/clipboard-files/**",
+      "node_modules/sherpa-onnx-node/**",
+      "node_modules/sherpa-onnx-win-x64/**"
     ]
   },
   "dependencies": {
@@ -167,6 +165,7 @@
     "read-excel-file": "^9.3.20",
     "remark-gfm": "^4.0.1",
     "remark-parse": "^11.0.0",
+    "sherpa-onnx-node": "2.0.4",
     "simple-git": "^3.27.0",
     "ssh2": "^1.17.0",
     "typescript": "^5.9.3",
