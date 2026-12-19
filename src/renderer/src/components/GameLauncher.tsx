@@ -5,9 +5,10 @@ import GameSandspiel from './GameSandspiel'
 import GameBalatro from './GameBalatro'
 import GameVampire from './GameVampire'
 import GameBeads from './GameBeads'
+import GameSkyjet from './GameSkyjet'
 import SkillMemoryView from './SkillMemoryView'
 
-type GameId = 'menu' | 'skills' | 'browser' | '2048' | 'sandspiel' | 'balatro' | 'vampire' | 'beads'
+type GameId = 'menu' | 'skills' | 'browser' | '2048' | 'sandspiel' | 'balatro' | 'vampire' | 'beads' | 'skyjet'
 
 interface GameLauncherProps {
   workspacePath: string | null
@@ -31,6 +32,7 @@ const GAMES: GameCard[] = [
   { id: 'skills', icon: <span className="text-2xl leading-none">✨</span>, name: 'Skills / Memory', desc: 'Manage Claude skills and memory' },
   { id: 'browser', icon: <span className="text-2xl leading-none">🌐</span>, name: 'Web Debug', desc: 'Built-in browser — docked right, panel widened' },
   { id: 'beads', icon: <span className="text-2xl leading-none">📿</span>, name: 'Beads', desc: 'Turn any photo into perler bead pixel art' },
+  { id: 'skyjet', icon: <span className="text-2xl leading-none">✈️</span>, name: 'Skyjet', desc: 'Sprite-stacked pixel dogfight — wave combat with eject & parachute' },
   { id: 'balatro', icon: <span className="text-2xl leading-none">🃏</span>, name: 'Balatro', desc: 'Poker roguelike — build hands to beat the ante' },
   { id: 'sandspiel', icon: <span className="text-2xl leading-none">🏖️</span>, name: 'Sandspiel', desc: 'Falling sand particle physics' },
   { id: '2048', icon: <span className="text-2xl leading-none">🧩</span>, name: '2048', desc: 'Slide tiles to merge them' },
@@ -54,6 +56,7 @@ export default function GameLauncher({ workspacePath, panelWide, onOpenFileFromE
       case '2048': return <Game2048 onBack={back} />
       case 'vampire': return <GameVampire onBack={back} />
       case 'beads': return <GameBeads onBack={back} />
+      case 'skyjet': return <GameSkyjet onBack={back} />
     }
   }
 
