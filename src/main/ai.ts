@@ -287,6 +287,8 @@ function botTranscriptPath(cwd: string, configDir: string | undefined, claudeSes
   return join(projectDir, `${claudeSessionId}.jsonl`)
 }
 
+let systemPromptSnapshotUnsupported = false
+
 // Build the standard Claude CLI arg list (stream-json + permission-prompt-tool stdio).
 // Explicit platform description is appended to --append-system-prompt as a safety net
 // in case env sanitization is incomplete.
@@ -313,7 +315,7 @@ function buildClaudeArgs(opts: {
   ]
   if (opts.bot) {
     args.push('--append-system-prompt-file', opts.bot.soulPath)
-    args.push('--system-prompt-snapshot', 'off')
+    if (!systemPromptSnapshotUnsupported) args.push('--system-prompt-snapshot', 'off')
     if (opts.bot.memoryDir) args.push('--add-dir', opts.bot.memoryDir)
   } else {
     args.push('--append-system-prompt', [
@@ -1815,14 +1817,52 @@ export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: stri
     if (current && current.process.pid === proc.pid) {
       dropSideQuestionsForSession(sessionId, 'AI process exited')
       const stderrMsg = stderrChunks.join('\n').trim()
+      const snapshotUnsupported = !!current.bot && !systemPromptSnapshotUnsupported && /unknown option.*--system-prompt-snapshot/.test(stderrMsg)
+      if (snapshotUnsupported) systemPromptSnapshotUnsupported = true
       // --resume 目标报文已不存在（被清理/fork 失联）：不展示死错误现场，
       // 通知渲染层按新对话清空，再免 resume 重开 CLI 完成恢复
       const resumeMissing = session.resumeTargetMissing === true || stderrMsg.includes('No conversation found with session ID')
-      if (!resumeMissing) emitBotEvent('process_exit', sessionId, { code })
+      if (!resumeMissing && !snapshotUnsupported) emitBotEvent('process_exit', sessionId, { code })
       if (current.computerUse) { try { require('./computer-use').stopForSession(sessionId) } catch {} }
       if (current.browserUse) { try { require('./browser-use').stopForSession(sessionId) } catch {} }
       stopSidecarWatchersForSession(sessionId)
       aiSessions.delete(sessionId)
+      if (snapshotUnsupported) {
+        const mcpConfigPath = startCuForSession(sessionId, current.computerUse)
+        const browserMcpConfigPath = startBmForSession(sessionId, current.browserUse)
+        const result = spawnClaude({
+          cwd: current.cwd,
+          permissionMode: current.permissionMode || 'bypassPermissions',
+          model: current.model,
+          cliCommand: current.cliCommand,
+          configDir: current.configDir,
+          resumeSessionId: current.claudeSessionId,
+          computerUse: current.computerUse,
+          browserUse: current.browserUse,
+          mcpConfigPath,
+          browserMcpConfigPath,
+          bot: current.bot,
+        })
+        if ('error' in result) {
+          stopCuForSession(sessionId, current.computerUse)
+          stopBmForSession(sessionId, current.browserUse)
+          send(IPC_CHANNELS.AI_ERROR, { sessionId, error: result.error, installCmd: result.installCmd })
+          return
+        }
+        attachAiProcess(sessionId, result, current.cwd, current.model, current.configDir, current.cliCommand, current.computerUse, current.browserUse, current.claudeSessionId, current.bot)
+        const fresh = aiSessions.get(sessionId)
+        if (fresh) {
+          fresh.permissionMode = current.permissionMode || 'bypassPermissions'
+          if (current.model) fresh.model = current.model
+          if (current.contextWindow) fresh.contextWindow = current.contextWindow
+          if (current.enableWorktree) {
+            fresh.enableWorktree = true
+            fresh.preWorktreeSnapshot = current.preWorktreeSnapshot
+          }
+          if (current.worktreePath) fresh.worktreePath = current.worktreePath
+        }
+        return
+      }
       if (resumeMissing) {
         send(IPC_CHANNELS.AI_ERROR, { sessionId, error: 'No conversation found with session ID' })
         const mcpConfigPath = startCuForSession(sessionId, current.computerUse)
