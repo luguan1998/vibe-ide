@@ -6,15 +6,15 @@
   "description": "A vibe coding IDE with terminal session management, native terminal, and git management",
   "main": "./out/main/index.js",
   "scripts": {
-    "predev": "node scripts/prepare-clangd.mjs",
+    "predev": "node scripts/prepare-clangd.mjs && node scripts/prepare-sherpa.mjs",
     "dev": "electron-vite dev",
-    "prebuild": "node scripts/prepare-clangd.mjs",
+    "prebuild": "node scripts/prepare-clangd.mjs && node scripts/prepare-sherpa.mjs",
     "build": "electron-vite build && vite build --config vite.pet.config.ts",
     "typecheck": "tsc -b",
     "preview": "electron-vite preview",
     "test": "node --test --test-reporter=spec test/**/*.test.mjs",
     "test:perf": "node test/perf-file-switch.mjs",
-    "prestart": "node scripts/prepare-clangd.mjs",
+    "prestart": "node scripts/prepare-clangd.mjs && node scripts/prepare-sherpa.mjs",
     "start": "electron-vite preview",
     "build:win": "npm run build && cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ npx electron-builder --win --x64",
     "build:win:7z": "npm run build && cross-env ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/ npx electron-builder --win 7z --x64",
@@ -78,6 +78,10 @@
       {
         "from": "vendor/clangd",
         "to": "clangd"
+      },
+      {
+        "from": "resources/sherpa-onnx",
+        "to": "sherpa-onnx"
       }
     ],
     "extraFiles": [

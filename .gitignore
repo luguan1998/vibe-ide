@@ -16,3 +16,5 @@ test/.tmp/
 snippets/snippets.json
 pets/pets.json
 doc
+resources/sherpa-onnx/
+models/

@@ -156,6 +156,18 @@ export const IPC_CHANNELS = {
   // OCR
   OCR_RECOGNIZE: 'ocr:recognize',
 
+  // Voice input (sherpa-onnx sidecar)
+  VOICE_INFO: 'voice:info',
+  VOICE_ENSURE_SERVER: 'voice:ensureServer',
+  VOICE_TOGGLE_SERVER: 'voice:toggleServer',
+  VOICE_OPEN_MODEL_DIR: 'voice:openModelDir',
+  VOICE_SET_MODEL: 'voice:setModel',
+  VOICE_CHOOSE_MODEL_ROOT: 'voice:chooseModelRoot',
+  VOICE_SET_MODEL_ROOT: 'voice:setModelRoot',
+  VOICE_SET_SHORTCUT: 'voice:setShortcut',
+  VOICE_SET_GLOBAL_ENABLED: 'voice:setGlobalEnabled',
+  VOICE_TOGGLE: 'voice:toggle',
+
   // AI (OpenClaude)
   AI_CREATE: 'ai:create',
   AI_SEND: 'ai:send',
@@ -253,6 +265,41 @@ export const IPC_CHANNELS = {
   PETWIN_FOCUS: 'petWin:focus',           // main → app: 宠物窗口焦点变化
   PETWIN_RESET_POS: 'petWin:resetPos'     // app → main: 重置宠物窗口位置
 } as const
+
+export type VoiceModelKind = 'transducer' | 'sense-voice'
+
+export interface VoiceModelInfo {
+  name: string
+  dir: string
+  kind: VoiceModelKind
+}
+
+export interface VoiceInfo {
+  modelDir: string
+  modelRoot: string
+  models: VoiceModelInfo[]
+  selectedModel: string | null
+  modelFound: boolean
+  binaryPath: string
+  binaryFound: boolean
+  running: boolean
+  error: string | null
+}
+
+export interface VoiceRootResult {
+  ok: boolean
+  error?: string
+  canceled?: boolean
+  info: VoiceInfo
+}
+
+export interface VoiceServerResult {
+  port?: number
+  error?: string
+  code?: 'model-missing' | 'binary-missing' | 'start-failed'
+  modelDir?: string
+  binaryPath?: string
+}
 
 // LSP types
 export interface LspLocation {

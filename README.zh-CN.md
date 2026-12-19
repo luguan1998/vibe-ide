@@ -125,6 +125,21 @@ Vibe IDE 的中间栏有三种核心使用方式 —— **终端（Terminal）**
 - 气泡菜单含小键盘速发快捷键 + 可扩展分区
 - **AI 插话** — 在气泡里向当前会话发送插话并保留插话历史；AI 回复气泡可展示最新 pi 回复
 
+### 🎙️ 语音输入
+- 本地语音转文字，由内置的 `sherpa-onnx-offline-websocket-server` sidecar 驱动；不依赖云端，主窗口和桌宠窗口都可用
+- **长按 `Ctrl+Space` 说话，松开结束**（会多录 400ms 尾音），`Esc` 取消；识别出的文本插入当前光标位置，支持普通文本框、Monaco 编辑器、终端、AI 输入框和桌宠输入框；快捷键可在 **设置 → 快捷键** 中修改
+- **模型安装** — 模型不打进安装包。每个模型放到模型根目录下的独立子文件夹里：
+  - 开发环境：`<仓库>/models/`（如 `models/x-asr-zh-en/`）
+  - 打包版：`Vibe IDE.exe` 同级的 `models/` 目录
+  - 也可以在 **外观 → 语音输入** 里手动输入/粘贴任意目录路径并点击保存，或使用文件夹选择器；路径会先校验（目录必须存在且其中有受支持的模型），通过后写入 userData 下的 `voice-config.json`
+- **推荐模型**：**X-ASR zh-en** —— 离线/流式统一的 zipformer transducer，海量中英语料训练，中英混排和标点效果好；离线 int8 包解压约 170 MB，sidecar 常驻内存约 350 MB。下载 [sherpa-onnx releases](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03.tar.bz2) 的 `sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03.tar.bz2`，解压到 `models/x-asr-zh-en/`
+- **支持的模型格式**（按目录内文件自动识别，存在 `.int8.` 文件时优先使用）：
+  - **Transducer（如 X-ASR zh-en）**：`tokens.txt` + `encoder*.onnx` + `decoder*.onnx` + `joiner*.onnx`
+  - **SenseVoice**：`tokens.txt` + `model*.onnx`，且目录名或模型文件名包含 `sense`
+- 根目录下可以同时放多个模型，在 **外观 → 语音输入** 的模型下拉框中切换
+- **引擎管理** — sidecar 在首次语音输入时自动启动并常驻（不会超时退出）；可在 **外观 → 语音输入** 点击 **加载引擎 / 卸载引擎** 手动预热模型或释放内存。首次加载模型可能较慢（悬浮条会提示）；程序生命周期内首次语音输入还会扫描一次模型目录并缓存在内存中
+- sidecar 二进制（sherpa-onnx v2.0.4）由 `scripts/prepare-sherpa.mjs` 在 `npm run dev` / `build` 时自动下载到 `resources/sherpa-onnx/`
+
 ### 🗺️ 代码图（CodeGraph）
 - 符号索引 + 调用图（DAGRE 可视化）
 - 符号搜索，含类型过滤、探索模式、相关上下文查找
@@ -407,6 +422,7 @@ resources/                         # MCP 辅助脚本（bot / browser / computer
 | `Shift+Enter` | 终端内换行（不发送执行） |
 | `Alt+K` | 打开 CodeGraph 搜索 |
 | `Alt+F` | 搜索终端 |
+| `Ctrl+Space`（长按） | 语音输入 —— 长按说话，松开结束 |
 | `Alt+←` / `Alt+→` | 后退 / 前进 |
 | `右键点击` | 终端复制 / 粘贴 |
 | `Esc` | 关闭 Diff / 预览 / 返回 |

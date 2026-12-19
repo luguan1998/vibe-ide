@@ -21,6 +21,12 @@ export default function SettingsPanel() {
   // Load on mount
   useEffect(() => { refresh() }, [refresh])
 
+  useEffect(() => {
+    if (!listeningId) return
+    window.api.voice.setGlobalEnabled(false).catch(() => {})
+    return () => { window.api.voice.setGlobalEnabled(true).catch(() => {}) }
+  }, [listeningId])
+
   // Capture key combo when listening
   useEffect(() => {
     if (!listeningId) return
@@ -65,7 +71,7 @@ export default function SettingsPanel() {
   const allDefs = getAllShortcutDefs()
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col" data-shortcut-capture={listeningId ? 'true' : undefined}>
       <div className="flex-1 overflow-y-auto">
         {allDefs.map((def) => {
           // '' 是用户主动清空的占位值（已禁用），必须区别于“未加载”的 undefined

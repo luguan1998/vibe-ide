@@ -235,6 +235,27 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.OCR_RECOGNIZE, input) as Promise<string>
   },
 
+  voice: {
+    info: (refresh?: boolean) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_INFO, refresh) as Promise<import('../shared/types').VoiceInfo>,
+    ensureServer: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_ENSURE_SERVER) as Promise<import('../shared/types').VoiceServerResult>,
+    toggleServer: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_TOGGLE_SERVER) as Promise<import('../shared/types').VoiceInfo>,
+    openModelDir: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_OPEN_MODEL_DIR) as Promise<{ ok: boolean; dir: string; error?: string }>,
+    setModel: (name: string) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_SET_MODEL, name) as Promise<import('../shared/types').VoiceInfo>,
+    chooseModelRoot: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_CHOOSE_MODEL_ROOT) as Promise<import('../shared/types').VoiceRootResult>,
+    setModelRoot: (root: string) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_SET_MODEL_ROOT, root) as Promise<import('../shared/types').VoiceRootResult>,
+    setShortcut: (binding: string) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_SET_SHORTCUT, binding) as Promise<{ accelerator: string | null; registered: boolean }>,
+    setGlobalEnabled: (enabled: boolean) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_SET_GLOBAL_ENABLED, enabled) as Promise<boolean>,
+    onToggle: (callback: () => void) => {
+      const handler = () => callback()
+      ipcRenderer.on(IPC_CHANNELS.VOICE_TOGGLE, handler)
+      return handler
+    },
+    removeToggleListener: (handler?: any) => {
+      if (handler) ipcRenderer.removeListener(IPC_CHANNELS.VOICE_TOGGLE, handler)
+      else ipcRenderer.removeAllListeners(IPC_CHANNELS.VOICE_TOGGLE)
+    },
+  },
+
   // App
   appVersion: () => ipcRenderer.invoke(IPC_CHANNELS.APP_VERSION) as Promise<string>,
   appHome: (cwd?: string) => ipcRenderer.invoke(IPC_CHANNELS.APP_HOME, cwd) as Promise<string>,

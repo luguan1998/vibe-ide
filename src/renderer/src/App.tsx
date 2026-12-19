@@ -42,7 +42,9 @@ import { ADD_ANNOTATION_EVENT, QUICK_OPEN_EVENT, toRelPath } from './components/
 import { TerminalSession, AuxTerminalTab, RenameTerminalResult, AiPermissionMode, RecentFileEntry, PrProviderView, PrProviderInput, PrRemoteInfo, CreatePrPayload, PrResult, PrTestInput, PrTestResult, PrListResult, PrConflictResult, AiGraphNode, LSP_SERVERS, LSP_LANG_TO_SERVER, type PetLogicalState, type PetWinState, type BotSessionRestoreInfo } from '@shared/types'
 import { useTheme } from './themes'
 import { THEMES } from './themes/definitions'
-import { getShortcuts, eventMatchesBinding, eventIsModifierPress, parseKeybinding } from './shortcuts'
+import { getShortcuts, eventMatchesBinding, eventIsModifierPress, parseKeybinding, SHORTCUTS_CHANGED_EVENT } from './shortcuts'
+import { startVoiceInput, stopVoiceInput, cancelVoiceInput, isVoiceActive } from './voiceInput'
+import VoiceInputOverlay from './components/VoiceInputOverlay'
 import { useI18n } from './i18n'
 import { cwdStore, useGroupOrder, useEmptyGroups, orderGroups } from './cwdStore'
 import type { TerminalViewHandle } from './components/TerminalView'
@@ -218,6 +220,19 @@ declare global {
       }
       ocr: {
         recognize: (input: string | { buffer: Uint8Array; name: string }) => Promise<string>
+      }
+      voice: {
+        info: (refresh?: boolean) => Promise<import('@shared/types').VoiceInfo>
+        ensureServer: () => Promise<import('@shared/types').VoiceServerResult>
+        toggleServer: () => Promise<import('@shared/types').VoiceInfo>
+        openModelDir: () => Promise<{ ok: boolean; dir: string; error?: string }>
+        setModel: (name: string) => Promise<import('@shared/types').VoiceInfo>
+        chooseModelRoot: () => Promise<import('@shared/types').VoiceRootResult>
+        setModelRoot: (root: string) => Promise<import('@shared/types').VoiceRootResult>
+        setShortcut: (binding: string) => Promise<{ accelerator: string | null; registered: boolean }>
+        setGlobalEnabled: (enabled: boolean) => Promise<boolean>
+        onToggle: (callback: () => void) => any
+        removeToggleListener: (handler?: any) => void
       }
       bot: {
         onControl: (callback: (req: import('@shared/types').BotControlRequest) => void) => any
@@ -2111,15 +2126,41 @@ export default function App() {
     }
   }, [handleCommandEntered])
 
+  const voiceHeldRef = React.useRef(false)
   // Global keyboard shortcuts
   React.useEffect(() => {
+    const syncVoiceShortcut = () => {
+      const binding = getShortcuts()['voice.input'] ?? ''
+      window.api.voice.setShortcut(binding).catch(() => {})
+    }
+    syncVoiceShortcut()
+    window.addEventListener(SHORTCUTS_CHANGED_EVENT, syncVoiceShortcut)
+    const voiceToggleHandler = window.api.voice.onToggle(() => { voiceHeldRef.current = true; startVoiceInput() })
+    return () => {
+      window.removeEventListener(SHORTCUTS_CHANGED_EVENT, syncVoiceShortcut)
+      window.api.voice.removeToggleListener(voiceToggleHandler)
+    }
+  }, [])
+
+  React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[data-shortcut-capture="true"]')) return
       const bindings = getShortcuts()
 
       if (quickOpenOpenRef.current) {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Tab' || e.key === 'Escape') {
           return
         }
+      }
+
+      if (eventMatchesBinding(e, bindings['voice.input'])) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        if (!e.repeat) {
+          voiceHeldRef.current = true
+          startVoiceInput()
+        }
+        return
       }
 
       // ── Brush modifier keydown: feather pen cursor ──
@@ -2344,6 +2385,11 @@ export default function App() {
 
       // Escape priority: directory picker → call graph → code search → explore result → search dropdown → focus return
       if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        if (isVoiceActive()) {
+          e.preventDefault(); e.stopImmediatePropagation()
+          cancelVoiceInput()
+          return
+        }
         if (dirPickerRef.current) {
           e.preventDefault(); e.stopImmediatePropagation()
           setDirPicker(null)
@@ -2402,7 +2448,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown, true)
   }, [centerView, centerBrowserHidden, sessions, activeSessionId, activeBotId])
 
-  // Brush keyup → deactivate feather pen
+  // Brush keyup → deactivate feather pen；voice 长按松开 → 结束输入
   React.useEffect(() => {
     const handleKeyUp = (e: KeyboardEvent) => {
       const brushBinding = parseKeybinding(getShortcuts()['brush.activate'])
@@ -2411,9 +2457,23 @@ export default function App() {
         setBrushActive(false)
         return
       }
+      if (!voiceHeldRef.current) return
+      const voiceBinding = parseKeybinding(getShortcuts()['voice.input'])
+      if (e.code === voiceBinding.code) {
+        voiceHeldRef.current = false
+        stopVoiceInput()
+      }
     }
-    window.addEventListener('keyup', handleKeyUp)
-    return () => window.removeEventListener('keyup', handleKeyUp)
+    const handleBlur = () => {
+      voiceHeldRef.current = false
+      stopVoiceInput()
+    }
+    window.addEventListener('keyup', handleKeyUp, true)
+    window.addEventListener('blur', handleBlur)
+    return () => {
+      window.removeEventListener('keyup', handleKeyUp, true)
+      window.removeEventListener('blur', handleBlur)
+    }
   }, [])
 
   const handleQuickOpenSelect = useCallback((fullPath: string, relativePath: string) => {
@@ -4767,6 +4827,7 @@ export default function App() {
         />
       )}
 
+      <VoiceInputOverlay />
     </div>
   )
 

@@ -30,6 +30,7 @@ import { registerSearchHandlers } from './search'
 import { registerCodeGraphHandlers, closeCodeGraph } from './codegraph'
 import { registerLspHandlers, cleanupLsp } from './lsp'
 import { recognizeImage, terminateOcrWorker } from './ocr'
+import { registerVoiceHandlers, stopVoiceServer, setVoiceMainWindow } from './voice'
 import { registerPetWindowHandlers } from './pet-window'
 import { IPC_CHANNELS } from '../shared/types'
 
@@ -147,6 +148,7 @@ function createWindow(): void {
 
   setPtyMainWindow(mainWindow)
   setAiMainWindow(mainWindow)
+  setVoiceMainWindow(mainWindow)
   logWindowLifecycle(mainWindow, 'main')
 
   // Center window within the work area (excludes taskbar) on first launch
@@ -162,6 +164,7 @@ function createWindow(): void {
     cleanupAndExit()
     setPtyMainWindow(null)
     setAiMainWindow(null)
+    setVoiceMainWindow(null)
     mainWindow = null
     if (process.platform !== 'darwin') app.exit()
   })
@@ -241,6 +244,7 @@ app.whenReady().then(() => {
   registerSearchHandlers()
   registerCodeGraphHandlers()
   registerLspHandlers()
+  registerVoiceHandlers()
 
   createWindow()
 
@@ -605,6 +609,7 @@ function cleanupAndExit(): void {
   closeCodeGraph()
   cleanupLsp()
   terminateOcrWorker()
+  stopVoiceServer()
 }
 
 app.on('before-quit', () => {

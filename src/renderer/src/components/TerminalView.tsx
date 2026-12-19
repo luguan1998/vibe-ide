@@ -3,6 +3,7 @@ import { Terminal, ILinkProvider, ILink, IBufferRange, IBuffer, IBufferLine } fr
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { ClipboardAddon } from '@xterm/addon-clipboard'
+import { registerTerminalPasteTarget, unregisterTerminalPasteTarget } from '../voiceInput'
 import { eventMatchesBinding, getShortcuts } from '../shortcuts'
 import { UnicodeGraphemesAddon } from '@xterm/addon-unicode-graphemes'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -570,6 +571,13 @@ const TerminalView = React.memo(forwardRef<TerminalViewHandle, TerminalViewProps
     }
 
     term.open(terminalRef.current)
+    const xtermEl = term.element
+    if (xtermEl) {
+      registerTerminalPasteTarget(xtermEl, (text) => {
+        term.focus()
+        term.paste(text)
+      })
+    }
     if (isElementVisible(terminalRef.current)) {
       fitAddon.fit()
     }
@@ -887,6 +895,7 @@ const TerminalView = React.memo(forwardRef<TerminalViewHandle, TerminalViewProps
         try { webglAddonRef.current.dispose() } catch {}
         webglAddonRef.current = null
       }
+      if (xtermEl) unregisterTerminalPasteTarget(xtermEl)
       term.dispose()
       xtermRef.current = null
       fitAddonRef.current = null

@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
-import { SnippetInfo, SnippetsLoadResult, PetManifest, PetListResult, LSP_SERVERS, type LspStatus } from '@shared/types'
+import { SnippetInfo, SnippetsLoadResult, PetManifest, PetListResult, LSP_SERVERS, type LspStatus, type VoiceInfo, type VoiceRootResult } from '@shared/types'
 import { useTheme } from '../themes'
 import { useI18n } from '../i18n'
-import { FolderOpen, RefreshCw, RotateCcw, Palette, PanelLeft, Code, PanelRightClose, SlidersHorizontal, SwatchBook, HelpCircle, PawPrint, Trash2 } from 'lucide-react'
+import { FolderOpen, RefreshCw, RotateCcw, Palette, PanelLeft, Code, PanelRightClose, SlidersHorizontal, SwatchBook, HelpCircle, PawPrint, Trash2, Mic } from 'lucide-react'
+import { getShortcuts, displayLabel } from '../shortcuts'
 import { syncTitleBarOverlay } from '../utils/titlebarSync'
 import { ModalOverlay } from './ModalOverlay'
 import { DEFAULT_SESSION_EMOJIS, type DefaultSessionIcon } from '../sessionRestore'
@@ -24,7 +25,7 @@ const DEFAULT_ICON_OPTIONS: { value: DefaultSessionIcon; labelKey: string }[] = 
   { value: 'blank', labelKey: 'Blank' },
 ]
 
-type CategoryId = 'theme' | 'session' | 'middle' | 'panel' | 'pet' | 'advanced'
+type CategoryId = 'theme' | 'session' | 'middle' | 'panel' | 'pet' | 'voice' | 'advanced'
 
 const NAV_ITEMS: { id: CategoryId; label: string; zones: { session: boolean; editor: boolean; panel: boolean }; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'theme', label: 'Theme', zones: { session: true, editor: true, panel: true }, icon: SwatchBook },
@@ -32,6 +33,7 @@ const NAV_ITEMS: { id: CategoryId; label: string; zones: { session: boolean; edi
   { id: 'middle', label: 'Middle', zones: { session: false, editor: true, panel: false }, icon: Code },
   { id: 'panel', label: 'Right Panel', zones: { session: false, editor: false, panel: true }, icon: PanelRightClose },
   { id: 'pet', label: 'Pet', zones: { session: true, editor: true, panel: true }, icon: PawPrint },
+  { id: 'voice', label: 'Voice Input', zones: { session: false, editor: false, panel: false }, icon: Mic },
   { id: 'advanced', label: 'Advanced', zones: { session: false, editor: false, panel: false }, icon: SlidersHorizontal },
 ]
 
@@ -245,12 +247,53 @@ const AppearancePanel = function AppearancePanel({
   }, [mdFontSize])
   const [activeCategory, setActiveCategory] = useState<CategoryId>('theme')
   const [lspStatus, setLspStatus] = useState<LspStatus | null>(null)
+  const [voiceInfo, setVoiceInfo] = useState<VoiceInfo | null>(null)
+  const loadVoiceInfo = useCallback((refresh?: boolean) => {
+    window.api.voice.info(refresh).then(setVoiceInfo).catch(() => {})
+  }, [])
+  const selectVoiceModel = useCallback((name: string) => {
+    window.api.voice.setModel(name).then(setVoiceInfo).catch(() => {})
+  }, [])
+  const [voiceRootDraft, setVoiceRootDraft] = useState('')
+  const [voiceRootError, setVoiceRootError] = useState<string | null>(null)
+  useEffect(() => {
+    if (voiceInfo?.modelRoot) setVoiceRootDraft(voiceInfo.modelRoot)
+  }, [voiceInfo?.modelRoot])
+  const applyVoiceRootResult = useCallback((res: VoiceRootResult) => {
+    if (res.canceled) return
+    setVoiceInfo(res.info)
+    setVoiceRootError(res.ok ? null : (res.error ?? null))
+    if (res.ok) setVoiceRootDraft(res.info.modelRoot)
+  }, [])
+  const saveVoiceRoot = useCallback(() => {
+    window.api.voice.setModelRoot(voiceRootDraft).then(applyVoiceRootResult).catch(() => {})
+  }, [voiceRootDraft, applyVoiceRootResult])
+  const chooseVoiceRoot = useCallback(() => {
+    window.api.voice.chooseModelRoot().then(applyVoiceRootResult).catch(() => {})
+  }, [applyVoiceRootResult])
+  const [voiceBusy, setVoiceBusy] = useState(false)
+  const toggleVoiceServer = useCallback(() => {
+    if (voiceBusy) return
+    setVoiceBusy(true)
+    window.api.voice.toggleServer()
+      .then(setVoiceInfo)
+      .catch(() => loadVoiceInfo(true))
+      .finally(() => setVoiceBusy(false))
+  }, [voiceBusy, loadVoiceInfo])
+  useEffect(() => {
+    const handler = () => setActiveCategory('voice')
+    window.addEventListener('vibe-open-voice-settings', handler)
+    return () => window.removeEventListener('vibe-open-voice-settings', handler)
+  }, [])
   useEffect(() => {
     if (!open || activeCategory !== 'advanced') return
     let alive = true
     window.api.lsp.status().then(s => { if (alive) setLspStatus(s) }).catch(() => {})
     return () => { alive = false }
   }, [open, activeCategory, lspLangs])
+  useEffect(() => {
+    if (open && activeCategory === 'voice') loadVoiceInfo()
+  }, [open, activeCategory, loadVoiceInfo])
   const [dragOffset, setDragOffset] = useState({ x: 24, y: -24 })
 
   const dragRef = useRef<{ startX: number; startY: number; offX: number; offY: number } | null>(null)
@@ -705,6 +748,106 @@ const AppearancePanel = function AppearancePanel({
                 <StepperRow labelKey="MD Font Size"
                   value={mdFontSize} display={String(mdFontSize)} onDelta={(d) => setMdFontSize(mdFontSize + d)}
                   min={8} max={30} zone="editor" />
+              </div>
+            )}
+
+            {activeCategory === 'voice' && (
+              <div className="p-4 flex flex-col gap-3">
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-2 px-1">
+                    <span className="text-sm text-ide-text shrink-0">{t('Model')}</span>
+                    <select
+                      value={voiceInfo?.selectedModel ?? ''}
+                      onChange={(e) => selectVoiceModel(e.target.value)}
+                      disabled={!voiceInfo?.models.length}
+                      className="min-w-0 flex-1 px-1 py-0.5 text-xs text-ide-text bg-ide-hover border border-ide-border rounded focus:outline-none focus:border-ide-accent disabled:opacity-50"
+                    >
+                      {!voiceInfo?.models.length && <option value="">{t('No models found')}</option>}
+                      {voiceInfo?.models.map(m => <option key={m.name} value={m.name}>{m.name} · {m.kind}</option>)}
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => { void window.api.voice.openModelDir().then(() => loadVoiceInfo(true)) }}
+                      className="flex-1 px-3 py-1.5 text-sm flex items-center gap-2 text-ide-text hover:bg-ide-hover rounded transition-colors"
+                    >
+                      <FolderOpen className="size-3.5" />
+                      <span>{t('Open Model Folder')}</span>
+                    </button>
+                    <button
+                      onClick={() => loadVoiceInfo(true)}
+                      title={t('Refresh')}
+                      className="shrink-0 px-2 py-1.5 text-ide-text-muted hover:bg-ide-hover hover:text-ide-text rounded transition-colors"
+                    >
+                      <RefreshCw className="size-3.5" />
+                    </button>
+                  </div>
+                  <p className="text-[12px] text-ide-text-muted px-1">{t('Place each model in its own folder under this directory; formats are detected automatically:')}</p>
+                  <div className="flex items-center gap-1.5 px-1">
+                    <input
+                      value={voiceRootDraft}
+                      onChange={(e) => { setVoiceRootDraft(e.target.value); setVoiceRootError(null) }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') saveVoiceRoot() }}
+                      placeholder={t('Model folder path')}
+                      spellCheck={false}
+                      className="min-w-0 flex-1 px-2 py-1 text-[11px] font-mono text-ide-text bg-ide-hover border border-ide-border rounded focus:outline-none focus:border-ide-accent"
+                    />
+                    <button
+                      onClick={chooseVoiceRoot}
+                      title={t('Choose Folder')}
+                      className="shrink-0 px-2 py-1 text-ide-text-muted hover:bg-ide-hover hover:text-ide-text rounded transition-colors"
+                    >
+                      <FolderOpen className="size-3.5" />
+                    </button>
+                    <button
+                      onClick={saveVoiceRoot}
+                      className="shrink-0 px-2.5 py-1 text-[11px] bg-ide-accent hover:bg-ide-accent-hover text-white rounded transition-colors"
+                    >
+                      {t('Save')}
+                    </button>
+                  </div>
+                  {voiceRootError && <p className="text-[11px] text-ide-danger px-1">{t(voiceRootError)}</p>}
+                </div>
+                <div className="border-t border-ide-border" />
+                <div className="flex flex-col gap-1.5 px-1 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-1.5 h-1.5 rounded-full ${voiceInfo?.modelFound && voiceInfo?.binaryFound ? 'bg-ide-success' : 'bg-ide-warning'}`} />
+                    <span className="text-ide-text">{voiceInfo?.modelFound && voiceInfo?.binaryFound ? t('Ready') : t('Setup required')}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ide-text-muted">{t('Model')}</span>
+                    <span className={voiceInfo?.modelFound ? 'text-ide-success' : 'text-ide-warning'}>{voiceInfo?.modelFound ? t('Found') : t('Missing')}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ide-text-muted">{t('Engine binary')}</span>
+                    <span className={voiceInfo?.binaryFound ? 'text-ide-success' : 'text-ide-warning'}>{voiceInfo?.binaryFound ? t('Found') : t('Missing')}</span>
+                  </div>
+                  {voiceInfo?.running && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-ide-text-muted">{t('Sidecar')}</span>
+                      <span className="text-ide-success">{t('Running')}</span>
+                    </div>
+                  )}
+                  <button
+                    onClick={toggleVoiceServer}
+                    disabled={!voiceInfo?.modelFound || voiceBusy}
+                    className={`mt-1 self-start px-3 py-1 rounded text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${voiceInfo?.running ? 'bg-ide-hover text-ide-text hover:bg-ide-border' : 'bg-ide-accent hover:bg-ide-accent-hover text-white'}`}
+                  >
+                    {voiceBusy ? t('Starting...') : voiceInfo?.running ? t('Unload Engine') : t('Load Engine')}
+                  </button>
+                  <p className="text-[11px] text-ide-text-muted">{t('Loading the engine only preloads the model for faster voice input; hold the shortcut to start recording.')}</p>
+                  {voiceInfo?.error && <p className="text-[11px] text-ide-danger font-mono break-all select-text">{voiceInfo.error}</p>}
+                </div>
+                <div className="border-t border-ide-border" />
+                <p className="text-[12px] text-ide-text-muted px-1">
+                  {t('Hold {key} anywhere to talk; release to finish, text is inserted at the cursor.').replace('{key}', displayLabel(getShortcuts()['voice.input'] ?? 'Ctrl+Space'))}
+                </p>
+                <div className="flex flex-wrap gap-1.5 px-1 text-[11px] text-ide-text-muted">
+                  <span className="px-1.5 py-0.5 rounded bg-ide-hover">{t('AI input')}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-ide-hover">{t('Terminal')}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-ide-hover">{t('Editor')}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-ide-hover">{t('Any text field')}</span>
+                </div>
               </div>
             )}
 

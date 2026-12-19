@@ -5,12 +5,62 @@ import { applyPetPrefs } from './petSettings'
 import { useTheme } from '../../themes'
 import { applySnippetsCss } from '../../petWindowCss'
 import { ADD_ANNOTATION_EVENT, BTW_REPLY_EVENT, PET_OUTSIDE_CLICK_EVENT } from '../vibeEvents'
+import { getShortcuts, eventMatchesBinding, parseKeybinding } from '../../shortcuts'
+import { startVoiceInput, stopVoiceInput, cancelVoiceInput, isVoiceActive } from '../../voiceInput'
+import VoiceInputOverlay from '../VoiceInputOverlay'
 
 export function PetWindowRoot() {
   const [state, setState] = useState<PetWinState | null>(null)
   const { setTheme } = useTheme()
   const nextIntentId = useRef(1)
   const pendingIntents = useRef(new Map<number, (result: string) => void>())
+  const voiceHeldRef = useRef(false)
+
+  useEffect(() => {
+    const toggleHandler = window.api.voice.onToggle(() => {
+      voiceHeldRef.current = true
+      startVoiceInput()
+    })
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[data-shortcut-capture="true"]')) return
+      if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && isVoiceActive()) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        voiceHeldRef.current = false
+        cancelVoiceInput()
+        return
+      }
+      if (eventMatchesBinding(e, getShortcuts()['voice.input'])) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        if (!e.repeat) {
+          voiceHeldRef.current = true
+          startVoiceInput()
+        }
+      }
+    }
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (!voiceHeldRef.current) return
+      const binding = parseKeybinding(getShortcuts()['voice.input'])
+      if (e.code === binding.code) {
+        voiceHeldRef.current = false
+        stopVoiceInput()
+      }
+    }
+    const handleBlur = () => {
+      voiceHeldRef.current = false
+      stopVoiceInput()
+    }
+    window.addEventListener('keydown', handleKeyDown, true)
+    window.addEventListener('keyup', handleKeyUp, true)
+    window.addEventListener('blur', handleBlur)
+    return () => {
+      window.api.voice.removeToggleListener(toggleHandler)
+      window.removeEventListener('keydown', handleKeyDown, true)
+      window.removeEventListener('keyup', handleKeyUp, true)
+      window.removeEventListener('blur', handleBlur)
+    }
+  }, [])
 
   useEffect(() => {
     const handler = window.api.petWin.onState((next) => {
@@ -71,13 +121,16 @@ export function PetWindowRoot() {
 
   if (!state) return null
   return (
-    <DesktopPet
-      logicalState={state.logicalState}
-      activeSessionId={state.activeSessionId}
-      activeSessionCwd={state.activeSessionCwd}
-      sessions={state.sessions}
-      aiConfigDir={state.aiConfigDir}
-      bridge={bridge}
-    />
+    <>
+      <DesktopPet
+        logicalState={state.logicalState}
+        activeSessionId={state.activeSessionId}
+        activeSessionCwd={state.activeSessionCwd}
+        sessions={state.sessions}
+        aiConfigDir={state.aiConfigDir}
+        bridge={bridge}
+      />
+      <VoiceInputOverlay />
+    </>
   )
 }

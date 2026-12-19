@@ -276,9 +276,19 @@ const DEFAULT_SHORTCUTS: ShortcutDef[] = [
     label: 'Quick Open File',
     defaultKeys: 'Ctrl+KeyE',
   },
+  {
+    id: 'voice.input',
+    label: 'Voice Input',
+    defaultKeys: 'Ctrl+Space',
+  },
 ]
 
 const STORAGE_KEY = 'vibe-ide-keybindings'
+export const SHORTCUTS_CHANGED_EVENT = 'vibe-shortcuts-changed'
+
+function notifyChanged(): void {
+  try { window.dispatchEvent(new Event(SHORTCUTS_CHANGED_EVENT)) } catch {}
+}
 
 // ── public API ─────────────────────────────────────────────────────
 
@@ -315,9 +325,11 @@ export function saveShortcut(id: string, keys: string): void {
   } catch {}
   overrides[id] = keys
   localStorage.setItem(STORAGE_KEY, JSON.stringify(overrides))
+  notifyChanged()
 }
 
 /** Reset all keybindings to defaults */
 export function resetShortcuts(): void {
   localStorage.removeItem(STORAGE_KEY)
+  notifyChanged()
 }

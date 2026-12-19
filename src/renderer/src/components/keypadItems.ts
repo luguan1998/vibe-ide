@@ -9,7 +9,7 @@ const DEFAULT_KEYPAD_ITEMS: KeypadItem[] = [
   { code: 'Numpad5', key: '5', text: '继续', mode: 'interject' },
   { code: 'Numpad6', key: '6', text: '反问我需求', mode: 'interject' },
   { code: 'Numpad1', key: '1', text: '给出多个方案，陈述利弊', mode: 'interject' },
-  { code: 'Numpad2', key: '2', text: '清理相关死代码', mode: 'interject' },
+  { code: 'Numpad2', key: '2', text: '当前进展', mode: 'btw' },
   { code: 'Numpad3', key: '3', text: '检视无误并提交', mode: 'interject' },
 ]
 

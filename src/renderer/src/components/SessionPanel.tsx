@@ -1399,6 +1399,12 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
     }
   }, [focusSettingsTrigger])
 
+  useEffect(() => {
+    const handler = () => setShowAppearance(true)
+    window.addEventListener('vibe-open-voice-settings', handler)
+    return () => window.removeEventListener('vibe-open-voice-settings', handler)
+  }, [])
+
   const handleContextMenu = (e: React.MouseEvent, sessionId: string) => {
     e.preventDefault()
     e.stopPropagation()
