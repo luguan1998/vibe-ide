@@ -421,14 +421,14 @@ function makeSnippet(text: string, terms: string[]): string {
 export async function listBotHistoryDays(botId: string): Promise<string[]> {
   await rollupOldStaging(botId)
   const docs = await loadAllRecords(botId)
-  return [...new Set(docs.map(d => d.date))].sort((a, b) => b.localeCompare(a))
+  return [...new Set(docs.filter(d => d.text.trim()).map(d => d.date))].sort((a, b) => b.localeCompare(a))
 }
 
 export async function getBotHistoryDay(botId: string, date: string): Promise<BotMemoryRecord[]> {
   await rollupOldStaging(botId)
   const docs = await loadAllRecords(botId)
   return docs
-    .filter(d => d.date === date)
+    .filter(d => d.date === date && d.text.trim())
     .sort((a, b) => a.ts - b.ts)
     .map(d => ({ ts: d.ts, role: d.role, text: d.text }))
 }
