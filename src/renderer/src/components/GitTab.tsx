@@ -2240,10 +2240,10 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
           onClick={(e) => e.stopPropagation()}
         >
           <ContextMenuItem
-            icon={<FolderOpen className="ft-icon" />}
-            label={t('Open Containing Folder')}
+            icon={<Archive className="ft-icon" />}
+            label={t('Stash File')}
             onClick={() => {
-              window.api.file.openExplorer(fileContextMenu.fullPath)
+              handleStashFile(fileContextMenu.filePath)
               setFileContextMenu(null)
             }}
           />
@@ -2253,6 +2253,14 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
               : <Route className="ft-icon" />}
             label={t('Copy Path')}
             onClick={() => handleCopyFilePath(fileContextMenu.fullPath)}
+          />
+          <ContextMenuItem
+            icon={<FolderOpen className="ft-icon" />}
+            label={t('Open Containing Folder')}
+            onClick={() => {
+              window.api.file.openExplorer(fileContextMenu.fullPath)
+              setFileContextMenu(null)
+            }}
           />
           {onNavigateToFile && (
             <ContextMenuItem
@@ -2264,14 +2272,6 @@ export default function GitTab({ workspacePath, effectiveGitPath, worktreeNav, s
               }}
             />
           )}
-          <ContextMenuItem
-            icon={<Archive className="ft-icon" />}
-            label={t('Stash File')}
-            onClick={() => {
-              handleStashFile(fileContextMenu.filePath)
-              setFileContextMenu(null)
-            }}
-          />
         </div>
       )}
 
