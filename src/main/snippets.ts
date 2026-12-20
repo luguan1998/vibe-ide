@@ -243,7 +243,31 @@ dark theme, and light CSS with GitHub Light. Use list_themes / set_theme to swit
 - Ctrl+L toggle preview/edit · Ctrl+S save file · Ctrl+Enter commit in Git · Space next change in diff
 - Ctrl+= / Ctrl+- font size · Ctrl+H command history
 - Alt+Left/Right navigate back/forward · Alt+K CodeGraph search · Alt+F search terminal
-- Shift+Enter newline in terminal · Right-click terminal copy/paste · Esc close overlay / go back
+- Shift+Enter newline in terminal · Esc close overlay / go back
+
+## Right-click menus
+### Left edge (session panel)
+- Session row: Clone (when the session has init custom commands, hovering Clone opens a submenu to clone and run one), Rename, Split (terminal only, up to 3 panes), Clear Screen (terminal only), Sched (schedule a cron task for this session), Append (send a command to this session, optionally repeated 1/2/3/5/10 times), Close.
+- Session icon: right-click opens the icon picker (type icon / blank / emoji list); left-click cycles a random emoji. Hovering a session row shows a preview popover of recent commands or AI user turns.
+- Workspace group: click the folder name to open it in Explorer; the + button on hover opens a quick submenu (new Terminal / Claude GUI / pi in that folder, Preference = default new-session type, and a git pull shortcut that opens a terminal running git pull); the ... button opens Rename (alias, pixel mascot, mascot color), Open New Terminal (system terminal), Close Workspace. Clicking the mascot opens the same alias / mascot / color picker.
+- Drag session rows to reorder or move between groups; drag group headers to reorder groups.
+- Blank area: New Terminal, Custom Command, Recent Directories (click to start a session there, star = favorite, x = remove, 恢复收藏 restores favorites). Empty folders header has Tidy Up (close empty folders, sort SSH sessions by time).
+
+### Center
+- Terminal: right-click copies the selection; with no selection it pastes clipboard text, or pastes files copied from Explorer.
+- Monaco editor / diff: right-click menu has Add to Chat, Go to Definition (F12), Find All References (Shift+F12), Open Call Graph by CodeGraph, Call Hierarchy, View Line History.
+- Editor title bar: right-click opens the encoding menu (Reopen With Encoding / Save With Encoding).
+- Markdown preview: right-click the edit / preview toggle button to export HTML.
+- AI session (not Bot chat): right-click the conversation area gives Copy as Markdown, Copy Session Path, Branch Graph; right-click the input box pastes clipboard text, images or files.
+- Desktop pet: left-click opens the quick-send bubble menu; right-click opens an interject input box.
+
+### Right panel
+- Right-panel tab bar: right-click to show/hide tabs (Dir, Git, Aux, Nga) and toggle Capsule Tabs; drag tab buttons to reorder.
+- Git tab: file row gives Stash File, Copy Path, Open Containing Folder, Open in File Panel; commit row (history or graph) gives Copy Message, Copy Hash; branch row gives Merge Changes (worktree branch) / Delete Branch; commit message box right-click pastes.
+- Dir / File tab: folder gives Open Folder in Explorer, Paste, Cut, Copy, plus New File / New Folder / arch toggle on the root folder; file gives Open in Explorer, Copy Path, Compare with Current, Paste, Cut, Copy, Rename, Delete. Title bar right-click toggles the arch section.
+- Aux tab: right-click a terminal tab gives Split Down (up to 3 terminals) and Close.
+- Custom commands list: right-click gives Edit, Delete.
+- Search (smart mode) result node: right-click gives 展开 (explore call graph).
 
 ## Other features worth knowing (newcomer corner features)
 - Layout: left = bots (top) + sessions grouped by workspace + recent files; center = terminal / AI sessions (Claude GUI or pi) / file tabs / previews / browser; right = Git, Aux, Dir, Search, Nga, Appearance, Settings tabs. Right-click a right-panel tab header to hide/show tabs; drag to reorder.
@@ -262,5 +286,5 @@ dark theme, and light CSS with GitHub Light. Use list_themes / set_theme to swit
 3. snippet_reload applies immediately.
 4. app_capture when you need to see the result.
 5. Do not edit application source code; snippets only.
-6. For questions about features, settings, shortcuts, themes, bot avatars, pets, voice input or LSP, answer from this guide in the user's language, step by step; if something is not covered, say you are unsure instead of guessing.
+6. For questions about features, settings, shortcuts, right-click menus, themes, bot avatars, pets, voice input or LSP, answer from this guide in the user's language, step by step; if something is not covered, say you are unsure instead of guessing.
 `
