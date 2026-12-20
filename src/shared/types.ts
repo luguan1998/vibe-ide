@@ -708,7 +708,6 @@ export interface BotHistoryHit {
   ts: string
   role: 'user' | 'assistant'
   session?: string
-  tools?: string[]
   score: number
   snippet: string
   path: string

@@ -10,7 +10,6 @@ export interface BotMemoryRecord {
   role: 'user' | 'assistant'
   text: string
   session?: string
-  tools?: string[]
 }
 
 interface StoredRecord extends BotMemoryRecord {
@@ -141,22 +140,20 @@ async function saveOffsets(botId: string, offsets: Record<string, number>): Prom
   await writeFile(offsetsFile(botId), JSON.stringify(offsets, null, 2), 'utf8').catch(() => {})
 }
 
-function extractAssistantBlocks(msg: any): { texts: string[]; tools: string[] } | null {
+function extractAssistantTexts(msg: any): string[] | null {
   const content = msg.message?.content
   if (!Array.isArray(content)) return null
   const texts: string[] = []
-  const tools: string[] = []
   for (const block of content) {
+    if (block?.type === 'tool_use') return null
     if (block?.type === 'text' && typeof block.text === 'string') texts.push(block.text)
-    else if (block?.type === 'tool_use' && typeof block.name === 'string') tools.push(block.name)
   }
-  return { texts, tools }
+  return texts.length ? texts : null
 }
 
 interface AssistantGroup {
   record: BotMemoryRecord
   texts: string[]
-  tools: Set<string>
 }
 
 function createStagingBuilder(session: string) {
@@ -181,19 +178,18 @@ function createStagingBuilder(session: string) {
         continue
       }
       if (msg.type === 'assistant') {
-        const blocks = extractAssistantBlocks(msg)
-        if (!blocks) continue
+        const texts = extractAssistantTexts(msg)
+        if (!texts) continue
         const msgId = typeof msg.message?.id === 'string' && msg.message.id ? msg.message.id : `local-${records.length}`
         let group = assistantByMsgId.get(msgId)
         if (!group) {
           const record: BotMemoryRecord = { ts, role: 'assistant', text: '', session }
-          group = { record, texts: [], tools: new Set() }
+          group = { record, texts: [] }
           assistantByMsgId.set(msgId, group)
           assistantByRecord.set(record, group)
           records.push(record)
         }
-        for (const t of blocks.texts) group.texts.push(t)
-        for (const tool of blocks.tools) group.tools.add(tool)
+        for (const t of texts) group.texts.push(t)
       }
     }
   }
@@ -202,9 +198,8 @@ function createStagingBuilder(session: string) {
       const group = assistantByRecord.get(record)
       if (!group) continue
       record.text = cleanText(group.texts.join('\n'))
-      if (group.tools.size) record.tools = [...group.tools]
     }
-    return records.filter(r => r.role === 'user' || r.text || (r.tools && r.tools.length > 0))
+    return records.filter(r => r.role === 'user' || r.text)
   }
   return { addLines, finish }
 }
@@ -333,7 +328,6 @@ async function loadRecordsFrom(dir: string): Promise<StoredRecord[]> {
           role: m.role === 'assistant' ? 'assistant' : 'user',
           text: m.text,
           session: m.session,
-          tools: Array.isArray(m.tools) ? m.tools : undefined,
           date,
           path: filePath,
         })
@@ -419,7 +413,7 @@ export async function searchBotMemory(botId: string, query: string, kRaw: number
   if (!queryTerms.length || !docs.length) return []
   const querySet = new Set(queryTerms)
   const N = docs.length
-  const tokenized = docs.map(d => tokenize(`${d.text} ${d.tools?.join(' ') || ''}`))
+  const tokenized = docs.map(d => tokenize(d.text))
   const df = new Map<string, number>(queryTerms.map(t => [t, 0]))
   const tfList: Map<string, number>[] = []
   let totalLen = 0
@@ -454,7 +448,6 @@ export async function searchBotMemory(botId: string, query: string, kRaw: number
     ts: new Date(doc.ts).toISOString(),
     role: doc.role,
     session: doc.session,
-    tools: doc.tools,
     score: Number(score.toFixed(4)),
     snippet: makeSnippet(doc.text, queryTerms),
     path: doc.path,
@@ -475,7 +468,6 @@ export async function recentBotMemory(botId: string, daysRaw: number) {
       ts: new Date(d.ts).toISOString(),
       role: d.role,
       text: clipText(d.text, 1000),
-      tools: d.tools,
       path: d.path,
     }))
 }
