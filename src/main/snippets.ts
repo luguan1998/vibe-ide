@@ -188,7 +188,7 @@ export async function captureAppWindow(): Promise<string> {
   return file
 }
 
-export const APPEARANCE_GUIDE = `# Vibe IDE guide (appearance + how to use the IDE)
+export const APPEARANCE_GUIDE = `# Vibe IDE 说明书 + 自定义 UI (manual + appearance)
 
 ## Where styles live
 - CSS snippets: the snippets/ folder next to the app (the exact path is returned by snippet_context).
@@ -219,7 +219,7 @@ dark theme, and light CSS with GitHub Light. Use list_themes / set_theme to swit
 
 ## Bot avatars
 - Avatar images live in snippets/assets/ and are recognized by file name: must start with "avatar-" and end with .webp / .png / .jpg / .jpeg / .gif / .svg. Anything after "avatar-" is free, e.g. avatar-star-fox.webp.
-- Defaults: avatar-blue-beret (Dispatcher), avatar-orange-daisy (Appearance), avatar-white-horn (Code Graph), avatar-blue-whale (Browser Control), avatar-black-cat (Game Master), avatar-star-cat (Custom).
+- Defaults: avatar-blue-beret (Dispatcher), avatar-orange-daisy (Manual / 说明书), avatar-white-horn (Code Graph), avatar-blue-whale (Browser Control), avatar-black-cat (Game Master), avatar-star-cat (Custom).
 - To add a custom avatar for a bot: drop the image into snippets/assets/ using that naming, restart the app so the avatar list reloads, then pick it in the Avatar grid of the bot create/edit dialog. (In dev the folder is <repo>/snippets/assets/; packaged it is <exe dir>/snippets/assets/.)
 - A bot avatar value can also be an emoji string; it shows 🤖 when the named image is missing.
 
@@ -277,7 +277,7 @@ dark theme, and light CSS with GitHub Light. Use list_themes / set_theme to swit
 - Embedded browser: Chromium webview in the center or docked right, with an element picker that produces CSS selectors as AI input; the Browser Control bot drives it via browser MCP tools and saved playbooks.
 - SSH remote workspaces: create a session on a host from ~/.ssh/config (or saved connections); remote terminal, files, search and Git work transparently.
 - Nga toolbox: Session History (browse / search / resume Claude and pi sessions), Skills / Memory manager, Web Debug, Beads (photo to pixel art), and small games (2048, Sandspiel, Balatro, Survivors, Skyjet).
-- Bots (left sidebar): Dispatcher, Appearance, Code Graph, Browser Control, Game Master, Custom. Each bot has a soul, optional MCP tools, a right-panel workbench, per-bot memory, automation triggers (schedule / once / session events / webhook) and browser playbooks.
+- Bots (left sidebar): Dispatcher, Manual (说明书 + 自定义 UI), Code Graph, Browser Control, Game Master, Custom. Each bot has a soul, optional MCP tools, a right-panel workbench, per-bot memory, automation triggers (schedule / once / session events / webhook) and browser playbooks.
 - Appearance tab (外观): themes, session emoji (click any emoji in the sidebar to cycle), default session icon, editor / terminal fonts and opacity, panel layout, snippet toggles, voice input, language servers, pets.
 
 ## Workflow

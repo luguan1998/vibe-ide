@@ -6,7 +6,7 @@ export const BOT_KINDS: BotKind[] = ['dispatch', 'appearance', 'codegraph', 'bro
 
 export const BOT_KIND_LABELS: Record<BotKind, string> = {
   dispatch: 'Dispatcher',
-  appearance: 'Appearance',
+  appearance: 'Manual',
   codegraph: 'Code Graph',
   browser: 'Browser Control',
   trpg: 'Game Master',
@@ -24,7 +24,7 @@ export const BOT_KIND_ICONS: Record<BotKind, LucideIcon> = {
 
 export const BOT_KIND_TAGLINES: Record<BotKind, string> = {
   dispatch: 'Observes, delegates and reports across all your sessions',
-  appearance: 'Reshapes the interface with CSS snippets',
+  appearance: 'Manual + custom UI',
   codegraph: 'Explores code and draws its call graph',
   browser: 'Drives the built-in browser by your side',
   trpg: 'Hosts tabletop RPG adventures with dice and a living world',
@@ -33,7 +33,7 @@ export const BOT_KIND_TAGLINES: Record<BotKind, string> = {
 
 export const BOT_KIND_HINTS: Record<BotKind, string> = {
   dispatch: 'Dispatches and monitors project sessions',
-  appearance: 'Customizes the UI',
+  appearance: 'Manual + custom UI',
   codegraph: 'Draws call graphs of code',
   browser: 'Browser automation',
   trpg: 'Hosts TRPG campaigns',

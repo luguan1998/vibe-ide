@@ -15,7 +15,7 @@ import { TrpgBotPanel } from './TrpgBotPanel'
 
 function kindLabel(bot: Bot, t: (k: string) => string): string {
   if (bot.kind === 'dispatch') return t('Board')
-  if (bot.kind === 'appearance') return t('Styles')
+  if (bot.kind === 'appearance') return t('Manual')
   if (bot.kind === 'codegraph') return t('Graph')
   if (bot.kind === 'browser') return t('Playbooks')
   if (bot.kind === 'trpg') return t('Table')
