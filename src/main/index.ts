@@ -18,7 +18,7 @@ import { registerBotControl } from './bot-control'
 import { registerBotEvents } from './bot-events'
 import { registerBotMailbox, stopBotMailbox } from './bot-mailbox'
 import { writeBotConfig, removeBotConfig, registerBotReplyHandler } from './bot-tools'
-import { ensureBotMemoryFile, listBotHistoryDays, getBotHistoryDay, searchBotMemory } from './bot-memory'
+import { ensureBotMemoryFile, listBotHistoryDays, getBotHistoryDay, searchBotMemory, pruneBotHistory } from './bot-memory'
 import { loadBrowserPlaybooks, saveBrowserPlaybook, deleteBrowserPlaybook } from './browser-playbooks'
 import { buildSnippetsResult, toggleSnippet, notifySnippetsChanged, listBotAvatars } from './snippets'
 import { registerPiHistoryHandlers, registerPiConfigHandlers, resolvePiAgentDir } from './pi'
@@ -368,6 +368,7 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC_CHANNELS.BOT_HISTORY_DAY, (_event, botId: string, date: string) => getBotHistoryDay(botId, date))
   ipcMain.handle(IPC_CHANNELS.BOT_HISTORY_SEARCH, async (_event, botId: string, query: string) =>
     (await searchBotMemory(botId, query, 40)).filter(h => h.snippet.trim()).slice(0, 20))
+  ipcMain.handle(IPC_CHANNELS.BOT_HISTORY_PRUNE, (_event, botId: string, days: number) => pruneBotHistory(botId, days))
   ipcMain.handle(IPC_CHANNELS.BOT_PLAYBOOKS_LIST, (_event, botId: string) => loadBrowserPlaybooks(botId))
   ipcMain.handle(IPC_CHANNELS.BOT_PLAYBOOKS_SAVE, async (_event, botId: string, input: any) => (await saveBrowserPlaybook(botId, input)).playbooks)
   ipcMain.handle(IPC_CHANNELS.BOT_PLAYBOOKS_DELETE, (_event, botId: string, id: string) => deleteBrowserPlaybook(botId, id))

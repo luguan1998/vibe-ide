@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
-import { Check, ChevronDown, FolderOpen, Loader2 } from 'lucide-react'
+import { Check, ChevronDown, FolderOpen, Loader2, RefreshCw } from 'lucide-react'
 import type { BotSessionRestoreInfo } from '@shared/types'
-import type { Bot } from '../../bots/types'
+import { REFRESH_HINT_CONTEXT_PERCENT, type Bot } from '../../bots/types'
 import { botsStore } from '../../botsStore'
 import { cwdStore, useRecentDirs } from '../../cwdStore'
 import { isLocalAbsPath } from '../../utils/filePathUtils'
@@ -114,7 +114,7 @@ function CwdSelect({ cwd, extra, onPick }: { cwd: string; extra?: string | null;
   )
 }
 
-export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSession, aiTabRef, onAgentStatusChange }: {
+export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSession, aiTabRef, onAgentStatusChange, onRestart }: {
   bot: Bot
   isActive: boolean
   preferredCwd?: string | null
@@ -122,6 +122,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
   onRestoreSession?: (info: BotSessionRestoreInfo) => void | Promise<void>
   aiTabRef?: Ref<AiTabHandle>
   onAgentStatusChange?: (sessionId: string, status: 'running' | 'idle') => void
+  onRestart?: () => void
 }) {
   const { t } = useI18n()
   const [cwd, setCwd] = useState(bot.kind === 'codegraph' ? '' : bot.cwd)
@@ -159,6 +160,8 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
   }, [bot.id, bot.cwd, bot.kind])
 
   const KindIcon = BOT_KIND_ICONS[bot.kind]
+  const contextPercent = state.contextPercent != null ? Math.round(state.contextPercent) : null
+  const recommendRefresh = contextPercent != null && contextPercent >= REFRESH_HINT_CONTEXT_PERCENT
 
   const header = useMemo(() => (
     <div className="ai-tab__header bot-chat__header flex items-center justify-between pl-4 pr-3 py-1.5 border-b border-ide-border shrink-0 acrylic-titlebar-clean">
@@ -173,10 +176,22 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
         </span>
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
+        {recommendRefresh && (
+          <button
+            type="button"
+            onClick={() => onRestart?.()}
+            title={t('Context {n}% used · History is archived · Start a fresh conversation').replace('{n}', String(contextPercent))}
+            className="bot-btn-accent flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11px] font-medium"
+          >
+            <RefreshCw size={12} className="shrink-0" />
+            <span className="truncate">{t('Refresh now')}</span>
+            <span className="shrink-0 tabular-nums opacity-70">{contextPercent}%</span>
+          </button>
+        )}
         {state.busy && <span className="bot-status-dot" title={t('Working')} />}
       </div>
     </div>
-  ), [KindIcon, bot.avatar, bot.kind, bot.name, state.busy, t])
+  ), [KindIcon, bot.avatar, bot.kind, bot.name, recommendRefresh, contextPercent, onRestart, state.busy, t])
 
   const changeCwd = (dir: string) => {
     const next = dir.trim()

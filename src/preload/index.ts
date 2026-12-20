@@ -638,6 +638,7 @@ const api = {
     historyDays: (botId: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_HISTORY_DAYS, botId) as Promise<string[]>,
     historyDay: (botId: string, date: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_HISTORY_DAY, botId, date) as Promise<import('../shared/types').BotHistoryEntry[]>,
     historySearch: (botId: string, query: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_HISTORY_SEARCH, botId, query) as Promise<import('../shared/types').BotHistoryHit[]>,
+    historyPrune: (botId: string, days: number) => ipcRenderer.invoke(IPC_CHANNELS.BOT_HISTORY_PRUNE, botId, days) as Promise<number>,
     playbooks: (botId: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_PLAYBOOKS_LIST, botId) as Promise<import('../shared/types').BrowserPlaybook[]>,
     savePlaybook: (botId: string, input: import('../shared/types').BrowserPlaybookInput) => ipcRenderer.invoke(IPC_CHANNELS.BOT_PLAYBOOKS_SAVE, botId, input) as Promise<import('../shared/types').BrowserPlaybook[]>,
     deletePlaybook: (botId: string, id: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_PLAYBOOKS_DELETE, botId, id) as Promise<import('../shared/types').BrowserPlaybook[]>,

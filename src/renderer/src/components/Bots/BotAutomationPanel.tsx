@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import type { BotMailboxInfo } from '@shared/types'
 import type { Bot, BotEventKind, BotTrigger, BotWait, SchedulePreset, TriggerKind, TriggerSchedule } from '../../bots/types'
-import { ALL_EVENTS, EVENT_LABELS } from '../../bots/types'
+import { ALL_EVENTS, EVENT_LABELS, REFRESH_HINT_CONTEXT_PERCENT } from '../../bots/types'
 import { botsStore, newTriggerId } from '../../botsStore'
 import { dailyDreamTrigger } from '../../bots/defaults'
 import {
@@ -21,7 +21,6 @@ import { Toggle } from './Toggle'
 import { BotHistorySearch } from './BotHistorySearch'
 
 const WEEKDAYS = [1, 2, 3, 4, 5]
-const REFRESH_HINT_CONTEXT_PERCENT = 60
 
 function pad(n: number): string { return String(n).padStart(2, '0') }
 
@@ -828,7 +827,7 @@ export function BotAutomationPanel({ bot, sessions, onOpenFile, onRestart }: {
           <Clock3 size={13} />
         </span>
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-xs font-medium text-ide-text truncate">{t('Automation')}</span>
+          <span className="text-xs font-medium text-ide-text truncate">{t('Home')}</span>
           <span className="bot-kind-chip tabular-nums">{activeCount}</span>
         </div>
         <div className="flex-1" />

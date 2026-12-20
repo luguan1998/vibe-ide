@@ -13,7 +13,7 @@ import { CustomBotPanel } from './CustomBotPanel'
 import { DispatchBotPanel } from './DispatchBotPanel'
 
 function kindLabel(bot: Bot, t: (k: string) => string): string {
-  if (bot.kind === 'dispatch') return t('Tasks')
+  if (bot.kind === 'dispatch') return t('Board')
   if (bot.kind === 'appearance') return t('Styles')
   if (bot.kind === 'codegraph') return t('Graph')
   if (bot.kind === 'browser') return t('Playbooks')
@@ -23,6 +23,8 @@ function kindLabel(bot: Bot, t: (k: string) => string): string {
 function defaultTab(bot: Bot): 'automation' | 'panel' {
   return bot.kind === 'browser' ? 'panel' : 'automation'
 }
+
+const tabMemory = new Map<string, 'automation' | 'panel'>()
 
 export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSession, onOpenFile, onEdit, onRestart }: {
   bot: Bot
@@ -37,25 +39,29 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
   const { t } = useI18n()
   const waits = useBotWaits(bot.id)
   const automationCount = (bot.triggers || []).filter(x => x.enabled).length + waits.filter(w => w.enabled).length
-  const [tab, setTab] = useState<'automation' | 'panel'>(() => defaultTab(bot))
+  const [tab, setTab] = useState<'automation' | 'panel'>(() => tabMemory.get(bot.id) ?? defaultTab(bot))
   const selectedGraph = useSelectedGraphArtifact(bot.id)
+  const selectTab = (next: 'automation' | 'panel') => {
+    tabMemory.set(bot.id, next)
+    setTab(next)
+  }
 
   useEffect(() => {
-    setTab(defaultTab(bot))
+    setTab(tabMemory.get(bot.id) ?? defaultTab(bot))
   }, [bot.id])
   useEffect(() => {
-    if (selectedGraph) setTab('panel')
+    if (selectedGraph) selectTab('panel')
   }, [selectedGraph])
 
   return (
     <div className="flex flex-col h-full right-panel relative">
       <div className="bot-panel-tabs shrink-0 mx-1 mt-1 mb-1 flex items-center rounded-xl p-1 gap-0.5">
         <button
-          onClick={() => setTab('automation')}
+          onClick={() => selectTab('automation')}
           className={`bot-panel-tab flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg text-[11px] font-medium ${tab === 'automation' ? 'bot-panel-tab--active text-ide-accent' : 'text-ide-text-muted hover:text-ide-text'}`}
         >
           <Clock3 size={12} />
-          {t('Automation')}
+          {t('Home')}
           {automationCount > 0 && (
             <span className={`min-w-[16px] h-4 px-1 rounded-full text-[10px] leading-4 tabular-nums ${tab === 'automation' ? 'bg-ide-accent/15 text-ide-accent' : 'bg-ide-hover text-ide-text-muted'}`}>
               {automationCount}
@@ -63,7 +69,7 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
           )}
         </button>
         <button
-          onClick={() => setTab('panel')}
+          onClick={() => selectTab('panel')}
           className={`bot-panel-tab flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg text-[11px] font-medium ${tab === 'panel' ? 'bot-panel-tab--active text-ide-accent' : 'text-ide-text-muted hover:text-ide-text'}`}
         >
           {bot.kind === 'browser' ? <BookOpen size={12} /> : <LayoutPanelLeft size={12} />}
@@ -75,7 +81,7 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
         {tab === 'automation' ? (
           <BotAutomationPanel bot={bot} sessions={sessions} onOpenFile={onOpenFile} onRestart={onRestart} />
         ) : bot.kind === 'browser' ? (
-          <BrowserPlaybookPanel bot={bot} onEdit={onEdit} onRestart={onRestart} />
+          <BrowserPlaybookPanel bot={bot} />
         ) : bot.kind === 'dispatch' ? (
           <DispatchBotPanel
             bot={bot}

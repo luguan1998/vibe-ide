@@ -425,6 +425,22 @@ export async function listBotHistoryDays(botId: string): Promise<string[]> {
   return [...new Set(docs.filter(d => d.text.trim()).map(d => d.date))].sort((a, b) => b.localeCompare(a))
 }
 
+export async function pruneBotHistory(botId: string, daysRaw: number): Promise<number> {
+  const days = Math.max(1, Math.floor(daysRaw) || 1)
+  await rollupOldStaging(botId)
+  const cutoff = localDateKey(Date.now() - days * 86400000)
+  const aDir = archiveDir(botId)
+  const files = (await readdir(aDir).catch(() => [] as string[])).filter(f => isDateFile(f, '.json'))
+  let removed = 0
+  for (const f of files) {
+    if (f.slice(0, 10) <= cutoff) {
+      await unlink(join(aDir, f)).catch(() => {})
+      removed++
+    }
+  }
+  return removed
+}
+
 export async function getBotHistoryDay(botId: string, date: string): Promise<BotMemoryRecord[]> {
   await rollupOldStaging(botId)
   const docs = await loadAllRecords(botId)

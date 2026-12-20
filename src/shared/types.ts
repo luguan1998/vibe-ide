@@ -231,6 +231,7 @@ export const IPC_CHANNELS = {
   BOT_HISTORY_DAYS: 'bot:historyDays',     // invoke: archived history days for a bot
   BOT_HISTORY_DAY: 'bot:historyDay',       // invoke: archived records of one day
   BOT_HISTORY_SEARCH: 'bot:historySearch', // invoke: BM25 search over archived history
+  BOT_HISTORY_PRUNE: 'bot:historyPrune',   // invoke: delete archived history older than N days
   BOT_PLAYBOOKS_LIST: 'bot:playbooksList', // invoke: browser bot playbooks
   BOT_PLAYBOOKS_SAVE: 'bot:playbooksSave', // invoke: create/update a playbook
   BOT_PLAYBOOKS_DELETE: 'bot:playbooksDelete', // invoke: delete a playbook

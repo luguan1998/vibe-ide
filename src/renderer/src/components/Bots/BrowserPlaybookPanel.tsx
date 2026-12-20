@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { BookOpen, MoreHorizontal, Play, Plus, RefreshCw, Search, Sparkles, Trash2, X } from 'lucide-react'
+import { BookOpen, MoreHorizontal, Play, Plus, Search, Sparkles, Trash2, X } from 'lucide-react'
 import type { BrowserPlaybook, BrowserPlaybookInput } from '@shared/types'
 import type { Bot } from '../../bots/types'
-import { BotAvatar } from '../../bots/BotAvatar'
-import { BOT_KIND_ICONS, BOT_KIND_LABELS } from '../../bots/kindMeta'
 import { sendBotPlaybookPrompt } from '../../botAutomation'
 import { requestBrowserPlaybookSummary } from '../../bots/playbookPrompt'
 import { useI18n } from '../../i18n'
@@ -359,17 +357,12 @@ function PlaybookEditor({ botId, playbook, onSaved, onClose, onExecute }: {
   )
 }
 
-export function BrowserPlaybookPanel({ bot, onEdit, onRestart }: {
-  bot: Bot
-  onEdit: () => void
-  onRestart: () => void
-}) {
+export function BrowserPlaybookPanel({ bot }: { bot: Bot }) {
   const { t } = useI18n()
   const [playbooks, setPlaybooks] = useState<BrowserPlaybook[]>([])
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<{ playbook?: BrowserPlaybook } | null>(null)
   const [summarized, setSummarized] = useState(false)
-  const KindIcon = BOT_KIND_ICONS[bot.kind]
 
   useEffect(() => {
     let alive = true
@@ -428,34 +421,7 @@ export function BrowserPlaybookPanel({ bot, onEdit, onRestart }: {
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <div className="bot-panel-head shrink-0 px-3 py-2 flex items-center gap-2">
-        <span className="shrink-0 w-7 h-7 bot-slot__avatar">
-          <BotAvatar avatar={bot.avatar} className="w-full h-full object-cover" emojiClassName="text-sm" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-xs font-medium text-ide-text truncate">{bot.name}</div>
-          <div className="flex items-center gap-1 text-[10px] text-ide-text-muted">
-            <KindIcon size={9} className="shrink-0" />
-            <span className="truncate">{t(BOT_KIND_LABELS[bot.kind])}</span>
-          </div>
-        </div>
-        <button
-          onClick={onEdit}
-          title={t('Edit')}
-          className="shrink-0 w-7 h-7 rounded-md flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
-        >
-          <ToolIcon category="file" className="!w-3.5 !h-3.5" />
-        </button>
-        <button
-          onClick={onRestart}
-          title={t('New conversation')}
-          className="shrink-0 w-7 h-7 rounded-md flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
-        >
-          <RefreshCw size={14} />
-        </button>
-      </div>
-
-      <div className="shrink-0 px-2 pb-2 flex items-center gap-1.5">
+      <div className="shrink-0 px-2 pt-2 pb-2 flex items-center gap-1.5">
         <button
           onClick={summarize}
           className="bot-btn-accent flex-1 h-7 px-2.5 rounded-lg flex items-center justify-center gap-1.5 text-[11px] font-medium"

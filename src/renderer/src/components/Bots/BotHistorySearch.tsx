@@ -2,6 +2,23 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Loader2, Search, X } from 'lucide-react'
 import type { BotHistoryEntry, BotHistoryHit } from '@shared/types'
 import { useI18n } from '../../i18n'
+import { ModalOverlay } from '../ModalOverlay'
+
+const PRUNE_TIERS = [7, 30, 90]
+
+function pruneCutoff(days: number): string {
+  return localDayKey(Date.now() - days * 86400000)
+}
+
+function BroomIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M19.5 3.5 11.5 11.5" />
+      <path d="M9 10l5 5" />
+      <path d="M7.6 11.4l5 5-3.2 4.4a1.5 1.5 0 0 1-2.1.3l-4-3.1a1.5 1.5 0 0 1-.3-2.1z" />
+    </svg>
+  )
+}
 
 function localDayKey(ts: number): string {
   const d = new Date(ts)
@@ -57,7 +74,11 @@ export function BotHistorySearch({ botId }: { botId: string }) {
   const [entriesLoading, setEntriesLoading] = useState(false)
   const [hits, setHits] = useState<BotHistoryHit[] | null>(null)
   const [searching, setSearching] = useState(false)
+  const [daysVersion, setDaysVersion] = useState(0)
+  const [pruneDays, setPruneDays] = useState<number | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), 300)
@@ -65,13 +86,19 @@ export function BotHistorySearch({ botId }: { botId: string }) {
   }, [query])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || pruneDays != null) return
     const handler = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false)
+      const target = e.target as Node
+      if (rootRef.current && !rootRef.current.contains(target)) {
+        setOpen(false)
+        setMenuOpen(false)
+      } else if (menuRef.current && !menuRef.current.contains(target)) {
+        setMenuOpen(false)
+      }
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
-  }, [open])
+  }, [open, pruneDays])
 
   useEffect(() => {
     if (!open) return
@@ -87,7 +114,7 @@ export function BotHistorySearch({ botId }: { botId: string }) {
       .catch(() => { if (alive) setDays([]) })
       .finally(() => { if (alive) setDaysLoading(false) })
     return () => { alive = false }
-  }, [open, botId])
+  }, [open, botId, daysVersion])
 
   useEffect(() => {
     if (!open || debounced || !selectedDay) {
@@ -116,7 +143,15 @@ export function BotHistorySearch({ botId }: { botId: string }) {
       .catch(() => { if (alive) setHits([]) })
       .finally(() => { if (alive) setSearching(false) })
     return () => { alive = false }
-  }, [open, debounced, botId])
+  }, [open, debounced, botId, daysVersion])
+
+  const confirmPrune = async () => {
+    const days = pruneDays
+    if (days == null) return
+    setPruneDays(null)
+    await window.api.bot.historyPrune(botId, days).catch(() => 0)
+    setDaysVersion(v => v + 1)
+  }
 
   const todayKey = localDayKey(Date.now())
   const trimmed = query.trim()
@@ -153,19 +188,51 @@ export function BotHistorySearch({ botId }: { botId: string }) {
     panelBody = (
       <>
         {days.length > 0 && (
-          <div className="flex items-center gap-1 px-2 py-1.5 border-b border-ide-border/50 overflow-x-auto">
-            {days.map(d => (
+          <div className="flex items-center gap-1 px-2 py-1.5 border-b border-ide-border/50">
+            <div className="flex items-center gap-1 flex-1 min-w-0 overflow-x-auto">
+              {days.map(d => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setSelectedDay(d)}
+                  className={`shrink-0 h-5 px-2 rounded-full text-[10px] transition-colors ${
+                    selectedDay === d ? 'bg-ide-accent/15 text-ide-accent' : 'text-ide-text-muted hover:bg-ide-hover hover:text-ide-text'
+                  }`}
+                >
+                  {dayLabel(d)}
+                </button>
+              ))}
+            </div>
+            <div ref={menuRef} className="relative shrink-0">
               <button
-                key={d}
                 type="button"
-                onClick={() => setSelectedDay(d)}
-                className={`shrink-0 h-5 px-2 rounded-full text-[10px] transition-colors ${
-                  selectedDay === d ? 'bg-ide-accent/15 text-ide-accent' : 'text-ide-text-muted hover:bg-ide-hover hover:text-ide-text'
-                }`}
+                onClick={() => setMenuOpen(v => !v)}
+                title={t('Prune old history')}
+                className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors ${menuOpen ? 'text-ide-text bg-ide-hover' : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'}`}
               >
-                {dayLabel(d)}
+                <BroomIcon className="w-3.5 h-3.5" />
               </button>
-            ))}
+              {menuOpen && (
+                <div className="absolute right-0 top-full mt-1 z-30 w-[132px] bg-ide-sidebar border border-ide-border rounded-lg shadow-lg py-1 animate-fade-in">
+                  {PRUNE_TIERS.map(n => {
+                    const cutoff = pruneCutoff(n)
+                    const hasOld = days.some(d => d <= cutoff)
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        disabled={!hasOld}
+                        onClick={() => { setMenuOpen(false); setPruneDays(n) }}
+                        title={t('Delete archived history older than {n} days').replace('{n}', String(n))}
+                        className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] text-left text-ide-text-muted hover:bg-ide-hover hover:text-ide-text transition-colors disabled:opacity-35 disabled:pointer-events-none"
+                      >
+                        {t('Prune older than {n}d').replace('{n}', String(n))}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         )}
         {daysLoading || entriesLoading ? loadingRow : days.length === 0 ? (
@@ -186,7 +253,7 @@ export function BotHistorySearch({ botId }: { botId: string }) {
   return (
     <div ref={rootRef} className="space-y-1.5">
       {open && (
-        <div className="rounded-lg border border-ide-border bg-ide-bg/50 overflow-hidden">
+        <div className="rounded-lg border border-ide-border bg-ide-bg/50 relative">
           {panelBody}
         </div>
       )}
@@ -195,10 +262,11 @@ export function BotHistorySearch({ botId }: { botId: string }) {
         <input
           value={query}
           onChange={e => setQuery(e.target.value)}
-          onFocus={() => setOpen(true)}
+          onFocus={() => { setOpen(true); setMenuOpen(false) }}
           onKeyDown={e => {
             if (e.key === 'Escape') {
               setOpen(false)
+              setMenuOpen(false)
               e.currentTarget.blur()
               e.stopPropagation()
             }
@@ -216,6 +284,33 @@ export function BotHistorySearch({ botId }: { botId: string }) {
           </button>
         )}
       </div>
+      {pruneDays != null && (
+        <ModalOverlay onClose={() => setPruneDays(null)}>
+          <div
+            className="bg-ide-sidebar border border-ide-border rounded-xl p-4 w-[380px] mx-4 shadow-2xl space-y-3"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="text-sm text-ide-text font-medium">{t('Prune old history')}</div>
+            <div className="text-xs text-ide-text-muted leading-relaxed">
+              {t('Delete archived history older than {n} days? MEMORY.md and newer records are kept.').replace('{n}', String(pruneDays))}
+            </div>
+            <div className="flex gap-2 justify-end pt-1">
+              <button
+                onClick={() => setPruneDays(null)}
+                className="px-3 py-1.5 rounded-md text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+              >
+                {t('Cancel')}
+              </button>
+              <button
+                onClick={() => { void confirmPrune() }}
+                className="px-3 py-1.5 rounded-md text-xs text-ide-danger bg-ide-danger/15 border border-ide-danger/40 hover:bg-ide-danger/25 transition-colors"
+              >
+                {t('Delete')}
+              </button>
+            </div>
+          </div>
+        </ModalOverlay>
+      )}
     </div>
   )
 }

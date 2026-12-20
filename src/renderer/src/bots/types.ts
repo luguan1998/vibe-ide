@@ -71,3 +71,5 @@ export const EVENT_LABELS: Record<BotEventKind, string> = {
 }
 
 export const ALL_EVENTS: BotEventKind[] = ['turn_end', 'permission_waiting', 'ask_user', 'process_exit']
+
+export const REFRESH_HINT_CONTEXT_PERCENT = 60
