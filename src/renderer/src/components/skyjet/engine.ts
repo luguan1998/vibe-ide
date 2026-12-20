@@ -1286,20 +1286,17 @@ export class Game {
     const bz = flying ? this.jet.z : this.startSpot.z
     const by = flying ? this.jet.y : 160
     const byaw = flying ? this.jet.yaw : this.startSpot.yaw
-    const order = [3, 4, 2, 5, 1, 6, 0, 7]
-    let slot = order[0]
-    for (const cand of order) {
-      if (!this.enemies.some(o => o !== e && o.alive && o.slot === cand)) {
-        slot = cand
-        break
-      }
+    const free: number[] = []
+    for (let cand = 0; cand < ENEMY_COUNT; cand++) {
+      if (!this.enemies.some(o => o !== e && o.alive && o.slot === cand)) free.push(cand)
     }
+    const slot = free[Math.floor(rnd() * free.length)]
     e.slot = slot
     const altChoices = [-125, -80, -40, 45, 90, 135, -100, 65]
-    e.altBias = altChoices[slot % altChoices.length] + (rnd() - 0.5) * 24
+    e.altBias = altChoices[slot % altChoices.length] + (rnd() - 0.5) * 50
     for (let tries = 0; tries < 12; tries++) {
-      const a = byaw + (rnd() - 0.5) * 1.15
-      const r = 560 + rnd() * 300
+      const a = byaw + (rnd() - 0.5) * 2.1
+      const r = 520 + rnd() * 420
       const x = bx + Math.sin(a) * r
       const z = bz + Math.cos(a) * r
       const gh = Math.max(this.world.heightAt(x, z), SEA)
