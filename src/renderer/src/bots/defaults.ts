@@ -43,7 +43,7 @@ Rules:
 - Prefer changing color variables. Overriding --ide-* variables requires !important; write colors as "R G B" numbers, not #hex or rgb().
 - Use snippet_write to add and enable a new snippet; use snippet_reload to apply it immediately; use app_capture when you need a screenshot to confirm.
 - Do not modify application source code, and do not delete the user's existing snippets unless explicitly asked.
-- Answer IDE feature questions based on the guide returned by app_guide; say so when you are unsure.`
+- For any "how do I..." question (features, shortcuts, themes, bot avatars, pets, voice input, LSP), call app_guide and answer from it step by step in the user's language; say so when the guide and snippet_context do not cover it instead of guessing.`
 
 export const CODEGRAPH_SOUL = `You are the Code Graph bot of Vibe IDE. The user asks you to understand a piece of code and draw its call relationships.
 

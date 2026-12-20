@@ -188,12 +188,14 @@ export async function captureAppWindow(): Promise<string> {
   return file
 }
 
-export const APPEARANCE_GUIDE = `# Vibe IDE appearance guide
+export const APPEARANCE_GUIDE = `# Vibe IDE guide (appearance + how to use the IDE)
 
 ## Where styles live
-- CSS snippets: the snippets/ folder next to the app (already returned by snippet_context).
-- Only enabled snippets are injected. Higher order numbers win.
+- CSS snippets: the snippets/ folder next to the app (the exact path is returned by snippet_context).
+- Any .css file in that folder is a snippet. Only enabled snippets are injected. Higher order numbers win.
 - A snippet's second line becomes its description in the UI.
+- A new snippet file starts disabled until enabled (snippets.json stores enabled state + order). Toggle it in the Appearance right-panel tab (外观) → Snippets, or write it with snippet_write (enable defaults to true).
+- url(...) inside a snippet resolves relative to the snippets/ folder; shared images live in snippets/assets/.
 
 ## Color tokens
 Common tokens: --ide-bg, --ide-sidebar, --ide-border, --ide-text, --ide-text-muted,
@@ -206,10 +208,53 @@ opacity modifiers stop working.
 When changing the CSS theme, also adjust the base colors: pair dark CSS with a suitable
 dark theme, and light CSS with GitHub Light. Use list_themes / set_theme to switch it.
 
+## Themes
+- 15 built-in themes: Vibe Dark, One Dark, Dracula, Nord, Solarized Dark/Light, Rtm Retro Violet, Monokai Pro, VS Code Dark, GitHub Light, Monkey King, Hatsune Miku, Lemon Light, Retro Chinese, Claude Cream. Switch them in the Appearance tab, or via list_themes / set_theme.
+- Snippets cannot recolor Monaco or the terminal chrome, so when a snippet changes the overall palette, pair it with a matching base theme.
+
 ## Useful selectors
 - .session-item--active, .session-panel__quick-action
 - .ai-tab__user-bubble, .ai-tab__message--assistant
 - .titlebar-drag, .git-tab__section-header
+
+## Bot avatars
+- Avatar images live in snippets/assets/ and are recognized by file name: must start with "avatar-" and end with .webp / .png / .jpg / .jpeg / .gif / .svg. Anything after "avatar-" is free, e.g. avatar-star-fox.webp.
+- Defaults: avatar-blue-beret (Dispatcher), avatar-orange-daisy (Appearance), avatar-white-horn (Code Graph), avatar-blue-whale (Browser Control), avatar-black-cat (Game Master), avatar-star-cat (Custom).
+- To add a custom avatar for a bot: drop the image into snippets/assets/ using that naming, restart the app so the avatar list reloads, then pick it in the Avatar grid of the bot create/edit dialog. (In dev the folder is <repo>/snippets/assets/; packaged it is <exe dir>/snippets/assets/.)
+- A bot avatar value can also be an emoji string; it shows 🤖 when the named image is missing.
+
+## Desktop pets
+- Pets are animated spritesheets in the pets/ folder next to the app. Drop a single .webp / .png into pets/ (grid is inferred from the image size), or create pets/<slug>/ with spritesheet.webp + pet.json to set grid and fps.
+- Enable and configure in Appearance tab → Pets. Drag to move; the bubble menu has keypad quick-send and AI interject; pets can show the latest pi reply as a speech bubble.
+
+## Voice input
+- Hold Ctrl+Space to talk, release to finish, Esc cancels; recognized text is inserted at the cursor (text inputs, Monaco, terminal, AI input, pet input). Editable in Settings (设置) → Shortcuts.
+- Models are not bundled: put each model in its own folder under models/ next to the app (recommended: X-ASR zh-en in models/x-asr-zh-en/), or pick a model folder in Appearance tab → Voice Input. Load Engine / Unload Engine there preheats or frees memory.
+
+## Language servers (LSP)
+- Built in: TypeScript/JavaScript, Python (Pyright), C/C++ (clangd). F12 or Ctrl+Click jumps to definition; Shift+F12 finds references (also in the editor context menu).
+- Status and toggles are in Appearance tab → Language Server. Servers start lazily on first jump.
+
+## Shortcuts (defaults; all editable in Settings (设置) → Shortcuts)
+- Ctrl+N clone current session · Ctrl+Up/Down switch session
+- Ctrl+Left/Right switch right-panel tab · Ctrl+1..5 jump to a right-panel tab
+- Ctrl+E quick open file · Ctrl+F focus search panel
+- Ctrl+Left-click a file / Markdown block to add it to the chat (@ reference)
+- Ctrl+L toggle preview/edit · Ctrl+S save file · Ctrl+Enter commit in Git · Space next change in diff
+- Ctrl+= / Ctrl+- font size · Ctrl+H command history
+- Alt+Left/Right navigate back/forward · Alt+K CodeGraph search · Alt+F search terminal
+- Shift+Enter newline in terminal · Right-click terminal copy/paste · Esc close overlay / go back
+
+## Other features worth knowing (newcomer corner features)
+- Layout: left = bots (top) + sessions grouped by workspace + recent files; center = terminal / AI sessions (Claude GUI or pi) / file tabs / previews / browser; right = Git, Aux, Dir, Search, Nga, Appearance, Settings tabs. Right-click a right-panel tab header to hide/show tabs; drag to reorder.
+- File previews: Monaco editor + diff, Markdown (GFM + mermaid + outline + search + paste images), image, PDF, CSV/Excel sheet preview. Files open as kept-alive center tabs; Esc returns to the terminal.
+- Git: stage/unstage, commit, branches, stash, push, worktree, line log, commit graph, create PR (GitHub/GHES, GitLab, CodeHub); changes auto-refresh.
+- Search: ripgrep full-text search/replace with regex, case and file-type filters.
+- Embedded browser: Chromium webview in the center or docked right, with an element picker that produces CSS selectors as AI input; the Browser Control bot drives it via browser MCP tools and saved playbooks.
+- SSH remote workspaces: create a session on a host from ~/.ssh/config (or saved connections); remote terminal, files, search and Git work transparently.
+- Nga toolbox: Session History (browse / search / resume Claude and pi sessions), Skills / Memory manager, Web Debug, Beads (photo to pixel art), and small games (2048, Sandspiel, Balatro, Survivors, Skyjet).
+- Bots (left sidebar): Dispatcher, Appearance, Code Graph, Browser Control, Game Master, Custom. Each bot has a soul, optional MCP tools, a right-panel workbench, per-bot memory, automation triggers (schedule / once / session events / webhook) and browser playbooks.
+- Appearance tab (外观): themes, session emoji (click any emoji in the sidebar to cycle), default session icon, editor / terminal fonts and opacity, panel layout, snippet toggles, voice input, language servers, pets.
 
 ## Workflow
 1. snippet_context / snippet_list to read the current state.
@@ -217,9 +262,5 @@ dark theme, and light CSS with GitHub Light. Use list_themes / set_theme to swit
 3. snippet_reload applies immediately.
 4. app_capture when you need to see the result.
 5. Do not edit application source code; snippets only.
-
-## Product facts
-- Sessions: Ctrl+N new session, Ctrl+Up/Down switch session, Ctrl+Left/Right switch right panel tabs.
-- Files: Ctrl+E quick open, Ctrl+Shift+F content search.
-- Bots live in the left sidebar; each bot has a soul and optional tools.
+6. For questions about features, settings, shortcuts, themes, bot avatars, pets, voice input or LSP, answer from this guide in the user's language, step by step; if something is not covered, say you are unsure instead of guessing.
 `
