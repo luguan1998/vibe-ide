@@ -854,7 +854,6 @@ interface Pilot {
   yaw: number
   active: boolean
   landed: boolean
-  landT: number
   chuteT: number
 }
 
@@ -929,7 +928,7 @@ export class Game {
   enemies: Enemy[] = []
   bullets: Bullet[] = []
   particles: Particle[] = []
-  pilot: Pilot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, active: false, landed: false, landT: 0, chuteT: 0 }
+  pilot: Pilot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, active: false, landed: false, chuteT: 0 }
   jet = { x: 0, y: 150, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 150 }
   cam = { x: 0, y: 170, z: -60, yaw: 0, pitch: 0, roll: 0 }
   camMode: CamMode = 0
@@ -1412,7 +1411,6 @@ export class Game {
     p.yaw = j.yaw
     p.active = true
     p.landed = false
-    p.landT = 0
     p.chuteT = 0
     this.bullets = []
     this.trails = [[], []]
@@ -1424,6 +1422,10 @@ export class Game {
     const p = this.pilot
     if (!p.active) return
     p.chuteT += dt
+    if (p.chuteT >= 2) {
+      this.respawnJet()
+      return
+    }
     if (!p.landed) {
       const steerX = clamp(input.x, -1, 1)
       const rx = Math.cos(p.yaw)
@@ -1442,16 +1444,12 @@ export class Game {
       if (p.y <= surface) {
         p.y = surface
         p.landed = true
-        p.landT = 0
         p.vx = 0
         p.vy = 0
         p.vz = 0
         this.reason = 'landed'
         this.events.push('land')
       }
-    } else {
-      p.landT += dt
-      if (p.landT > 1.15) this.respawnJet()
     }
   }
 
