@@ -1517,7 +1517,28 @@ export class Game {
     }
     const spd = 560
     this.bullets.push({ x: nx, y: ny, z: nz, vx: dx * spd, vy: dy * spd, vz: dz * spd, life: 1.6, friendly: true, homing: ti })
-    this.particles.push({ x: nx, y: ny, z: nz, vx: b.fx * 20, vy: b.fy * 20, vz: b.fz * 20, life: 0.07, max: 0.07, size: 3, r: 255, g: 230, b: 140 })
+    const rnd = this.rnd
+    this.particles.push({ x: nx, y: ny, z: nz, vx: b.fx * 20, vy: b.fy * 20, vz: b.fz * 20, life: 0.08, max: 0.08, size: 4.2, r: 255, g: 244, b: 190 })
+    for (let i = 0; i < 4; i++) {
+      const a = rnd() * TAU
+      const sp = 12 + rnd() * 22
+      const life = 0.06 + rnd() * 0.08
+      const hot = i < 2
+      const ca = Math.cos(a) * sp * 0.6
+      const sa = Math.sin(a) * sp * 0.6
+      this.particles.push({
+        x: nx, y: ny, z: nz,
+        vx: b.fx * (30 + sp) + b.rx * ca + b.ux * sa,
+        vy: b.fy * (30 + sp) + b.ry * ca + b.uy * sa,
+        vz: b.fz * (30 + sp) + b.rz * ca + b.uz * sa,
+        life,
+        max: life,
+        size: hot ? 2.4 + rnd() * 1.4 : 1.6 + rnd() * 1.2,
+        r: 255,
+        g: hot ? 232 : 176,
+        b: hot ? 150 : 70,
+      })
+    }
     this.events.push('shoot')
   }
 
@@ -2448,7 +2469,8 @@ export class Game {
         if (px < 0 || px >= rw || py < 0 || py >= rh) continue
         const idx = py * rw + px
         if (zbuf[idx] < zc - 1.5) continue
-        raw[idx] = col
+        const k = steps > 0 ? s / steps : 1
+        raw[idx] = b.friendly ? rgb(255, lerp(70, 210, k), lerp(30, 80, k)) : col
       }
       for (let oy = 0; oy < 2; oy++) {
         for (let ox = 0; ox < 2; ox++) {
@@ -2457,7 +2479,7 @@ export class Game {
           if (px < 0 || px >= rw || py < 0 || py >= rh) continue
           const idx = py * rw + px
           if (zbuf[idx] < zc - 1.5) continue
-          raw[idx] = rgb(255, 255, 236)
+          raw[idx] = b.friendly ? rgb(255, 228, 110) : rgb(255, 255, 236)
         }
       }
     }
@@ -2624,29 +2646,10 @@ export class Game {
       const zc0 = dx * syaw + dz * cyaw
       const zc = zc0 * cp + dy * sp
       const yc = dy * cp - zc0 * sp
-      let sx = 0
-      let sy = 0
-      let onScreen = false
       if (zc > 2) {
-        sx = cxs + (xc * f) / zc
-        sy = cys - (yc * f) / zc
-        onScreen = sx > 8 && sx < W - 8 && sy > 26 && sy < H - 26
-      }
-      if (onScreen) {
-        const r = clamp(Math.round((6 * f) / zc), 5, 15)
-        const mx = Math.round(sx)
-        const my = Math.round(clamp(sy - r, 8, H - 30))
-        for (let t = 0; t < 2; t++) {
-          const half = 2 - t
-          const py = my + t
-          if (py < 0 || py >= H) continue
-          for (let k = -half; k <= half; k++) {
-            const px = mx + k
-            if (px < 0 || px >= W) continue
-            out[py * W + px] = col
-          }
-        }
-        continue
+        const sx = cxs + (xc * f) / zc
+        const sy = cys - (yc * f) / zc
+        if (sx > 8 && sx < W - 8 && sy > 26 && sy < H - 26) continue
       }
       let dirx = xc
       let diry = -zc0
