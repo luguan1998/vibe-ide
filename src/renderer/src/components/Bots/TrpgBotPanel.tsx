@@ -64,8 +64,8 @@ function NpcCard({ npc }: { npc: TrpgNpc }) {
   return (
     <div className="rounded-lg bg-ide-bg/40 border border-ide-border/50 px-2.5 py-2 space-y-1.5">
       <div className="flex items-center gap-1.5 min-w-0">
-        <span className="text-[12.5px] font-medium text-ide-text truncate">{npc.name}</span>
-        {npc.role && <span className="text-[11px] text-ide-text-muted/70 truncate">{npc.role}</span>}
+        <span className="shrink-0 max-w-[60%] text-[12.5px] font-medium text-ide-text truncate">{npc.name}</span>
+        {npc.role && <span className="min-w-0 text-[11px] text-ide-text-muted/70 truncate">{npc.role}</span>}
         <div className="flex-1" />
         <span className={`shrink-0 text-[11px] tabular-nums font-medium ${attitudeColor(npc.attitude)}`} title={t('Attitude')}>
           {sign}{npc.attitude}
@@ -283,8 +283,8 @@ export function TrpgBotPanel({ bot }: { bot: Bot }) {
             )}
           >
             <div className="flex items-baseline gap-1.5 min-w-0">
-              <span className="text-[13px] font-medium text-ide-text truncate">{world.player.name}</span>
-              {world.player.concept && <span className="text-[11px] text-ide-text-muted/70 truncate">{world.player.concept}</span>}
+              <span className="shrink-0 max-w-[55%] text-[13px] font-medium text-ide-text truncate">{world.player.name}</span>
+              {world.player.concept && <span className="min-w-0 truncate text-[11px] text-ide-text-muted/70">{world.player.concept}</span>}
             </div>
             <div className="h-1.5 rounded-full bg-ide-hover overflow-hidden">
               <div
