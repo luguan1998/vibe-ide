@@ -870,6 +870,9 @@ const LIGHT_Y = 0.78
 const LIGHT_Z = 0.44
 const ENEMY_COUNT = 8
 const PLAYER_HP = 3
+const TOP_BACK = 105
+const TOP_UP = 105
+const TOP_PITCH = -Math.atan2(TOP_UP, TOP_BACK)
 
 export class Game {
   world: World
@@ -1129,11 +1132,11 @@ export class Game {
       return
     }
     if (this.camMode === 2) {
-      this.cam.x = j.x - Math.sin(j.yaw) * 105
-      this.cam.y = j.y + 105
-      this.cam.z = j.z - Math.cos(j.yaw) * 105
+      this.cam.x = j.x - Math.sin(j.yaw) * TOP_BACK
+      this.cam.y = j.y + TOP_UP
+      this.cam.z = j.z - Math.cos(j.yaw) * TOP_BACK
       this.cam.yaw = j.yaw
-      this.cam.pitch = -0.52
+      this.cam.pitch = TOP_PITCH
       this.cam.roll = 0
       return
     }
@@ -1897,11 +1900,11 @@ export class Game {
       tpitch = j.pitch
       troll = clamp(j.roll * 0.35, -CHASE_ROLL_MAX, CHASE_ROLL_MAX)
     } else if (this.camMode === 2) {
-      tx = j.x - Math.sin(j.yaw) * 105
-      ty = j.y + 105
-      tz = j.z - Math.cos(j.yaw) * 105
+      tx = j.x - Math.sin(j.yaw) * TOP_BACK
+      ty = j.y + TOP_UP
+      tz = j.z - Math.cos(j.yaw) * TOP_BACK
       tyaw = j.yaw
-      tpitch = -0.52
+      tpitch = TOP_PITCH
       troll = 0
     } else {
       const b = jetBasis(j.yaw, j.pitch, 0)
