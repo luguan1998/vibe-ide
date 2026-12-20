@@ -83,6 +83,79 @@ const TRIGGER_TOOLS = [
   },
 ]
 
+const TRPG_GOAL = S({ text: { type: 'string' }, progress: { type: 'integer', minimum: 0, maximum: 3 }, done: { type: 'boolean' } }, ['text'])
+const TRPG_NPC = S({
+  name: { type: 'string' },
+  role: { type: 'string' },
+  desc: { type: 'string' },
+  attitude: { type: 'integer', minimum: -3, maximum: 3 },
+  goals: { type: 'array', items: TRPG_GOAL },
+  knows: { type: 'array', items: { type: 'string' } },
+}, ['name'])
+const TRPG_PLAYER = S({
+  name: { type: 'string' },
+  concept: { type: 'string' },
+  hp: { type: 'number' },
+  maxHp: { type: 'number' },
+  stats: { type: 'object', additionalProperties: { type: 'number' } },
+  inventory: { type: 'array', items: { type: 'string' } },
+  status: { type: 'array', items: { type: 'string' } },
+  notes: { type: 'string' },
+})
+const TRPG_QUEST = S({ title: { type: 'string' }, status: { type: 'string', enum: ['open', 'done', 'failed'] }, desc: { type: 'string' } }, ['title'])
+const TRPG_WORLD_FIELDS = {
+  title: { type: 'string' },
+  system: { type: 'string', description: 'ruleset name or short description, e.g. d20-lite, dnd5e-srd, coc, free' },
+  premise: { type: 'string' },
+  day: { type: 'integer', minimum: 1 },
+  time: { type: 'string', description: '24-hour HH:MM' },
+  location: { type: 'string' },
+  locations: { type: 'array', items: { type: 'string' } },
+  player: TRPG_PLAYER,
+  npcs: { type: 'array', items: TRPG_NPC },
+  quests: { type: 'array', items: TRPG_QUEST },
+  rumors: { type: 'array', items: { type: 'string' } },
+  flags: { type: 'object', additionalProperties: { type: ['string', 'number', 'boolean'] } },
+}
+
+const TRPG_TOOLS = [
+  {
+    name: 'dm_state_get',
+    description: 'Read the persistent TRPG world state (title, day, time, location, player, NPCs with goals/attitude/knows, quests, rumors, flags) plus recent dice rolls and recent chronicle entries. Call this before narrating when unsure of current state.',
+    inputSchema: S({}),
+  },
+  {
+    name: 'dm_state_init',
+    description: 'Create (or replace) the campaign world. Use once at the start of a new adventure after agreeing with the player on world, tone and character. Replaces world, dice rolls and chronicle.',
+    inputSchema: S({ ...TRPG_WORLD_FIELDS }, ['title']),
+  },
+  {
+    name: 'dm_roll',
+    description: 'Roll dice with the deterministic rules engine. The returned total/success is authoritative: narrate from it, never reroll silently or invent a result. Use for any risky or uncertain action; pass an appropriate modifier and DC.',
+    inputSchema: S({
+      expr: { type: 'string', description: 'dice expression like 1d20, 1d20+2, 2d6-1, 1d100' },
+      label: { type: 'string', description: 'what the roll is for, e.g. Sneak check' },
+      dc: { type: 'integer', description: 'difficulty class; when given the result includes success' },
+      mode: { type: 'string', enum: ['normal', 'advantage', 'disadvantage'], description: 'advantage/disadvantage rolls 2d20 and keeps the higher/lower (single die only)' },
+    }, ['expr']),
+  },
+  {
+    name: 'dm_apply_delta',
+    description: 'Persist changes to world state. Only include fields that changed. npcs entries merge by name (new names are added), goals/knows/attitude update in place. quests merge by title. rumors replaces the whole list, so pass the full updated list (old + new). flags merge key by key.',
+    inputSchema: S({ ...TRPG_WORLD_FIELDS }),
+  },
+  {
+    name: 'dm_log',
+    description: 'Append one short entry to the campaign chronicle (stamped with current day/time/location).',
+    inputSchema: S({ text: { type: 'string' } }, ['text']),
+  },
+  {
+    name: 'dm_tick',
+    description: 'Advance in-world time and let NPC goals progress: each NPC rolls d20 against DC 12 for its first unfinished goal (3 successes completes a goal). Advances day/time and saves. Returns per-NPC outcomes; then narrate them as rumors/news and persist rumors with dm_apply_delta. Used for offline turns when the player is away.',
+    inputSchema: S({ hours: { type: 'integer', minimum: 1, maximum: 720, description: 'hours to advance, default 24' } }),
+  },
+]
+
 const MEMORY_TOOLS = [
   { name: 'memory_search', description: 'Search this bot\'s daily conversation archive (lossless journal of every past user/assistant message) with BM25 keyword full-text search. Use it to recall details not in the current context before saying you do not know. Returns { now, results }; results holds matching messages with date, role, score, snippet and archive file path (Read that path for full context).', inputSchema: S({ query: { type: 'string' }, k: { type: 'integer', minimum: 1, maximum: 20 } }, ['query']) },
   { name: 'memory_recent', description: 'Read this bot\'s most recent journal messages from the last N days (default 3, max 14). Returns { now, messages }.', inputSchema: S({ days: { type: 'integer', minimum: 1, maximum: 14 } }) },
@@ -97,7 +170,9 @@ const TOOLS = [
       ? APPEARANCE_TOOLS
       : KIND === 'browser'
         ? BROWSER_TOOLS
-        : []),
+        : KIND === 'trpg'
+          ? TRPG_TOOLS
+          : []),
 ]
 
 let sock = null

@@ -13,6 +13,7 @@ import { readTranscriptDigest } from './transcript-digest'
 import { readTerminalTail, writeTerminalSession } from './pty'
 import { callRenderer } from './bot-control'
 import { getBotEvents } from './bot-events'
+import { appendTrpgChronicle, applyTrpgDelta, getTrpgSnapshot, initTrpgWorld, rollTrpgDice, tickTrpgWorld } from './bot-trpg'
 import { localTimeInfo } from '../shared/localTime'
 import {
   buildSnippetsResult, writeSnippet, toggleSnippet, deleteSnippet,
@@ -300,6 +301,41 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       return text({ saved: entry, note: 'Saved as a new playbook. Summarize what was saved for the user in 1-2 lines.' })
     } catch (e: any) {
       return fail(e?.message || String(e))
+    }
+  }
+  if (kind === 'trpg') {
+    switch (name) {
+      case 'dm_state_get': {
+        const snap = await getTrpgSnapshot(botId)
+        return text({
+          now: localTimeInfo(),
+          world: snap.world,
+          recentRolls: snap.rolls.slice(-10),
+          recentChronicle: snap.chronicle.slice(-10),
+          ...(snap.world ? {} : { hint: 'No campaign yet. Ask the player what kind of adventure they want, then call dm_state_init.' }),
+        })
+      }
+      case 'dm_state_init': {
+        const world = await initTrpgWorld(botId, args || {})
+        return text({ world, note: 'Campaign created. Describe the opening scene and let the player act.' })
+      }
+      case 'dm_roll':
+        return text(await rollTrpgDice(botId, args || {}))
+      case 'dm_apply_delta': {
+        const res = await applyTrpgDelta(botId, args || {})
+        return text({ updated: res.updated, world: res.world })
+      }
+      case 'dm_log':
+        return text(await appendTrpgChronicle(botId, args?.text))
+      case 'dm_tick': {
+        const res = await tickTrpgWorld(botId, args || {})
+        return text({
+          ...res,
+          note: 'Turn these outcomes into 2-4 short in-world rumors/news items and persist them with dm_apply_delta (rumors: full list including old and new) plus dm_log. Do not decide the player\'s actions.',
+        })
+      }
+      default:
+        return fail(`unknown tool: ${name}`)
     }
   }
   if (kind === 'appearance') {

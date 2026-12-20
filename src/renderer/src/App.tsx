@@ -250,6 +250,9 @@ declare global {
         historyDay: (botId: string, date: string) => Promise<import('@shared/types').BotHistoryEntry[]>
         historySearch: (botId: string, query: string) => Promise<import('@shared/types').BotHistoryHit[]>
         historyPrune: (botId: string, days: number) => Promise<number>
+        trpgState: (botId: string) => Promise<import('@shared/types').TrpgSnapshot>
+        onTrpgChanged: (callback: (botId: string) => void) => any
+        removeTrpgChangedListener: (handler?: any) => void
         playbooks: (botId: string) => Promise<import('@shared/types').BrowserPlaybook[]>
         savePlaybook: (botId: string, input: import('@shared/types').BrowserPlaybookInput) => Promise<import('@shared/types').BrowserPlaybook[]>
         deletePlaybook: (botId: string, id: string) => Promise<import('@shared/types').BrowserPlaybook[]>

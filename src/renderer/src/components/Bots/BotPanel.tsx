@@ -11,17 +11,19 @@ import { BrowserPlaybookPanel } from './BrowserPlaybookPanel'
 import { CodeGraphBotPanel } from './CodeGraphBotPanel'
 import { CustomBotPanel } from './CustomBotPanel'
 import { DispatchBotPanel } from './DispatchBotPanel'
+import { TrpgBotPanel } from './TrpgBotPanel'
 
 function kindLabel(bot: Bot, t: (k: string) => string): string {
   if (bot.kind === 'dispatch') return t('Board')
   if (bot.kind === 'appearance') return t('Styles')
   if (bot.kind === 'codegraph') return t('Graph')
   if (bot.kind === 'browser') return t('Playbooks')
+  if (bot.kind === 'trpg') return t('Table')
   return t('Settings')
 }
 
 function defaultTab(bot: Bot): 'automation' | 'panel' {
-  return bot.kind === 'browser' ? 'panel' : 'automation'
+  return bot.kind === 'browser' || bot.kind === 'trpg' ? 'panel' : 'automation'
 }
 
 const tabMemory = new Map<string, 'automation' | 'panel'>()
@@ -93,6 +95,8 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
           <AppearanceBotPanel onOpenFile={onOpenFile} />
         ) : bot.kind === 'codegraph' ? (
           <CodeGraphBotPanel bot={bot} fallbackCwd={fallbackCwd} onOpenFile={onOpenFile} />
+        ) : bot.kind === 'trpg' ? (
+          <TrpgBotPanel bot={bot} />
         ) : (
           <CustomBotPanel bot={bot} onEdit={onEdit} onRestart={onRestart} />
         )}

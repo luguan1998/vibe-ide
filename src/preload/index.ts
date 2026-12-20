@@ -639,6 +639,16 @@ const api = {
     historyDay: (botId: string, date: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_HISTORY_DAY, botId, date) as Promise<import('../shared/types').BotHistoryEntry[]>,
     historySearch: (botId: string, query: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_HISTORY_SEARCH, botId, query) as Promise<import('../shared/types').BotHistoryHit[]>,
     historyPrune: (botId: string, days: number) => ipcRenderer.invoke(IPC_CHANNELS.BOT_HISTORY_PRUNE, botId, days) as Promise<number>,
+    trpgState: (botId: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_TRPG_STATE, botId) as Promise<import('../shared/types').TrpgSnapshot>,
+    onTrpgChanged: (callback: (botId: string) => void) => {
+      const handler = (_event: any, botId: string) => callback(botId)
+      ipcRenderer.on(IPC_CHANNELS.BOT_TRPG_CHANGED, handler)
+      return handler
+    },
+    removeTrpgChangedListener: (handler?: any) => {
+      if (handler) ipcRenderer.removeListener(IPC_CHANNELS.BOT_TRPG_CHANGED, handler)
+      else ipcRenderer.removeAllListeners(IPC_CHANNELS.BOT_TRPG_CHANGED)
+    },
     playbooks: (botId: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_PLAYBOOKS_LIST, botId) as Promise<import('../shared/types').BrowserPlaybook[]>,
     savePlaybook: (botId: string, input: import('../shared/types').BrowserPlaybookInput) => ipcRenderer.invoke(IPC_CHANNELS.BOT_PLAYBOOKS_SAVE, botId, input) as Promise<import('../shared/types').BrowserPlaybook[]>,
     deletePlaybook: (botId: string, id: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_PLAYBOOKS_DELETE, botId, id) as Promise<import('../shared/types').BrowserPlaybook[]>,

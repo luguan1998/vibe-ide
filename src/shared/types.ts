@@ -236,6 +236,8 @@ export const IPC_CHANNELS = {
   BOT_PLAYBOOKS_SAVE: 'bot:playbooksSave', // invoke: create/update a playbook
   BOT_PLAYBOOKS_DELETE: 'bot:playbooksDelete', // invoke: delete a playbook
   BOT_PLAYBOOKS_CHANGED: 'bot:playbooksChanged', // push: playbooks of a bot changed
+  BOT_TRPG_STATE: 'bot:trpgState',         // invoke: TRPG world snapshot for a bot
+  BOT_TRPG_CHANGED: 'bot:trpgChanged',     // push: TRPG state of a bot changed
   BOT_LATEST_REPLY: 'bot:latestReply',     // invoke: latest assistant reply of a live session
 
   // App
@@ -728,6 +730,81 @@ export interface BrowserPlaybook {
 
 export type BrowserPlaybookInput = Partial<Omit<BrowserPlaybook, 'id' | 'updatedAt'>> & { id?: string }
 
+export interface TrpgGoal {
+  text: string
+  progress: number
+  done: boolean
+}
+
+export interface TrpgNpc {
+  name: string
+  role?: string
+  desc?: string
+  attitude: number
+  goals: TrpgGoal[]
+  knows: string[]
+}
+
+export interface TrpgPlayer {
+  name: string
+  concept?: string
+  hp: number
+  maxHp: number
+  stats: Record<string, number>
+  inventory: string[]
+  status: string[]
+  notes?: string
+}
+
+export interface TrpgQuest {
+  title: string
+  status: 'open' | 'done' | 'failed'
+  desc?: string
+}
+
+export interface TrpgWorld {
+  title: string
+  system?: string
+  premise?: string
+  day: number
+  time: string
+  location: string
+  locations: string[]
+  player: TrpgPlayer
+  npcs: TrpgNpc[]
+  quests: TrpgQuest[]
+  rumors: string[]
+  flags: Record<string, string | number | boolean>
+}
+
+export interface TrpgRoll {
+  id: string
+  ts: number
+  label?: string
+  expr: string
+  mode?: 'advantage' | 'disadvantage'
+  dice: number[]
+  modifier: number
+  total: number
+  dc?: number
+  success?: boolean
+}
+
+export interface TrpgChronicleEntry {
+  id: string
+  ts: number
+  day: number
+  time: string
+  location: string
+  text: string
+}
+
+export interface TrpgSnapshot {
+  world: TrpgWorld | null
+  rolls: TrpgRoll[]
+  chronicle: TrpgChronicleEntry[]
+}
+
 export interface CommitOptions {
   message: string
   files?: string[]
@@ -1144,7 +1221,7 @@ export interface AiSessionState {
 
 export type AiPermissionMode = 'plan' | 'acceptEdits' | 'bypassPermissions'
 
-export type BotKind = 'dispatch' | 'appearance' | 'codegraph' | 'browser' | 'custom'
+export type BotKind = 'dispatch' | 'appearance' | 'codegraph' | 'browser' | 'trpg' | 'custom'
 
 export interface AiBotCreateOptions {
   id: string

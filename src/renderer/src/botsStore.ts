@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Bot, BotKind, BotTrigger, SchedulePreset, TriggerKind } from './bots/types'
 import { ALL_EVENTS } from './bots/types'
-import { DAILY_DREAM_STEP_MINUTES, LEGACY_DEFAULT_SOULS, dailyDreamTrigger, defaultAvatar, defaultSoul } from './bots/defaults'
+import { DAILY_DREAM_STEP_MINUTES, LEGACY_DEFAULT_SOULS, dailyDreamTrigger, defaultAvatar, defaultSoul, trpgOfflineTrigger } from './bots/defaults'
 import { isImageAvatar } from './bots/avatarStore'
 
 const STORAGE_KEY = 'vibe-ide-bots-v1'
@@ -70,7 +70,7 @@ function normalize(list: any): Bot[] {
   const out: Bot[] = []
   for (const raw of list) {
     if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string') continue
-    if (raw.kind !== 'dispatch' && raw.kind !== 'appearance' && raw.kind !== 'codegraph' && raw.kind !== 'browser' && raw.kind !== 'custom') continue
+    if (raw.kind !== 'dispatch' && raw.kind !== 'appearance' && raw.kind !== 'codegraph' && raw.kind !== 'browser' && raw.kind !== 'trpg' && raw.kind !== 'custom') continue
     const kind: BotKind = raw.kind
     const soul = typeof raw.soul === 'string' ? raw.soul : defaultSoul(kind)
     out.push({
@@ -141,7 +141,10 @@ export const botsStore = {
       cwd: input.cwd || '',
       model: input.model || undefined,
       createdAt: Date.now(),
-      triggers: [dailyDreamTrigger(bots.length * DAILY_DREAM_STEP_MINUTES)],
+      triggers: [
+        dailyDreamTrigger(bots.length * DAILY_DREAM_STEP_MINUTES),
+        ...(input.kind === 'trpg' ? [trpgOfflineTrigger(bots.length * DAILY_DREAM_STEP_MINUTES)] : []),
+      ],
     }
     emit([...bots, bot])
     return bot
