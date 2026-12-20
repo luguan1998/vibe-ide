@@ -318,6 +318,18 @@ const PAL_ENEMY: JetPalette = {
   nozzleIn: [28, 16, 18],
 }
 
+const PAL_ELITE: JetPalette = {
+  top: [186, 120, 226],
+  mid: [136, 76, 180],
+  dark: [82, 44, 118],
+  deep: [40, 22, 64],
+  accent: [255, 210, 84],
+  glass: [120, 255, 210],
+  glassHi: [220, 255, 240],
+  nozzle: [56, 40, 70],
+  nozzleIn: [24, 16, 34],
+}
+
 function buildJet(pal: JetPalette): Voxel[] {
   const COL_TOP = pal.top
   const COL_MID = pal.mid
@@ -618,54 +630,84 @@ function buildRadar(): Sprite[] {
   return [addLod(make(palOff, false)), addLod(make(palOn, true))]
 }
 
-function buildSailboat(): Sprite {
-  const pal: number[][] = [[0, 0, 0], [246, 244, 236], [228, 216, 188], [112, 76, 48], [64, 48, 38], [214, 80, 64], [236, 246, 248]]
-  const { spr, set, rect } = spriteCanvas(24, 20, pal)
-  rect(2, 14, 21, 14, 3)
-  rect(1, 15, 22, 15, 3)
-  rect(2, 16, 21, 16, 4)
-  rect(4, 17, 19, 17, 4)
-  for (let x = 2; x <= 21; x += 2) set(x, 18, 6)
-  for (let y = 2; y <= 14; y++) set(12, y, 4)
-  for (let y = 3; y <= 12; y++) {
-    const w = Math.round((y - 1) * 1.05)
-    for (let x = 13; x <= Math.min(22, 12 + w); x++) set(x, y, 1)
+function buildCarrierVoxels(): Voxel[] {
+  const map = new Map<number, Voxel>()
+  const put = (x: number, y: number, z: number, c: readonly number[], nx: number, ny: number, nz: number) => {
+    const len = Math.hypot(nx, ny, nz) || 1
+    const key = (x + 32) + (y + 32) * 64 + (z + 32) * 4096
+    map.set(key, { x, y, z, nx: nx / len, ny: ny / len, nz: nz / len, r: c[0], g: c[1], b: c[2] })
   }
-  for (let y = 5; y <= 12; y++) {
-    const w = Math.round((y - 3) * 0.8)
-    for (let x = Math.max(2, 11 - w); x <= 11; x++) set(x, y, 2)
+  const HULL_BOT = [88, 96, 110]
+  const HULL_MID = [116, 124, 140]
+  const HULL_TOP = [146, 154, 168]
+  const SHADOW = [62, 70, 84]
+  const DECK = [194, 201, 211]
+  const DECK_HI = [212, 218, 226]
+  const MARK = [246, 248, 251]
+  const RUNWAY = [226, 232, 239]
+  const ISLAND = [166, 174, 190]
+  const BRIDGE = [212, 218, 226]
+  const DARK = [70, 78, 94]
+  const hullHalf = (z: number): number => {
+    if (z > 14) return Math.max(1, Math.round(7 - (z - 14) * 0.75))
+    if (z < -18) return Math.max(1, Math.round(7 - (-18 - z) * 1.1))
+    return 7
   }
-  set(13, 1, 5)
-  set(14, 1, 5)
-  set(13, 2, 5)
-  return addLod(spr)
-}
-
-function buildCargo(): Sprite {
-  const pal: number[][] = [[0, 0, 0], [178, 72, 58], [54, 60, 74], [226, 232, 238], [70, 150, 200], [232, 170, 70], [88, 170, 140], [214, 96, 80], [236, 246, 248], [40, 44, 56]]
-  const { spr, set, rect } = spriteCanvas(30, 18, pal)
-  rect(2, 11, 27, 11, 1)
-  rect(1, 12, 28, 12, 1)
-  rect(1, 13, 28, 13, 9)
-  rect(2, 14, 27, 14, 9)
-  rect(4, 15, 25, 15, 2)
-  for (let x = 2; x <= 27; x += 2) set(x, 16, 8)
-  rect(5, 9, 21, 10, 2)
-  const cols = [4, 5, 6, 7]
-  for (let i = 0; i < 6; i++) {
-    const x0 = 5 + i * 3
-    const c1 = cols[i % 4]
-    const c2 = cols[(i + 2) % 4]
-    rect(x0, 7, x0 + 2, 8, c1)
-    if (i % 2 === 0) rect(x0, 5, x0 + 2, 6, c2)
+  for (let z = -22; z <= 22; z++) {
+    const hh = hullHalf(z)
+    const dh = hh + 1
+    for (let y = 0; y <= 2; y++) {
+      const c = y === 0 ? HULL_BOT : y === 1 ? HULL_MID : HULL_TOP
+      put(-hh, y, z, c, -1, 0, 0)
+      put(hh, y, z, c, 1, 0, 0)
+    }
+    put(-dh, 3, z, SHADOW, -1, 0, 0)
+    put(dh, 3, z, SHADOW, 1, 0, 0)
+    for (let x = -dh; x <= dh; x++) {
+      const ax = Math.abs(x)
+      let c = DECK
+      if (ax === dh) c = MARK
+      else if (ax === dh - 1) c = DECK_HI
+      else if (ax === 3 && Math.abs(z) <= 18) c = RUNWAY
+      else if (x === 0 && Math.abs(z) <= 16 && Math.abs(z) % 5 < 3) c = MARK
+      else if ((z === -17 || z === 17) && ax <= dh - 2) c = MARK
+      else if (z >= 6 && z <= 10 && x >= -5 && x <= -2) c = DECK_HI
+      put(x, 4, z, c, 0, 1, 0)
+    }
   }
-  rect(22, 4, 27, 10, 3)
-  rect(23, 5, 26, 5, 9)
-  rect(23, 8, 26, 8, 9)
-  rect(24, 1, 26, 3, 2)
-  set(25, 0, 7)
-  rect(7, 3, 8, 9, 3)
-  return addLod(spr)
+  for (let y = 5; y <= 6; y++) {
+    for (let z = 2; z <= 11; z++) {
+      for (let x = 2; x <= 5; x++) {
+        const top = y === 6
+        const edge = x === 2 || x === 5 || z === 2 || z === 11
+        if (!top && !edge) continue
+        const nx = x === 2 ? -1 : x === 5 ? 1 : 0
+        const nz = z === 2 ? -1 : z === 11 ? 1 : 0
+        put(x, y, z, ISLAND, top ? 0 : nx, top ? 1 : 0, top ? 0 : nz)
+      }
+    }
+  }
+  for (let y = 7; y <= 8; y++) {
+    for (let z = 4; z <= 8; z++) {
+      for (let x = 2; x <= 4; x++) {
+        const top = y === 8
+        const edge = x === 2 || x === 4 || z === 4 || z === 8
+        if (!top && !edge) continue
+        const nx = x === 2 ? -1 : x === 4 ? 1 : 0
+        const nz = z === 4 ? -1 : z === 8 ? 1 : 0
+        const win = z === 8 && y === 7 && x === 3
+        put(x, y, z, win ? DARK : BRIDGE, top ? 0 : nx, top ? 1 : 0, top ? 0 : nz)
+      }
+    }
+  }
+  put(4, 7, 9, DARK, 1, 0, 0)
+  put(4, 8, 9, DARK, 0, 1, 0)
+  put(3, 9, 6, DARK, 0, 0, 1)
+  put(3, 10, 6, DARK, 0, 0, 1)
+  put(2, 10, 6, ISLAND, -1, 0, 0)
+  put(4, 10, 6, ISLAND, 1, 0, 0)
+  put(3, 11, 6, BRIDGE, 0, 1, 0)
+  return [...map.values()]
 }
 
 function buildTreeSpr(w: number, h: number, cx: number, cy: number, rx: number, ry: number, trunk: boolean): Sprite {
@@ -772,6 +814,7 @@ interface Enemy {
   range: number
   breakT: number
   altBias: number
+  elite: boolean
 }
 
 interface Bullet {
@@ -828,8 +871,8 @@ interface Boat {
   z: number
   vx: number
   vz: number
+  yaw: number
   phase: number
-  kind: number
 }
 
 interface Tree {
@@ -878,6 +921,8 @@ export class Game {
   world: World
   voxels: Voxel[]
   enemyVoxels: Voxel[]
+  eliteVoxels: Voxel[]
+  carrierVoxels: Voxel[]
   sprites: Int8Array[]
   chuteSprite: Int8Array
   clouds: Cloud[]
@@ -920,8 +965,6 @@ export class Game {
   private turbineSprites: Sprite[]
   private radarSprites: Sprite[]
   private treeSprites: Sprite[]
-  private sailSprite: Sprite
-  private cargoSprite: Sprite
   private structures: Structure[] = []
   private boats: Boat[] = []
   private trees: Tree[] = []
@@ -932,12 +975,12 @@ export class Game {
     this.world = new World(seed)
     this.voxels = buildJet(PAL_PLAYER)
     this.enemyVoxels = buildJet(PAL_ENEMY)
+    this.eliteVoxels = buildJet(PAL_ELITE)
+    this.carrierVoxels = buildCarrierVoxels()
     this.chuteSprite = makeParachuteSprite()
     this.turbineSprites = buildTurbines()
     this.radarSprites = buildRadar()
     this.treeSprites = buildTrees()
-    this.sailSprite = buildSailboat()
-    this.cargoSprite = buildCargo()
     this.propRnd = mulberry32(seed ^ 0x7f4a7c15)
     const rnd = mulberry32(seed ^ 0x9e3779b9)
     this.rnd = mulberry32(seed ^ 0x51ab3c7)
@@ -957,7 +1000,7 @@ export class Game {
     this.resetCamera()
     this.buildProps()
     for (let i = 0; i < ENEMY_COUNT; i++) {
-      this.enemies.push({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 128, hp: 3, alive: false, fireCd: 1, wx: 0, wz: 0, wpAlt: 150, bias: 0, slot: i, range: 200, breakT: 0, altBias: 0 })
+      this.enemies.push({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 128, hp: 3, alive: false, fireCd: 1, wx: 0, wz: 0, wpAlt: 150, bias: 0, slot: i, range: 200, breakT: 0, altBias: 0, elite: false })
     }
     this.startWave()
   }
@@ -1026,9 +1069,9 @@ export class Game {
     for (let t = 0; t < 1000 && this.trees.length < 660; t++) {
       placeTree(rnd() * WORLD, rnd() * WORLD)
     }
-    for (let t = 0; t < 260 && this.boats.length < 9; t++) {
+    for (let t = 0; t < 260 && this.boats.length < 3; t++) {
       const a = rnd() * TAU
-      const r = 180 + rnd() * 1350
+      const r = 420 + rnd() * 1300
       const x = cx + Math.sin(a) * r
       const z = cz + Math.cos(a) * r
       if (world.heightAt(x, z) > -12) continue
@@ -1036,22 +1079,21 @@ export class Game {
       for (const b of this.boats) {
         const dx = b.x - x
         const dz = b.z - z
-        if (dx * dx + dz * dz < 120 * 120) {
+        if (dx * dx + dz * dz < 210 * 210) {
           ok = false
           break
         }
       }
       if (!ok) continue
-      const kind = rnd() < 0.62 ? 0 : 1
       const hd = rnd() * TAU
-      const sp = kind === 0 ? 4 + rnd() * 5 : 8 + rnd() * 7
+      const sp = 4 + rnd() * 5
       this.boats.push({
         x: ((x % WORLD) + WORLD) % WORLD,
         z: ((z % WORLD) + WORLD) % WORLD,
         vx: Math.sin(hd) * sp,
         vz: Math.cos(hd) * sp,
+        yaw: hd,
         phase: rnd() * TAU,
-        kind,
       })
     }
     for (let t = 0; t < 220 && this.flocks.length < 2; t++) {
@@ -1232,8 +1274,14 @@ export class Game {
     }
   }
 
+  private eliteChance(): number {
+    return clamp((this.wave - 2) * 0.07 + this.clock * 0.0025, 0, 0.6)
+  }
+
   private spawnEnemy(e: Enemy): void {
     const rnd = this.rnd
+    const elite = rnd() < this.eliteChance()
+    e.elite = elite
     const flying = this.phase === 'flying'
     const bx = flying ? this.jet.x : this.startSpot.x
     const bz = flying ? this.jet.z : this.startSpot.z
@@ -1266,12 +1314,12 @@ export class Game {
       e.pitch = 0
       e.roll = 0
       e.bias = rnd() * 22
-      e.range = 130 + (slot % 4) * 85 + Math.min(80, (this.wave - 1) * 8)
-      e.breakT = rnd() * 2.6
-      e.speed = 150 + Math.min(20, (this.wave - 1) * 3)
-      e.hp = 3
+      e.range = (130 + (slot % 4) * 85 + Math.min(80, (this.wave - 1) * 8)) * (elite ? 0.8 : 1)
+      e.breakT = elite ? rnd() * 0.8 : rnd() * 1.6
+      e.speed = 150 + Math.min(20, (this.wave - 1) * 3) + (elite ? 30 : 0)
+      e.hp = elite ? 6 : 3
       e.alive = true
-      e.fireCd = 1.4 + rnd() * 1.6
+      e.fireCd = (1.0 + rnd() * 1.2) * (elite ? 0.6 : 1)
       e.wx = x
       e.wz = z
       e.wpAlt = y
@@ -1284,13 +1332,13 @@ export class Game {
     e.pitch = 0
     e.roll = 0
     e.bias = 10
-    e.range = 220
+    e.range = elite ? 176 : 220
     e.breakT = 1
     e.altBias = 40
-    e.speed = 150 + Math.min(20, (this.wave - 1) * 3)
-    e.hp = 3
+    e.speed = 150 + Math.min(20, (this.wave - 1) * 3) + (elite ? 30 : 0)
+    e.hp = elite ? 6 : 3
     e.alive = true
-    e.fireCd = 2
+    e.fireCd = elite ? 1.2 : 2
     e.wx = e.x
     e.wz = e.z
     e.wpAlt = e.y
@@ -1454,10 +1502,10 @@ export class Game {
 
   private killEnemy(e: Enemy): void {
     e.alive = false
-    this.score += 250
+    this.score += e.elite ? 600 : 250
     this.kills++
     this.waveKills++
-    this.explode(e.x, e.y, e.z, 38, 1)
+    this.explode(e.x, e.y, e.z, e.elite ? 60 : 38, e.elite ? 1.35 : 1)
     this.events.push('kill')
     if (this.waveKills >= this.waveNeed) {
       this.score += this.wave * 150
@@ -1602,7 +1650,8 @@ export class Game {
           const dx = wrapDelta(e.x - b.x)
           const dy = e.y - b.y
           const dz = wrapDelta(e.z - b.z)
-          if (dx * dx + dy * dy + dz * dz < 16 * 16) {
+          const hr = e.elite ? 20 : 16
+          if (dx * dx + dy * dy + dz * dz < hr * hr) {
             dead = true
             e.hp--
             if (e.hp <= 0) {
@@ -1686,7 +1735,7 @@ export class Game {
           reposition()
         } else if (enemyAhead > -40 && d > minDist) {
           attackingNow = true
-          const leadT = Math.min(1.2, d / 325) * (0.8 + (e.slot % 3) * 0.06)
+          const leadT = Math.min(1.2, d / 330)
           const pcp = Math.cos(j.pitch)
           const pfx = Math.sin(j.yaw) * pcp
           const pfy = Math.sin(j.pitch)
@@ -1695,13 +1744,13 @@ export class Game {
           const az = dzp + pfz * j.speed * leadT
           const gh2 = Math.max(this.world.heightAt(e.x, e.z), SEA)
           const pull = clamp((d - 170) / 190, 0, 1)
-          const wantY = Math.max(j.y + e.altBias * pull, gh2 + 42)
+          const wantY = Math.max(j.y + e.altBias * pull * 0.25, gh2 + 42)
           const ay = (wantY - e.y) + pfy * j.speed * leadT
           tYaw = Math.atan2(ax, az)
           tPitch = clamp(Math.atan2(ay, Math.hypot(ax, az)), -0.85, 0.85)
-          sprint = clamp((d - e.range) * 0.55, 0, 160) + (enemyAhead < -20 ? 60 : 0)
+          sprint = clamp((d - e.range) * 0.55, 0, e.elite ? 220 : 160) + (enemyAhead < -20 ? 60 : 0)
         } else {
-          e.breakT = 4.2 + rnd() * 1.8
+          e.breakT = e.elite ? 1.2 + rnd() * 0.8 : 2.2 + rnd() * 1.2
           reposition()
         }
       } else {
@@ -1725,7 +1774,7 @@ export class Game {
       if (e.y < minY) tPitch = Math.max(tPitch, 0.5)
       const gh = Math.max(this.world.heightAt(e.x, e.z), SEA)
       const err = wrapAngle(tYaw - e.yaw)
-      const turn = clamp(err * 3.2, -1.65, 1.65)
+      const turn = e.elite ? clamp(err * 4.2, -1.95, 1.95) : clamp(err * 3.2, -1.65, 1.65)
       e.yaw = wrapAngle(e.yaw + turn * dt)
       const targetRoll = clamp(err * 1.2, -0.9, 0.9)
       e.roll += (targetRoll - e.roll) * Math.min(1, dt * 4)
@@ -1734,7 +1783,7 @@ export class Game {
       const fwdX = Math.sin(e.yaw) * epc
       const fwdY = Math.sin(e.pitch)
       const fwdZ = Math.cos(e.yaw) * epc
-      const spd = engage ? 142 + Math.min(14, (this.wave - 1) * 2) + e.bias * 0.4 + sprint : 122
+      const spd = engage ? 142 + Math.min(14, (this.wave - 1) * 2) + e.bias * 0.4 + sprint + (e.elite ? 42 : 0) : 122
       e.speed += (spd - e.speed) * Math.min(1, dt * 1.5)
       e.x += fwdX * e.speed * dt
       e.y = clamp(e.y + fwdY * e.speed * dt, gh + 12, 680)
@@ -1747,25 +1796,37 @@ export class Game {
         const jfx = Math.sin(j.yaw) * jcp
         const jfy = Math.sin(j.pitch)
         const jfz = Math.cos(j.yaw) * jcp
-        const lx = dxp + jfx * j.speed * tl * 0.92
-        const ly = dyp + jfy * j.speed * tl * 0.92
-        const lz = dzp + jfz * j.speed * tl * 0.92
+        const lx = dxp + jfx * j.speed * tl
+        const ly = dyp + jfy * j.speed * tl
+        const lz = dzp + jfz * j.speed * tl
         const ll = Math.hypot(lx, ly, lz) || 1
-        const align = (lx * fwdX + ly * fwdY + lz * fwdZ) / ll
-        if (align > 0.95) {
-          const jitter = 0.05
-          this.bullets.push({
-            x: e.x + fwdX * 15,
-            y: e.y + fwdY * 15,
-            z: e.z + fwdZ * 15,
-            vx: (fwdX + (rnd() - 0.5) * jitter) * bspd,
-            vy: (fwdY + (rnd() - 0.5) * jitter) * bspd,
-            vz: (fwdZ + (rnd() - 0.5) * jitter) * bspd,
-            life: 1.7,
-            friendly: false,
-            homing: -1,
-          })
-          e.fireCd = Math.max(0.55, 1.05 - (this.wave - 1) * 0.06) + rnd() * 0.9
+        const aimX = lx / ll
+        const aimY = ly / ll
+        const aimZ = lz / ll
+        const align = aimX * fwdX + aimY * fwdY + aimZ * fwdZ
+        if (align > (e.elite ? 0.95 : 0.97)) {
+          const jitter = e.elite ? 0.03 : 0.02
+          const angles = e.elite ? [-0.075, 0, 0.075] : [0]
+          const bspdE = e.elite ? 360 : bspd
+          for (const ang of angles) {
+            const ca = Math.cos(ang)
+            const sa = Math.sin(ang)
+            const rx = aimX * ca + aimZ * sa
+            const rz = aimZ * ca - aimX * sa
+            this.bullets.push({
+              x: e.x + fwdX * 15,
+              y: e.y + fwdY * 15,
+              z: e.z + fwdZ * 15,
+              vx: (rx + (rnd() - 0.5) * jitter) * bspdE,
+              vy: (aimY + (rnd() - 0.5) * jitter) * bspdE,
+              vz: (rz + (rnd() - 0.5) * jitter) * bspdE,
+              life: 1.7,
+              friendly: false,
+              homing: -1,
+            })
+          }
+          const baseCd = Math.max(0.55, 1.05 - (this.wave - 1) * 0.06)
+          e.fireCd = e.elite ? Math.max(0.32, baseCd * 0.65) + rnd() * 0.45 : baseCd + rnd() * 0.9
         }
       }
     }
@@ -1968,7 +2029,7 @@ export class Game {
       const ddx = wrapDelta(e.x - cam.x)
       const ddz = wrapDelta(e.z - cam.z)
       if (ddx * ddx + ddz * ddz > 1700 * 1700) continue
-      this.renderCraft(raw, zbuf, rw, rh, cx, cy, f, syaw, cyaw, spitch, cpitch, e, this.enemyVoxels, false, 1.3)
+      this.renderCraft(raw, zbuf, rw, rh, cx, cy, f, syaw, cyaw, spitch, cpitch, e, e.elite ? this.eliteVoxels : this.enemyVoxels, false, e.elite ? 1.65 : 1.3)
     }
     if (this.phase === 'eject') this.renderParachute(raw, zbuf, rw, rh, cx, cy, f, syaw, cyaw, spitch, cpitch)
     if (this.phase === 'flying' && this.targetEnemy >= 0) {
@@ -2151,8 +2212,9 @@ export class Game {
       this.drawSpriteRaw(raw, zbuf, rw, rh, cx, cy, f, syaw, cyaw, sp, cp, tr.x, tr.y - 1, tr.z, this.treeSprites[tr.variant], 2.1, true, sway, 0.22)
     }
     for (const b of this.boats) {
-      const y = 1 + Math.sin(this.clock * 1.3 + b.phase) * 1.2
-      this.drawSpriteRaw(raw, zbuf, rw, rh, cx, cy, f, syaw, cyaw, sp, cp, b.x, y, b.z, b.kind === 0 ? this.sailSprite : this.cargoSprite, b.kind === 0 ? 1.1 : 1.25, true, 0, 0.28)
+      const y = 1 + Math.sin(this.clock * 1.3 + b.phase) * 0.8
+      const pose = { x: b.x, y, z: b.z, yaw: b.yaw, pitch: Math.sin(this.clock * 0.8 + b.phase) * 0.012, roll: Math.sin(this.clock * 0.6 + b.phase * 1.7) * 0.018, speed: 0 }
+      this.renderCraft(raw, zbuf, rw, rh, cx, cy, f, syaw, cyaw, sp, cp, pose, this.carrierVoxels, false, 4, false)
     }
     const cam = this.cam
     for (const fl of this.flocks) {
@@ -2291,10 +2353,10 @@ export class Game {
     }
   }
 
-  private renderCraft(raw: Uint32Array, zbuf: Uint16Array, rw: number, rh: number, cx: number, cy: number, f: number, syaw: number, cyaw: number, spitch: number, cpitch: number, pose: { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; speed: number }, vlist: Voxel[], boost: boolean, scale: number): void {
+  private renderCraft(raw: Uint32Array, zbuf: Uint16Array, rw: number, rh: number, cx: number, cy: number, f: number, syaw: number, cyaw: number, spitch: number, cpitch: number, pose: { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; speed: number }, vlist: Voxel[], boost: boolean, scale: number, exhaust = true): void {
     const cam = this.cam
     const b = jetBasis(pose.yaw, pose.pitch, pose.roll)
-    this.renderFlames(raw, zbuf, rw, rh, cx, cy, f, syaw, cyaw, spitch, cpitch, b, pose, boost, scale)
+    if (exhaust) this.renderFlames(raw, zbuf, rw, rh, cx, cy, f, syaw, cyaw, spitch, cpitch, b, pose, boost, scale)
     const order = this.voxOrder
     order.length = 0
     const vx = this.vx
@@ -2503,7 +2565,7 @@ export class Game {
     const sx = Math.round(cx + (xc * f) / zc)
     const sy = Math.round(cy - (yc * f) / zc)
     const r = clamp(Math.round((7 * f) / zc), 6, 26)
-    const col = rgb(255, 96, 84)
+    const col = e.elite ? rgb(255, 210, 84) : rgb(255, 96, 84)
     const blinkOn = Math.floor(this.clock * 8) % 2 === 0
     if (sx < 0 || sx >= rw || sy < 0 || sy >= rh) return
     if (zbuf[sy * rw + sx] < zc - 2) return
@@ -2637,11 +2699,11 @@ export class Game {
     const cyaw = Math.cos(cam.yaw)
     const sp = Math.sin(cam.pitch)
     const cp = Math.cos(cam.pitch)
-    const col = rgb(255, 96, 84)
     const cxs = W / 2
     const cys = H / 2
     for (const e of this.enemies) {
       if (!e.alive) continue
+      const col = e.elite ? rgb(255, 210, 84) : rgb(255, 96, 84)
       const dx = wrapDelta(e.x - cam.x)
       const dy = e.y - cam.y
       const dz = wrapDelta(e.z - cam.z)
