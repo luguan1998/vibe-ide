@@ -141,10 +141,9 @@ export const botsStore = {
       cwd: input.cwd || '',
       model: input.model || undefined,
       createdAt: Date.now(),
-      triggers: [
-        dailyDreamTrigger(bots.length * DAILY_DREAM_STEP_MINUTES),
-        ...(input.kind === 'trpg' ? [trpgOfflineTrigger(bots.length * DAILY_DREAM_STEP_MINUTES)] : []),
-      ],
+      triggers: input.kind === 'trpg'
+        ? [trpgOfflineTrigger(bots.length * DAILY_DREAM_STEP_MINUTES)]
+        : [dailyDreamTrigger(bots.length * DAILY_DREAM_STEP_MINUTES)],
     }
     emit([...bots, bot])
     return bot

@@ -246,6 +246,7 @@ declare global {
         removeExternalEventListener: (handler?: any) => void
         avatars: () => Promise<import('@shared/types').BotAvatarImage[]>
         memoryFile: (botId: string) => Promise<string>
+        historyFile: (botId: string, date?: string) => Promise<string>
         historyDays: (botId: string) => Promise<string[]>
         historyDay: (botId: string, date: string) => Promise<import('@shared/types').BotHistoryEntry[]>
         historySearch: (botId: string, query: string) => Promise<import('@shared/types').BotHistoryHit[]>

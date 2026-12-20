@@ -635,6 +635,7 @@ const api = {
     },
     avatars: () => ipcRenderer.invoke(IPC_CHANNELS.BOT_AVATARS) as Promise<import('../shared/types').BotAvatarImage[]>,
     memoryFile: (botId: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_MEMORY_FILE, botId) as Promise<string>,
+    historyFile: (botId: string, date?: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_HISTORY_FILE, botId, date) as Promise<string>,
     historyDays: (botId: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_HISTORY_DAYS, botId) as Promise<string[]>,
     historyDay: (botId: string, date: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_HISTORY_DAY, botId, date) as Promise<import('../shared/types').BotHistoryEntry[]>,
     historySearch: (botId: string, query: string) => ipcRenderer.invoke(IPC_CHANNELS.BOT_HISTORY_SEARCH, botId, query) as Promise<import('../shared/types').BotHistoryHit[]>,

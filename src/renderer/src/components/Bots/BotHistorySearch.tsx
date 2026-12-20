@@ -62,7 +62,7 @@ function HistoryRow({ role, text, time, title }: { role: string; text: string; t
   )
 }
 
-export function BotHistorySearch({ botId }: { botId: string }) {
+export function BotHistorySearch({ botId, onOpenHistory }: { botId: string; onOpenHistory?: (day?: string | null) => void }) {
   const { t, lang } = useI18n()
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -170,7 +170,7 @@ export function BotHistorySearch({ botId }: { botId: string }) {
     else if (!hits || hits.length === 0) panelBody = <div className="py-4 text-center text-[11px] text-ide-text-muted">{t('No matching history')}</div>
     else {
       panelBody = (
-        <div className="max-h-[26vh] overflow-y-auto px-2 py-1.5 space-y-1.5">
+        <div className="max-h-[50vh] overflow-y-auto px-2 py-1.5 space-y-1.5">
           {hits.map((h, i) => (
             <HistoryRow
               key={`${h.date}-${h.ts}-${i}`}
@@ -214,6 +214,14 @@ export function BotHistorySearch({ botId }: { botId: string }) {
               </button>
               {menuOpen && (
                 <div className="absolute right-0 top-full mt-1 z-30 w-[132px] bg-ide-sidebar border border-ide-border rounded-lg shadow-lg py-1 animate-fade-in">
+                  <button
+                    type="button"
+                    onClick={() => { setMenuOpen(false); onOpenHistory?.(selectedDay) }}
+                    className="w-full flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] text-left text-ide-text-muted hover:bg-ide-hover hover:text-ide-text transition-colors"
+                  >
+                    {t('Open chat history')}
+                  </button>
+                  <div className="my-1 border-t border-ide-border/60" />
                   {PRUNE_TIERS.map(n => {
                     const cutoff = pruneCutoff(n)
                     const hasOld = days.some(d => d <= cutoff)
@@ -240,7 +248,7 @@ export function BotHistorySearch({ botId }: { botId: string }) {
         ) : entries.length === 0 ? (
           <div className="py-4 text-center text-[11px] text-ide-text-muted">{t('No history yet')}</div>
         ) : (
-          <div className="max-h-[26vh] overflow-y-auto px-2 py-1.5 space-y-1.5">
+          <div className="max-h-[50vh] overflow-y-auto px-2 py-1.5 space-y-1.5">
             {entries.map((e, i) => (
               <HistoryRow key={`${e.ts}-${e.role}-${i}`} role={e.role} text={e.text} time={timeText(e.ts)} title={e.text} />
             ))}

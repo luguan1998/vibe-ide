@@ -228,6 +228,7 @@ export const IPC_CHANNELS = {
   BOT_MAILBOX_INFO: 'bot:mailboxInfo',     // invoke: webhook endpoint info
   BOT_AVATARS: 'bot:avatars',              // invoke: snippets/assets/avatar-* image list
   BOT_MEMORY_FILE: 'bot:memoryFile',       // invoke: ensure & return bot MEMORY.md path
+  BOT_HISTORY_FILE: 'bot:historyFile',     // invoke: latest Q&A record file (staging jsonl / archive json)
   BOT_HISTORY_DAYS: 'bot:historyDays',     // invoke: archived history days for a bot
   BOT_HISTORY_DAY: 'bot:historyDay',       // invoke: archived records of one day
   BOT_HISTORY_SEARCH: 'bot:historySearch', // invoke: BM25 search over archived history

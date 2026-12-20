@@ -807,6 +807,11 @@ export function BotAutomationPanel({ bot, sessions, onOpenFile, onRestart }: {
     if (path) onOpenFile?.(path, undefined, 'edit')
   }
 
+  const openHistoryFile = async (date?: string | null) => {
+    const path = await window.api.bot.historyFile(bot.id, date || undefined)
+    if (path) onOpenFile?.(path, undefined, 'edit')
+  }
+
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 15000)
     return () => clearInterval(id)
@@ -902,7 +907,7 @@ export function BotAutomationPanel({ bot, sessions, onOpenFile, onRestart }: {
       </div>
 
       <div className="shrink-0 px-3 py-2 space-y-1.5">
-        {!hasDream && (
+        {!hasDream && bot.kind !== 'trpg' && (
           <button
             onClick={() => botsStore.addTrigger(bot.id, dailyDreamTrigger())}
             className="w-full flex items-center justify-center gap-1.5 h-7 rounded-lg border border-ide-accent/30 bg-ide-accent/5 text-[11px] text-ide-accent hover:bg-ide-accent/10 transition-colors"
@@ -910,7 +915,7 @@ export function BotAutomationPanel({ bot, sessions, onOpenFile, onRestart }: {
             <Sparkles size={12} />{t('Add daily dream')}
           </button>
         )}
-        <BotHistorySearch key={bot.id} botId={bot.id} />
+        <BotHistorySearch key={bot.id} botId={bot.id} onOpenHistory={(day) => { void openHistoryFile(day) }} />
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => { void openMemoryFile() }}

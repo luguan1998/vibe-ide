@@ -32,10 +32,10 @@ export const BOT_KIND_TAGLINES: Record<BotKind, string> = {
 }
 
 export const BOT_KIND_HINTS: Record<BotKind, string> = {
-  dispatch: 'Coordinates your sessions',
-  appearance: 'Tweaks the UI with CSS snippets',
+  dispatch: 'Dispatches and monitors project sessions',
+  appearance: 'Customizes the UI',
   codegraph: 'Draws call graphs of code',
-  browser: 'Drives the built-in browser',
+  browser: 'Browser automation',
   trpg: 'Hosts TRPG campaigns',
-  custom: 'Follows your own soul and rules',
+  custom: 'No special abilities; long-term memory and proactive triggers (default)',
 }

@@ -310,8 +310,26 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
   const stageRef = useRef<HTMLDivElement>(null)
   const hudLeftRef = useRef<HTMLDivElement>(null)
   const hudRightRef = useRef<HTMLDivElement>(null)
+  const hintRef = useRef<HTMLDivElement>(null)
+  const [hintShown, setHintShown] = useState(false)
   const onBackRef = useRef(onBack)
   onBackRef.current = onBack
+
+  useEffect(() => {
+    const check = () => {
+      const c = containerRef.current
+      const s = stageRef.current
+      const h = hintRef.current
+      if (!c || !s || !h) return
+      const gap = c.getBoundingClientRect().bottom - s.getBoundingClientRect().bottom
+      setHintShown(gap >= h.offsetHeight + 32)
+    }
+    check()
+    const ro = new ResizeObserver(check)
+    if (containerRef.current) ro.observe(containerRef.current)
+    if (stageRef.current) ro.observe(stageRef.current)
+    return () => ro.disconnect()
+  }, [])
 
   useEffect(() => {
     const el = stageRef.current
@@ -2330,8 +2348,8 @@ export default function GameVampire({ onBack }: { onBack?: () => void }) {
         </div>
       </div>
 
-      <div className="absolute inset-x-4 bottom-8 flex items-center justify-center pointer-events-none z-10">
-        <div className="bg-ide-sidebar border border-ide-border rounded-lg px-4 py-2 text-[13px] text-ide-text">{'↑↓←→'} 移动 · <span className="text-ide-accent">空格</span> 冲刺 / 选择升级 · ESC 暂停</div>
+      <div ref={hintRef} className="absolute inset-x-4 bottom-8 flex items-center justify-center pointer-events-none z-10" style={{ visibility: hintShown ? 'visible' : 'hidden' }}>
+        <div className="bg-ide-sidebar border border-ide-border rounded-lg px-4 py-2 text-[13px] text-ide-text select-none">{'↑↓←→'} 移动 · <span className="text-ide-accent">空格</span> 冲刺 / 选择升级 · ESC 暂停</div>
       </div>
     </div>
   )
