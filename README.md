@@ -126,19 +126,33 @@ Vibe IDE’s center area has three core usage modes — **Terminal**, **Claude G
 - **AI interjection** — send a mid-turn message to the active session from a bubble, with interjection history; AI reply bubble can surface the latest pi reply
 
 ### 🎙️ Voice Input
-- Local speech-to-text powered by the bundled `sherpa-onnx-offline-websocket-server` sidecar; no cloud service, works in the main window and the desktop pet window
+- Local speech-to-text running `sherpa-onnx-node` in-process (N-API binding, no cloud, no port, no subprocess); works in the main window and the desktop pet window
 - **Hold `Ctrl+Space` to talk, release to finish** (400 ms tail captured), `Esc` cancels; recognized text is inserted at the cursor in any text field, Monaco editor, terminal, AI input box, or pet input box; shortcut is customizable in Settings → Keybindings
-- **Model installation** — models are not bundled. Put each model in its own subfolder under the model root:
-  - Development: `<repo>/models/` (e.g. `models/x-asr-zh-en/`)
-  - Packaged app: `models/` next to `Vibe IDE.exe`
-  - Or choose any directory in **Appearance → Voice Input**: type/paste the path and click Save (or use the folder picker). The path is validated (must exist and contain a supported model) and saved to `voice-config.json` under userData
-- **Recommended model**: **X-ASR zh-en** — online/offline unified zipformer transducer trained on ~1M hours, strong Chinese–English code-switching with built-in punctuation; int8 offline package ~170 MB unpacked, sidecar memory ~350 MB. Download `sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03.tar.bz2` from [sherpa-onnx releases](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03.tar.bz2) and extract into `models/x-asr-zh-en/`
+- **Model installation** — models are not bundled. **One folder per model directly under the model root; `tokens.txt` and `*.onnx` must sit directly inside that folder (one level only)**:
+  ```
+  models/                     ← model root (the path in Settings)
+  ├─ x-asr-zh-en/             ← one folder per model, any name
+  │  ├─ tokens.txt
+  │  ├─ encoder-*.onnx
+  │  ├─ decoder-*.onnx
+  │  └─ joiner-*.onnx
+  └─ sense-voice/
+     ├─ tokens.txt
+     └─ model*.onnx
+  ```
+  - Default root: Development `<repo>/models/`; packaged app `models/` next to `Vibe IDE.exe`
+  - Or choose any directory in **Appearance → Voice Input**: type/paste the path and click Save (or use the folder picker). The path is validated (must exist and have a supported model in a **direct subfolder**) and saved to `voice-config.json` under userData
+  - **Three common mistakes**:
+    - Picking the model folder itself as the root (e.g. `models/x-asr-zh-en/`) → pick its parent `models/` instead
+    - An extra nested folder after extracting (`models/x-asr-zh-en/x-asr-zh-en/tokens.txt`) → move the inner files up into `models/x-asr-zh-en/`
+    - Scattering `*.onnx` / `tokens.txt` directly in the `models/` root → put them inside a subfolder
+- **Recommended model**: **X-ASR zh-en** — online/offline unified zipformer transducer trained on ~1M hours, strong Chinese–English code-switching with built-in punctuation; int8 offline package ~170 MB unpacked, ~350 MB resident memory. Download `sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03.tar.bz2` from [sherpa-onnx releases](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03.tar.bz2), make sure `tokens.txt`, `encoder*.onnx`, `decoder*.onnx`, `joiner*.onnx` sit directly in a single folder, then place that folder under `models/` (rename to `x-asr-zh-en` or keep the original name)
 - **Supported model formats** (auto-detected from files; `.int8.` preferred when both exist):
   - **Transducer (e.g. X-ASR zh-en)**: `tokens.txt` + `encoder*.onnx` + `decoder*.onnx` + `joiner*.onnx`
   - **SenseVoice**: `tokens.txt` + `model*.onnx`, with `sense` in the folder or model file name
 - Multiple models can coexist in the root; pick one from the model dropdown in Appearance → Voice Input
-- **Engine management** — the sidecar starts automatically on first voice input and stays resident (no idle timeout). Use **Load Engine / Unload Engine** in Appearance → Voice Input to preload the model or release its memory manually. The first model load can take a few seconds (hinted in the overlay); the first-ever voice input also scans model folders once and caches the result in memory
-- The sidecar binary (sherpa-onnx v2.0.4) is fetched automatically by `scripts/prepare-sherpa.mjs` during `npm run dev` / `build` into `resources/sherpa-onnx/`
+- **Engine management** — the engine loads automatically on first voice input and stays resident. Use **Load Engine / Unload Engine** in Appearance → Voice Input to preload the model or release its memory manually. The first model load can take a few seconds (hinted in the overlay); the first-ever voice input also scans model folders once and caches the result in memory
+- The engine comes from the `sherpa-onnx-node` dependency (sherpa-onnx v2.0.4), installed via `npm install` under `node_modules/sherpa-onnx-win-x64/` (inside `app.asar.unpacked` in packaged builds)
 
 ### 🗺️ CodeGraph
 - Symbol indexing + call graph (DAGRE visualization)

@@ -782,7 +782,19 @@ const AppearancePanel = function AppearancePanel({
                       <RefreshCw className="size-3.5" />
                     </button>
                   </div>
-                  <p className="text-[12px] text-ide-text-muted px-1">{t('Place each model in its own folder under this directory; formats are detected automatically:')}</p>
+                  <div className="flex flex-col gap-1.5 px-1">
+                    <p className="text-[12px] text-ide-text-muted">{t('Each model goes in its own subfolder directly under the model root (the path below):')}</p>
+                    <pre className="px-2 py-1.5 rounded bg-ide-hover text-[11px] leading-[1.55] font-mono text-ide-text-muted overflow-x-auto select-text">{`models/                ${t('model root (the path below)')}
+├─ x-asr-zh-en/        ${t('one folder per model')}
+│  ├─ tokens.txt
+│  ├─ encoder-*.onnx
+│  ├─ decoder-*.onnx
+│  └─ joiner-*.onnx
+└─ sense-voice/        ${t('folder or model name must contain "sense"')}
+   ├─ tokens.txt
+   └─ model*.onnx`}</pre>
+                    <p className="text-[11px] text-ide-warning">{t('Do not pick the model folder itself as the root, do not scatter files in the root, and move files up if extracting created an extra nested folder.')}</p>
+                  </div>
                   <div className="flex items-center gap-1.5 px-1">
                     <input
                       value={voiceRootDraft}

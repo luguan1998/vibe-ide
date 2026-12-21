@@ -340,6 +340,32 @@ async function transcribeOnRecognizer(samples: Float32Array, sampleRate: number)
   return typeof result?.text === 'string' ? result.text : ''
 }
 
+function hasModelFiles(dir: string): boolean {
+  try {
+    return readdirSync(dir).some(f => {
+      const lower = f.toLowerCase()
+      return lower === 'tokens.txt' || lower.endsWith('.onnx')
+    })
+  } catch {
+    return false
+  }
+}
+
+function hasNestedModelDir(root: string): boolean {
+  let entries: import('fs').Dirent[]
+  try { entries = readdirSync(root, { withFileTypes: true }) } catch { return false }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const dir = join(root, entry.name)
+    let sub: import('fs').Dirent[]
+    try { sub = readdirSync(dir, { withFileTypes: true }) } catch { continue }
+    for (const child of sub) {
+      if (child.isDirectory() && detectModel(child.name, join(dir, child.name))) return true
+    }
+  }
+  return false
+}
+
 function validateModelRoot(root: string): string | null {
   const dir = root.trim()
   if (!dir) return 'Directory not found'
@@ -348,8 +374,10 @@ function validateModelRoot(root: string): string | null {
   } catch {
     return 'Directory not found'
   }
-  if (scanModels(dir).length === 0) return 'No supported voice model found in this folder'
-  return null
+  if (scanModels(dir).length > 0) return null
+  if (hasModelFiles(dir)) return 'Model files are directly in this folder; select its parent folder instead'
+  if (hasNestedModelDir(dir)) return 'Model files are nested one level too deep; move them directly into the folder under the root'
+  return 'No supported voice model found in this folder'
 }
 
 function applyModelRoot(root: string): { ok: boolean; error?: string; info: VoiceInfo } {

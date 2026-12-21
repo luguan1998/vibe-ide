@@ -126,19 +126,33 @@ Vibe IDE 的中间栏有三种核心使用方式 —— **终端（Terminal）**
 - **AI 插话** — 在气泡里向当前会话发送插话并保留插话历史；AI 回复气泡可展示最新 pi 回复
 
 ### 🎙️ 语音输入
-- 本地语音转文字，由内置的 `sherpa-onnx-offline-websocket-server` sidecar 驱动；不依赖云端，主窗口和桌宠窗口都可用
+- 本地语音转文字，进程内使用 `sherpa-onnx-node`（N-API 绑定，无云端、无端口、无子进程）；主窗口和桌宠窗口都可用
 - **长按 `Ctrl+Space` 说话，松开结束**（会多录 400ms 尾音），`Esc` 取消；识别出的文本插入当前光标位置，支持普通文本框、Monaco 编辑器、终端、AI 输入框和桌宠输入框；快捷键可在 **设置 → 快捷键** 中修改
-- **模型安装** — 模型不打进安装包。每个模型放到模型根目录下的独立子文件夹里：
-  - 开发环境：`<仓库>/models/`（如 `models/x-asr-zh-en/`）
-  - 打包版：`Vibe IDE.exe` 同级的 `models/` 目录
-  - 也可以在 **外观 → 语音输入** 里手动输入/粘贴任意目录路径并点击保存，或使用文件夹选择器；路径会先校验（目录必须存在且其中有受支持的模型），通过后写入 userData 下的 `voice-config.json`
-- **推荐模型**：**X-ASR zh-en** —— 离线/流式统一的 zipformer transducer，海量中英语料训练，中英混排和标点效果好；离线 int8 包解压约 170 MB，sidecar 常驻内存约 350 MB。下载 [sherpa-onnx releases](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03.tar.bz2) 的 `sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03.tar.bz2`，解压到 `models/x-asr-zh-en/`
+- **模型安装** — 模型不打进安装包。**每个模型独占模型根目录下的一个子文件夹，`tokens.txt` 和 `*.onnx` 必须直接放在这个子文件夹里（只有这一层）**：
+  ```
+  models/                     ← 模型根目录（设置里填的就是它）
+  ├─ x-asr-zh-en/             ← 每个模型一个文件夹，名字随意
+  │  ├─ tokens.txt
+  │  ├─ encoder-*.onnx
+  │  ├─ decoder-*.onnx
+  │  └─ joiner-*.onnx
+  └─ sense-voice/
+     ├─ tokens.txt
+     └─ model*.onnx
+  ```
+  - 默认根目录：开发环境 `<仓库>/models/`；打包版 `Vibe IDE.exe` 同级的 `models/` 目录
+  - 也可以在 **外观 → 语音输入** 里手动输入/粘贴任意目录路径并点击保存，或使用文件夹选择器；路径会先校验（目录必须存在，且其下**直接子文件夹**里有受支持的模型），通过后写入 userData 下的 `voice-config.json`
+  - **三个常见错误**：
+    - 根目录选成了模型文件夹本身（如选了 `models/x-asr-zh-en/`）→ 应选它的上一级 `models/`
+    - 解压后多套了一层目录（`models/x-asr-zh-en/x-asr-zh-en/tokens.txt`）→ 把内层文件挪到 `models/x-asr-zh-en/` 下
+    - 把 `*.onnx`、`tokens.txt` 直接散放在 `models/` 根目录 → 必须放进一个子文件夹
+- **推荐模型**：**X-ASR zh-en** —— 离线/流式统一的 zipformer transducer，海量中英语料训练，中英混排和标点效果好；离线 int8 包解压约 170 MB，常驻内存约 350 MB。下载 [sherpa-onnx releases](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03.tar.bz2) 的 `sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03.tar.bz2`，确认 `tokens.txt`、`encoder*.onnx`、`decoder*.onnx`、`joiner*.onnx` 直接位于某个文件夹内，再把该文件夹放到 `models/` 下（改名为 `x-asr-zh-en` 或保持原名均可）
 - **支持的模型格式**（按目录内文件自动识别，存在 `.int8.` 文件时优先使用）：
   - **Transducer（如 X-ASR zh-en）**：`tokens.txt` + `encoder*.onnx` + `decoder*.onnx` + `joiner*.onnx`
   - **SenseVoice**：`tokens.txt` + `model*.onnx`，且目录名或模型文件名包含 `sense`
 - 根目录下可以同时放多个模型，在 **外观 → 语音输入** 的模型下拉框中切换
-- **引擎管理** — sidecar 在首次语音输入时自动启动并常驻（不会超时退出）；可在 **外观 → 语音输入** 点击 **加载引擎 / 卸载引擎** 手动预热模型或释放内存。首次加载模型可能较慢（悬浮条会提示）；程序生命周期内首次语音输入还会扫描一次模型目录并缓存在内存中
-- sidecar 二进制（sherpa-onnx v2.0.4）由 `scripts/prepare-sherpa.mjs` 在 `npm run dev` / `build` 时自动下载到 `resources/sherpa-onnx/`
+- **引擎管理** — 引擎在首次语音输入时自动加载并常驻；可在 **外观 → 语音输入** 点击 **加载引擎 / 卸载引擎** 手动预热模型或释放内存。首次加载模型可能较慢（悬浮条会提示）；程序生命周期内首次语音输入还会扫描一次模型目录并缓存在内存中
+- 引擎由依赖 `sherpa-onnx-node`（sherpa-onnx v2.0.4）提供，随 `npm install` 安装，位于 `node_modules/sherpa-onnx-win-x64/`（打包版在 `app.asar.unpacked` 内）
 
 ### 🗺️ 代码图（CodeGraph）
 - 符号索引 + 调用图（DAGRE 可视化）
