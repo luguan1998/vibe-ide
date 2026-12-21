@@ -3779,6 +3779,18 @@ export default function App() {
       const created = createTriggerFromSpec(String(botId || ''), trigger || {}, sessionsRef.current.map(s => ({ id: s.id, name: s.name })))
       return { created, now: localTimeInfo() }
     },
+    sendToSession: async ({ sessionId, text, botId }: any) => {
+      const id = String(sessionId || '')
+      const message = String(text || '')
+      if (!id || !message.trim()) throw new Error('sessionId and text are required')
+      const session = sessionsRef.current.find(s => s.id === id)
+      if (!session) throw new Error(`no such session: ${id}`)
+      if (session.kind !== 'gui') throw new Error(`not an AI session: ${id}`)
+      const bot = botId ? botsStore.getBot(String(botId)) : undefined
+      const res = await aiStore.deliverUserMessage(id, message, { kind: 'bot', label: bot?.name || 'Bot' })
+      if (!res.ok) throw new Error(res.error || `failed to send to ${id}`)
+      return { ok: true }
+    },
     ensureSessionLoadedForBot: async ({ sessionId }: any) => {
       const id = String(sessionId || '')
       const session = sessionsRef.current.find(s => s.id === id)

@@ -504,6 +504,64 @@ export const aiStore = {
     }
     return true
   },
+  async deliverUserMessage(
+    sessionId: string,
+    message: string,
+    source?: {
+      kind: NonNullable<AiMessage['sourceKind']>
+      label?: string
+      detail?: string
+    },
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!message.trim()) return { ok: false, error: 'message is empty' }
+    if (!sessionStates[sessionId]?.ready) {
+      await new Promise<void>((resolve) => {
+        let timer: ReturnType<typeof setTimeout> | null = null
+        const unsub = aiStore.subscribe(() => {
+          if (!sessionStates[sessionId]?.ready) return
+          if (timer) clearTimeout(timer)
+          unsub()
+          resolve()
+        })
+        timer = setTimeout(() => { unsub(); resolve() }, 20000)
+      })
+    }
+    const cur = sessionStates[sessionId]
+    if (!cur?.ready) return { ok: false, error: `session not ready: ${sessionId}` }
+    const userMsg: AiMessage = {
+      sessionId,
+      type: 'user',
+      role: 'user',
+      content: message,
+      timestamp: Date.now(),
+      isRealUserTurn: true,
+      ...(source ? {
+        sourceKind: source.kind,
+        sourceLabel: source.label,
+        sourceDetail: source.detail,
+      } : {}),
+    }
+    const firstLine = message.split(/\r?\n/).map(l => l.trim()).find(Boolean) || message
+    aiStore.updateSession(sessionId, prev => ({
+      ...prev,
+      busy: true,
+      name: !prev.name ? firstLine.slice(0, 60) : prev.name,
+      messages: [...prev.messages, userMsg],
+      pipedPrompt: '',
+      interjectingAt: prev.busy ? Date.now() : undefined,
+    }))
+    const sent = await window.api.ai.send(sessionId, message)
+    if (!sent?.success) {
+      aiStore.updateSession(sessionId, prev => ({
+        ...prev,
+        busy: cur.busy,
+        interjectingAt: cur.interjectingAt,
+        messages: prev.messages.filter(m => m !== userMsg),
+      }))
+      return { ok: false, error: sent?.error || 'session did not accept the message' }
+    }
+    return { ok: true }
+  },
   handlePlanDeny(sessionId: string, requestId: string, feedback: string) {
     window.api.ai.respondPermission(sessionId, requestId, false, 'ExitPlanMode', undefined, feedback || undefined)
     aiStore.updateSession(sessionId, s => ({ ...s, pendingPermission: null, busy: true }))

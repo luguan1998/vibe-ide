@@ -995,7 +995,7 @@ export interface AiMessage {
   // renderer 的 prev-assistant 启发式会误判真实输入为工具回填，此标记绕过启发式
   isRealUserTurn?: boolean
   // 自动化触发消息的来源标记；仅本地乐观消息携带，历史回放不还原
-  sourceKind?: 'schedule' | 'once' | 'session' | 'wait' | 'mail' | 'external' | 'batch' | 'playbook'
+  sourceKind?: 'schedule' | 'once' | 'session' | 'wait' | 'mail' | 'external' | 'batch' | 'playbook' | 'bot'
   sourceLabel?: string
   sourceDetail?: string
   sourceSessionId?: string

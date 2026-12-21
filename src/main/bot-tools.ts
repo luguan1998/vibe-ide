@@ -7,7 +7,7 @@ import { IPC_CHANNELS, type BotKind, type BotLatestReply } from '../shared/types
 import { aiSessions, botTranscriptPath, resolveProjectDir } from './ai'
 import { recentBotMemory, searchBotMemory } from './bot-memory'
 import { loadBrowserPlaybooks, renderBrowserPlaybook, saveBrowserPlaybook } from './browser-playbooks'
-import { hasPiSession, sendPiTurn, cancelPiTurn, piSessionMeta } from './pi'
+import { hasPiSession, cancelPiTurn, piSessionMeta } from './pi'
 import { findPiSessionFile } from './pi/history'
 import { readTranscriptDigest } from './transcript-digest'
 import { readTerminalTail, writeTerminalSession } from './pty'
@@ -31,8 +31,6 @@ const fail = (message: string): ToolResult => ({ content: [{ type: 'text', text:
 let pipeName = ''
 let token = ''
 let server: Server | null = null
-const outbox = new Map<string, string[]>()
-let flushTimer: NodeJS.Timeout | null = null
 
 function resolveMcpScriptPath(): string {
   if (app.isPackaged) return join(process.resourcesPath, 'bot-mcp.js')
@@ -65,8 +63,6 @@ function ensureServer(): void {
     server = null
   })
   server.listen(pipeName)
-  flushTimer = setInterval(flushOutbox, 2000)
-  flushTimer.unref?.()
 }
 
 export function writeBotConfig(sessionId: string, botId: string, kind: BotKind): string | undefined {
@@ -101,14 +97,7 @@ export function removeBotConfig(sessionId: string): void {
   try { unlinkSync(join(app.getPath('temp'), `vibe-bot-mcp-${sessionId}.json`)) } catch {}
 }
 
-function writeToAiSession(sessionId: string, content: string): boolean {
-  const session = aiSessions.get(sessionId)
-  if (!session || !session.process.stdin?.writable) return false
-  session.process.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n')
-  return true
-}
-
-async function prepareSessionForDelivery(sessionId: string): Promise<{ ok: boolean; error?: string }> {
+async function prepareSessionForDelivery(sessionId: string): Promise<{ ok: boolean; error?: string; kind?: string }> {
   let info: any
   try {
     info = await callRenderer('ensureSessionLoadedForBot', { sessionId }, 30000)
@@ -116,47 +105,28 @@ async function prepareSessionForDelivery(sessionId: string): Promise<{ ok: boole
     return { ok: false, error: e?.message || `failed to load session: ${sessionId}` }
   }
   if (!info?.found) return { ok: false, error: `no such session: ${sessionId}` }
-  if (info.kind === 'terminal') return { ok: true }
-  for (let i = 0; i < 60; i++) {
-    if (aiSessions.has(sessionId) || hasPiSession(sessionId)) return { ok: true }
-    await new Promise(resolve => setTimeout(resolve, 150))
-  }
-  return { ok: false, error: `session did not become ready: ${sessionId}` }
+  return { ok: true, kind: info.kind }
 }
 
-async function deliverToSession(sessionId: string, content: string): Promise<ToolResult> {
+async function deliverToSession(sessionId: string, content: string, botId?: string): Promise<ToolResult> {
+  if (!content.trim()) return fail('text is required')
   const prep = await prepareSessionForDelivery(sessionId)
   if (!prep.ok) return fail(prep.error || `no live session: ${sessionId}`)
-  if (hasPiSession(sessionId)) {
-    const r = sendPiTurn(sessionId, content)
-    return r?.success === false ? fail(r.error || 'pi session not ready') : text(`sent to ${sessionId}`)
+  if (prep.kind === 'terminal') {
+    if (writeTerminalSession(sessionId, content + (content.endsWith('\n') ? '' : '\r'))) {
+      return text(`written to terminal ${sessionId}`)
+    }
+    return fail(`no live session: ${sessionId}`)
   }
-  const session = aiSessions.get(sessionId)
-  if (session && session.awaitingUserInput) {
+  if (aiSessions.get(sessionId)?.awaitingUserInput) {
     return fail(`session ${sessionId} is waiting for the user's answer`)
   }
-  if (session && session.ready) {
-    if (!writeToAiSession(sessionId, content)) return fail(`${sessionId} stdin is closed`)
+  try {
+    const res = await callRenderer('sendToSession', { sessionId, text: content, botId }, 30000)
+    if (res?.ok === false) return fail(res.error || `failed to send to ${sessionId}`)
     return text(`sent to ${sessionId}`)
-  }
-  if (session) {
-    const list = outbox.get(sessionId) || []
-    list.push(content)
-    outbox.set(sessionId, list)
-    return text(`queued until ${sessionId} is ready`)
-  }
-  if (writeTerminalSession(sessionId, content + (content.endsWith('\n') ? '' : '\r'))) {
-    return text(`written to terminal ${sessionId}`)
-  }
-  return fail(`no live session: ${sessionId}`)
-}
-
-function flushOutbox(): void {
-  for (const [sessionId, items] of outbox) {
-    const session = aiSessions.get(sessionId)
-    if (!session || !session.ready || session.awaitingUserInput) continue
-    for (const item of items) writeToAiSession(sessionId, item)
-    outbox.delete(sessionId)
+  } catch (e: any) {
+    return fail(e?.message || `failed to send to ${sessionId}`)
   }
 }
 
@@ -412,7 +382,7 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       if (!target) return fail('sessionId is required')
       if (target === botSessionId) return fail('cannot send to itself')
       if (await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
-      const result = await deliverToSession(target, String(args?.text || ''))
+      const result = await deliverToSession(target, String(args?.text || ''), botId)
       if (!result.isError) await registerWait(botSessionId, target, { once: true, origin: 'action' })
       return result
     }
@@ -504,7 +474,4 @@ async function handleClientMessage(sock: Socket, msg: any): Promise<void> {
 export function stopBotTools(): void {
   try { server?.close() } catch {}
   server = null
-  if (flushTimer) clearInterval(flushTimer)
-  flushTimer = null
-  outbox.clear()
 }
