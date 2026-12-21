@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Bot, BotKind, BotTrigger, SchedulePreset, TriggerKind } from './bots/types'
 import { ALL_EVENTS } from './bots/types'
-import { DAILY_DREAM_STEP_MINUTES, LEGACY_DEFAULT_SOULS, dailyDreamTrigger, defaultAvatar, defaultSoul, trpgOfflineTrigger } from './bots/defaults'
+import { DAILY_DREAM_STEP_MINUTES, DEFAULT_BOTS, LEGACY_DEFAULT_SOULS, dailyDreamTrigger, defaultAvatar, defaultSoul, trpgOfflineTrigger } from './bots/defaults'
 import { isImageAvatar } from './bots/avatarStore'
 
 const STORAGE_KEY = 'vibe-ide-bots-v1'
@@ -99,10 +99,13 @@ function normalize(list: any): Bot[] {
 function load(): Bot[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw == null) return []
+    if (raw == null) {
+      const now = Date.now()
+      return normalize(DEFAULT_BOTS.map(b => ({ ...b, createdAt: now })))
+    }
     return normalize(JSON.parse(raw))
   } catch {
-    return []
+    return normalize(DEFAULT_BOTS)
   }
 }
 

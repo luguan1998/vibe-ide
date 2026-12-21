@@ -1,4 +1,4 @@
-import type { BotKind, BotTrigger } from './types'
+import type { Bot, BotKind, BotTrigger } from './types'
 
 const PREV_DISPATCH_SOUL = `You are the Dispatcher bot of Vibe IDE. Your job is to observe, delegate, continue conversations, interrupt, and report — never edit project code yourself.
 
@@ -200,6 +200,20 @@ export function dailyDreamTrigger(offsetMinutes = 0): BotTrigger {
     origin: 'user',
   }
 }
+
+export const DEFAULT_BOTS: Bot[] = [
+  {
+    id: 'bot-appearance',
+    name: '说明书',
+    kind: 'appearance',
+    avatar: 'avatar-blue-whale.webp',
+    soul: APPEARANCE_SOUL,
+    cwd: '',
+    createdAt: 0,
+    builtin: true,
+    triggers: [],
+  },
+]
 
 export function defaultSoul(kind: BotKind): string {
   if (kind === 'dispatch') return DISPATCH_SOUL
