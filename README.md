@@ -108,7 +108,7 @@ Vibe IDE’s center area has three core usage modes — **Terminal**, **Claude G
 - **Custom** — user-defined soul and rules
 - **Triggers & automation** — scheduled / one-shot / session-event (turn end, permission wait, ask user, process exit) / external triggers, session watches, and an automation panel per Bot
 - **Memory** — per-Bot daily conversation journal with BM25 search, plus editable memory files
-- Soul is passed via a temp file with `--system-prompt-snapshot off`, so edits take effect after resume
+- Soul is passed via a temp file (`--append-system-prompt-file`); edits apply to the next new conversation
 
 ### 🌐 SSH Remote Workspaces
 - New Session offers **Local / SSH** tabs; hosts come from `~/.ssh/config` plus saved credentials (password / private key / agent, ProxyJump supported, host-key TOFU)

@@ -108,7 +108,7 @@ Vibe IDE 的中间栏有三种核心使用方式 —— **终端（Terminal）**
 - **Custom** — 用户自定义 soul 与规则
 - **触发与自动化** — 定时 / 一次性 / 会话事件（回合结束、等待权限、等待回答、进程退出）/ 外部触发，会话监听，以及每个 Bot 的自动化面板
 - **记忆** — 按 Bot 归档每日对话日志并支持 BM25 检索，记忆文件可编辑
-- soul 通过临时文件配合 `--system-prompt-snapshot off` 传入，修改后 resume 即可生效
+- soul 通过临时文件（`--append-system-prompt-file`）传入，修改后从下一次新对话生效
 
 ### 🌐 SSH 远程工作区
 - 新建会话提供 **本地 / SSH** 两个页签；主机配置来自 `~/.ssh/config` 以及保存的连接信息（密码 / 私钥 / agent，支持 ProxyJump，首次连接 TOFU 记录 host key）

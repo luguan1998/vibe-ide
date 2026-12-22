@@ -58,7 +58,7 @@ System prompt 里说明：完整原始记录（含工具调用和结果）以 JS
 
 ### 3. 长期记忆：MEMORY.md
 
-- `AI_CREATE` 每次 spawn（包括 `--resume` 恢复）都会读取最新 `MEMORY.md`，拼进临时 soul 文件（`--append-system-prompt-file`），配合 `--system-prompt-snapshot off` 保证改过记忆后重启/恢复生效；
+- `AI_CREATE` 每次 spawn 都会读取最新 `MEMORY.md`，拼进临时 soul 文件（`--append-system-prompt-file`）；运行中的进程不重读，修改后从下一次新对话生效；
 - `MEMORY.md` 注入上限 `BOT_MEMORY_MAX_CHARS = 8000` 字符；
 - Soul 指令要求 bot 在用户表达偏好、习惯、约定、重要事实、长期项目背景或说「记住…」时，立即用 Read/Edit/Write 更新 `MEMORY.md`；每条一行、带日期，重复合并、过时修正、保持简短；定时提醒类需求走触发器，不写进 `MEMORY.md`；
 - 新建/清空 bot 对话只重置 `resumeSessionId`，保留 `MEMORY.md`。
@@ -80,7 +80,7 @@ System prompt 里说明：完整原始记录（含工具调用和结果）以 JS
   - 「打开对话记录」：打开当前选中日期对应的问答卷宗文件（`staging/<date>.jsonl` 或 `archive/<date>.jsonl`），走 `BOT_HISTORY_FILE` → `getBotHistoryRecordFile(botId, date)`；
   - 「清理 N 天前」：删除 `archive/` 中日期早于 N 天前的归档文件，`MEMORY.md` 和较新记录保留；
 - **记忆**按钮：用 Monaco 打开 `MEMORY.md` 直接编辑；
-- **重启 Bot**：重启会话进程（保留对话）让最新记忆重新注入 system prompt；
+- **新对话**：清空当前会话并重开进程，最新记忆与 soul 在下一段对话生效；
 - **每日梦境（Daily dream）**：默认给新建的 Bot 配一个每天 02:00（按 Bot 数量错开 10 分钟）的 `daily-dream` 触发器，prompt 要求 Bot 回顾最近对话、合并更新 `MEMORY.md`；地下城主（trpg）不默认带，也不显示「创建每日梦境」按钮，它默认只带每天 21:00 的离线世界推进触发器。
 
 ## 修改文件

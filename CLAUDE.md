@@ -153,7 +153,7 @@ Bot = 全局「角色 + soul + 工具集 + 右栏面板」，每个 Bot 底下�
 - **左栏**：`BotsSection` 在 SessionPanel 顶部；Bot 子任务 = `SessionTab.botId === bot.id`。`projectSessions` 会过滤掉这些会话，避免 Projects 重复。
 - **中栏**：`centerView === 'bots'` → `BotChat` 包一层 AiTab `variant="bot"`；用户气泡、底部输入框与助手消息都复用 AiTab。唯一差异是回合摘要行：`✻` 换成 Bot 头像，动词与 `for N tools` 文案保留。
 - **右栏**：`activeBot` 存在时用 `BotPanel` 替换 RightPanel，按 kind 分发。查看 Bot 子会话时仍保留 Bot 面板。
-- **soul**：主进程写入临时文件，通过 `--append-system-prompt-file` 传入；同时传 `--system-prompt-snapshot off`，否则改 soul 后 resume 不生效。Windows 下不可直接拼 `--append-system-prompt`（换行会被 cmd 当命令分隔）。
+- **soul**：主进程写入临时文件，通过 `--append-system-prompt-file` 传入。Windows 下不可直接拼 `--append-system-prompt`（换行会被 cmd 当命令分隔）。
 - **工具**：`bot-tools.ts` 起全局命名管道，`resources/bot-mcp.js` 按 `VIBE_BOT_KIND` 选择工具集。渲染层状态（会话列表/创建/关闭）经 `bot-control.ts` 请求应答；只读 transcript / PTY 尾行在主进程完成。
 - **事件**：`bot-events.ts` 监听 turn_end/permission/ask_user/process_exit，以 `[session-events]` 前缀注入 Bot stdin；AiUserMessage 过滤该前缀，不渲染成用户气泡。
 - **Code Graph Bot 不注入专属 MCP 工具**：LLM 自由探索，最终只输出 ```vibegraph JSON；右栏 `BotGraphView` 渲染，节点点击打开代码。

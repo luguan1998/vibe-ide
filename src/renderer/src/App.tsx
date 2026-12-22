@@ -2997,11 +2997,11 @@ export default function App() {
     setCenterView('terminal')
   }, [applySessionTabPolicy, ensureSessionLoaded])
 
-  const restartBotChat = useCallback((botId: string, clearHistory: boolean) => {
+  const restartBotChat = useCallback((botId: string) => {
     window.api.ai.destroy(botId)
     aiStore.clearSession(botId)
     draftStore.clear(botId)
-    if (clearHistory) botsStore.resetConversation(botId)
+    botsStore.resetConversation(botId)
     setBotSessionNonce(v => v + 1)
   }, [])
 
@@ -3010,8 +3010,7 @@ export default function App() {
     if (botModal.bot) {
       const prev = botModal.bot
       botsStore.update(prev.id, draft)
-      const shouldRestart = prev.soul !== draft.soul || prev.kind !== draft.kind || prev.cwd !== draft.cwd
-      if (shouldRestart) restartBotChat(prev.id, prev.cwd !== draft.cwd)
+      if (prev.kind !== draft.kind || prev.cwd !== draft.cwd) restartBotChat(prev.id)
       return
     }
     const created = botsStore.create(draft)
@@ -4387,7 +4386,7 @@ export default function App() {
                 onRestoreSession={handleBackgroundRestoreSession}
                 aiTabRef={(node) => { if (node) aiTabRefs.current[activeBot.id] = node }}
                 onAgentStatusChange={handleAiAgentStatusChange}
-                onRestart={() => restartBotChat(activeBot.id, true)}
+                onRestart={() => restartBotChat(activeBot.id)}
               />
             </div>
           )}
@@ -4540,7 +4539,7 @@ export default function App() {
               onOpenSession={(sessionId) => { void handleOpenBotSession(activeBot.id, sessionId) }}
               onOpenFile={handleOpenFileFromAiTab}
               onEdit={() => setBotModal({ bot: activeBot })}
-              onRestart={() => restartBotChat(activeBot.id, true)}
+              onRestart={() => restartBotChat(activeBot.id)}
             />
           ) : (
           <RightPanel
