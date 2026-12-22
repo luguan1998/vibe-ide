@@ -2,6 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 
 export type DraftAttachment =
   | { id: string; kind: 'prompt'; label: string; text: string }
+  | { id: string; kind: 'text'; label: string; text: string }
   | { id: string; kind: 'image'; label: string; text: string; src: string; path: string; ephemeral?: boolean }
   | { id: string; kind: 'ref'; label: string; text: string }
 
