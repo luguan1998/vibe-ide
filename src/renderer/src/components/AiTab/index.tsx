@@ -7,10 +7,11 @@ import { loadFilterRules } from '../../utils/fileFilter'
 import { aiStore, useAiSession, EMPTY_SESSION, enrichSlashCommands, SLASH_COMMAND_DESCRIPTIONS, readAiCliConfig, takePendingSend } from '../../aiStore'
 import { draftStore, useAiDraft, EMPTY_DRAFT, type DraftAttachment } from '../../draftStore'
 import { BOT_EXAMPLE_PROMPTS, EXAMPLE_PROMPTS } from '../examplePrompts'
-import { ArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Paperclip, Slash, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2, Heading } from 'lucide-react'
+import { ArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Paperclip, Slash, Pencil, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2, Heading, ClipboardList } from 'lucide-react'
 import { formatConversationMarkdown, buildSessionDigest } from '../../utils/aiConversationFormatter'
 import { toFileUrl } from '../../utils/filePathUtils'
 import { StreamingMarkdown } from './markdown'
+import { countLines, isLongText, normalizeNewlines, pastedTextTitle } from './longText'
 import ConversationGraph from './ConversationGraph'
 import { BusyStatus, TodoListPanel, deriveTodoList, findMessageIndexForUserMessage, countContentOccurrencesBefore, MessageList, isRealUserInput, deriveUserTurns, lastRealUserTurnStartAt, currentTurnToolCount, type RevertTurnRef } from './messages'
 import TurnRail from './turnRail'
@@ -611,6 +612,17 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     if (res?.path) addImagePaths([{ path: res.path, name: file.name || `paste.${ext}` }], true)
   }, [addImagePaths])
 
+  const addPastedText = useCallback((raw: string) => {
+    const text = normalizeNewlines(raw)
+    addAttachment({
+      id: `text-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      kind: 'text',
+      label: pastedTextTitle(text),
+      text,
+    })
+    inputRef.current?.focus({ preventScroll: true })
+  }, [addAttachment])
+
   const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const files = Array.from(e.clipboardData?.files || [])
     const withPaths = files
@@ -622,15 +634,22 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
       insertPathsAtCursor(withPaths.filter(x => !isImageFile(x.file)).map(x => x.path))
       return
     }
-    // 有文本时让浏览器默认粘贴文本；纯图片剪贴板（截图）落盘后插入 @path
-    if ((e.clipboardData?.getData('text/plain') || '').trim()) return
+    // 长文本改为气泡；其余文本让浏览器默认粘贴；纯图片剪贴板（截图）落盘后插入 @path
+    const plainText = e.clipboardData?.getData('text/plain') || ''
+    if (plainText.trim()) {
+      if (isLongText(plainText)) {
+        e.preventDefault()
+        addPastedText(plainText)
+      }
+      return
+    }
     const image = Array.from(e.clipboardData?.items || [])
       .find(it => it.kind === 'file' && it.type.startsWith('image/'))
       ?.getAsFile()
     if (!image) return
     e.preventDefault()
     saveClipboardImage(image).catch(() => {})
-  }, [insertPathsAtCursor, addImagePaths, saveClipboardImage])
+  }, [insertPathsAtCursor, addImagePaths, saveClipboardImage, addPastedText])
 
   // 右键菜单粘贴（无 ClipboardEvent，走 async clipboard API）
   const pasteFromClipboard = useCallback(async (): Promise<boolean> => {
@@ -1424,12 +1443,17 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
         const el = e.currentTarget as HTMLTextAreaElement
         el.focus()
         if (await pasteFromClipboard()) return
+        let clipText = ''
+        try { clipText = await navigator.clipboard.readText() } catch {}
+        if (clipText && isLongText(clipText)) {
+          addPastedText(clipText)
+          return
+        }
         if (document.execCommand('paste')) return
-        try {
-          const text = await navigator.clipboard.readText()
-          if (text) el.setRangeText(text, el.selectionStart, el.selectionEnd, 'end')
-        } catch {}
-        el.dispatchEvent(new Event('input', { bubbles: true }))
+        if (clipText) {
+          el.setRangeText(clipText, el.selectionStart, el.selectionEnd, 'end')
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+        }
       }}
       className={`ai-tab__textarea block w-full text-sm bg-transparent px-0 text-ide-text
                  placeholder:text-ide-text-muted/50 resize-none
@@ -1637,6 +1661,34 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                         title={t('Remove')}
                       >
                         <X size={11} strokeWidth={2.5} />
+                      </button>
+                    </span>
+                  ) : att.kind === 'text' ? (
+                    <span
+                      key={att.id}
+                      className="ai-tab__input-chip ai-tab__input-chip--text group inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full
+                                 border border-ide-accent/30 bg-ide-accent/10 max-w-[260px] animate-fade-in"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => expandAttachmentToInput(att.id)}
+                        className="flex items-center gap-1.5 min-w-0 h-full cursor-text"
+                        title={t('Click to edit in the input box')}
+                      >
+                        <ClipboardList size={13} strokeWidth={2} className="shrink-0 text-ide-accent" />
+                        <span className="truncate text-[11px] leading-none text-ide-text">{att.label || t('Pasted text')}</span>
+                        <span className="shrink-0 text-[10px] leading-none text-ide-text-muted tabular-nums">
+                          {t('{n} lines').replace('{n}', String(countLines(att.text)))}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeAttachment(att.id)}
+                        className="shrink-0 w-5 h-5 grid place-items-center rounded-full text-ide-text-muted opacity-60
+                                   group-hover:opacity-100 hover:bg-ide-hover hover:text-ide-text transition-all"
+                        title={t('Remove')}
+                      >
+                        <X size={11} strokeWidth={2} />
                       </button>
                     </span>
                   ) : (

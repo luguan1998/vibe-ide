@@ -926,6 +926,8 @@ const ZH_MAP: Record<string, string> = {
   'Previous session summary': '上次会话摘要',
   'Continue based on the attached previous-session summary:': '请基于附加的上次会话摘要继续：',
   'Click to edit in the input box': '点击展开到输入框编辑',
+  'Pasted text': '粘贴的文本',
+  '{n} lines': '{n} 行',
   'Continued from previous session. Summary:': '本会话延续自上一会话，摘要如下：',
   'Continued from previous session. Full transcript: {path}': '本会话延续自上一会话，完整转录：{path}',
   'Continued from previous session. Full transcript: {path}. Summary:': '本会话延续自上一会话，完整转录：{path}，摘要如下：',

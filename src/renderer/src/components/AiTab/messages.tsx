@@ -13,6 +13,7 @@ import { ToolIcon, AiToolCallCard, CompactToolSummary, isPureToolMessage, getToo
 import { AiEditedFilesCard, editedFilePath, useExistingFiles, useGitFileStats, type EditedFileStat } from './editedFiles'
 import { resolveAbsPath } from '../../utils/filePathUtils'
 import { ChatMarkdown } from './markdown'
+import { UserMessageContent } from './userContent'
 import { CONTENT_MAX_W, PANEL_MAX_W, MSG_GAP } from './layout'
 import { useAiSession } from '../../aiStore'
 import { isRealUserInput, mapRealUserTurns, type RevertTurnRef } from './revertTurns'
@@ -277,8 +278,9 @@ function CompletionTag({ message, onRestoreSession }: {
   )
 }
 
-export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, allowRevert = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, turnExpanded, turnExpandable, onToggleTurn, onRestoreSession }: {
+export function AiUserMessage({ message, workspacePath, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, allowRevert = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, turnExpanded, turnExpandable, onToggleTurn, onRestoreSession }: {
   message: AiMessage
+  workspacePath: string | null
   userMessageIndex: number
   revertTurn: RevertTurnRef | null
   bubbleMsgIdx: number
@@ -355,7 +357,7 @@ export function AiUserMessage({ message, userMessageIndex, revertTurn, bubbleMsg
           </div>
         )}
         <div className={`ai-tab__user-bubble px-4 py-2.5 rounded-2xl text-ide-text whitespace-pre-wrap break-words${isAuto ? ' ai-tab__user-bubble--automation' : ''}`}>
-          {cleanedContent}
+          <UserMessageContent content={cleanedContent} workspacePath={workspacePath} collapseLong={!isAuto} />
         </div>
 
         {showPopover && showRevert && !isBusy && (
@@ -897,7 +899,7 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   if (message.error) {
     inner = <AiErrorMessage message={message} />
   } else if (message.role === 'user') {
-    inner = <AiUserMessage message={message} userMessageIndex={userMessageIndex} revertTurn={revertTurn ?? null} bubbleMsgIdx={bubbleMsgIdx ?? -1} isBusy={isBusy} onRevert={onRevert} onRevertAndCode={onRevertAndCode} allowRevert={allowHistory} allowRevertCode={allowRevertCode} turnSummary={turnSummary} turnSummaryAvatar={turnSummaryAvatar} turnExpandable={turnExpandable} turnExpanded={turnExpanded} onToggleTurn={turnIdx != null && turnIdx >= 0 && onToggleTurn ? () => onToggleTurn(turnIdx) : undefined} onRestoreSession={onRestoreSession} />
+    inner = <AiUserMessage message={message} workspacePath={workspacePath} userMessageIndex={userMessageIndex} revertTurn={revertTurn ?? null} bubbleMsgIdx={bubbleMsgIdx ?? -1} isBusy={isBusy} onRevert={onRevert} onRevertAndCode={onRevertAndCode} allowRevert={allowHistory} allowRevertCode={allowRevertCode} turnSummary={turnSummary} turnSummaryAvatar={turnSummaryAvatar} turnExpandable={turnExpandable} turnExpanded={turnExpanded} onToggleTurn={turnIdx != null && turnIdx >= 0 && onToggleTurn ? () => onToggleTurn(turnIdx) : undefined} onRestoreSession={onRestoreSession} />
   } else if (
     message.type === 'result'
     && message.costUsd == null
