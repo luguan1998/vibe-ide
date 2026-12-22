@@ -4,7 +4,7 @@ import { randomBytes } from 'crypto'
 import { writeFileSync, unlinkSync } from 'fs'
 import { join } from 'path'
 import { IPC_CHANNELS, type BotKind, type BotLatestReply } from '../shared/types'
-import { aiSessions, botTranscriptPath, resolveProjectDir } from './ai'
+import { aiSessions, getAiSessionMeta, botTranscriptPath, resolveProjectDir } from './ai'
 import { recentBotMemory, searchBotMemory } from './bot-memory'
 import { loadBrowserPlaybooks, renderBrowserPlaybook, saveBrowserPlaybook } from './browser-playbooks'
 import { hasPiSession, cancelPiTurn, piSessionMeta } from './pi'
@@ -144,7 +144,7 @@ async function resolveTranscript(sessionId: string, session: any, configDir?: st
     const jsonlPath = pid ? await findPiSessionFile(pid) : null
     return jsonlPath ? { backend: 'pi', jsonlPath } : null
   }
-  const live = aiSessions.get(sessionId)
+  const live = getAiSessionMeta(sessionId)
   const claudeSessionId = live?.claudeSessionId || session.resumeSessionId
   const cwd = live?.cwd || session.resumeCwd || session.cwd
   if (!claudeSessionId || !cwd) return null
@@ -152,7 +152,7 @@ async function resolveTranscript(sessionId: string, session: any, configDir?: st
 }
 
 async function readLatestReply(sessionId: string): Promise<BotLatestReply> {
-  const claude = aiSessions.get(sessionId)
+  const claude = getAiSessionMeta(sessionId)
   if (claude) {
     const projectDir = resolveProjectDir(claude.cwd, claude.configDir)
     if (!projectDir || !claude.claudeSessionId) return { closed: false, text: '' }

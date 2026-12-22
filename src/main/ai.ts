@@ -62,7 +62,10 @@ export interface ManagedAiSession {
     soulPath: string
     mcpConfigPath?: string
     memoryDir: string
+    baseSoul?: string
   }
+  lastActivity?: number
+  turnActive?: boolean
 }
 
 // 命中片段窗口：向前留少量上下文，命中词后留主展示区
@@ -174,6 +177,25 @@ export async function readUserTurnsCached(jsonlPath: string): Promise<UserTurn[]
 
 export const aiSessions = new Map<string, ManagedAiSession>()
 
+export type DormantAiSession = Pick<ManagedAiSession,
+  | 'sessionId' | 'cwd' | 'claudeSessionId' | 'contextWindow' | 'lastUsage' | 'speedStats'
+  | 'permissionMode' | 'model' | 'configDir' | 'cliCommand'
+  | 'enableWorktree' | 'worktreePath' | 'worktreeBranch' | 'preWorktreeSnapshot'
+  | 'computerUse' | 'browserUse' | 'bot'>
+
+const dormantSessions = new Map<string, DormantAiSession>()
+const AI_IDLE_REAP_MS = 20 * 60_000
+const IDLE_REAP_SWEEP_MS = 60_000
+let idleReapTimer: NodeJS.Timeout | null = null
+
+export function getAiSessionMeta(sessionId: string): ManagedAiSession | DormantAiSession | undefined {
+  return aiSessions.get(sessionId) || dormantSessions.get(sessionId)
+}
+
+function touchSession(session: ManagedAiSession): void {
+  session.lastActivity = Date.now()
+}
+
 type BotConfigProvider = {
   write: (sessionId: string, botId: string, kind: BotKind) => string | undefined
   remove: (sessionId: string) => void
@@ -242,6 +264,7 @@ export function requestRewindFiles(session: ManagedAiSession, userMessageId: str
     const timer = setTimeout(() => settleRewind(requestId, { success: false, error: 'File rewind timed out' }), REWIND_TIMEOUT_MS)
     rewindPending.set(requestId, { resolve, timer })
     try {
+      touchSession(session)
       session.process.stdin!.write(JSON.stringify({
         type: 'control_request',
         request_id: requestId,
@@ -568,7 +591,7 @@ function persistContextWindowOverride(claudeSessionId: string, tokens: number): 
 }
 
 // 应用模型上报的分母；手动 override 最后覆盖，用户意志最高
-function applyContextWindow(s: ManagedAiSession, parsed?: number): void {
+function applyContextWindow(s: { claudeSessionId?: string; contextWindow?: number }, parsed?: number): void {
   if (parsed) s.contextWindow = parsed
   const override = s.claudeSessionId ? loadContextWindowOverrides()[s.claudeSessionId] : undefined
   if (override) s.contextWindow = override
@@ -846,6 +869,7 @@ function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
       if (!parentToolUseId && session) {
         session.pendingPermission = undefined
         session.awaitingUserInput = false
+        session.turnActive = false
       }
       // result.usage/modelUsage 的 token 计数为 session 累加值（实测 usage=各桶求和），
       // 不得用作 ring 分子——renderer 保留最后一条 assistant 的真实上下文。
@@ -1065,6 +1089,8 @@ function pollSidecarWatcher(key: string): void {
       return
     }
     watcher.unchangedPolls = 0
+    const live = aiSessions.get(watcher.sessionId)
+    if (live) touchSession(live)
     for (let i = watcher.lastLineIdx; i < lines.length; i++) {
       let lineMsg: any
       try { lineMsg = JSON.parse(lines[i]) } catch { continue }
@@ -1418,7 +1444,7 @@ async function initReplyCursor(sessionId: string, cwd: string, configDir?: strin
 // Resolve contextWindow for a CLI session ID via the reverse map to a renderer session.
 function getContextWindowForCliSession(cliSessionId: string): number | undefined {
   const rendererId = cliSessionToRenderer.get(cliSessionId)
-  return rendererId ? aiSessions.get(rendererId)?.contextWindow : undefined
+  return rendererId ? getAiSessionMeta(rendererId)?.contextWindow : undefined
 }
 
 interface TranscriptParseResult {
@@ -1752,6 +1778,8 @@ export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: stri
     // resume 后立即回退或同 tab 连续回退必挂。且 init 上报的 session_id 可能是本地
     // 运行 id(写盘 id 恒为 resume 目标),预置值才是唯一可靠的转录 id(见 system case)
     claudeSessionId: resumeSessionId,
+    lastActivity: Date.now(),
+    turnActive: false,
   }
   aiSessions.set(sessionId, session)
 
@@ -1761,6 +1789,7 @@ export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: stri
   // 逐行切 NDJSON：残留只留"未闭合的那一行"（Buffer），既不做整缓冲反复 split
   // （一行几 MB 的 tool_result 会让每次分块都重切一遍整行），也不让分块边界切断多字节字符
   proc.stdout!.on('data', (chunk: Buffer) => {
+    touchSession(session)
     const carry = session.lineBuffer
     const combined = carry.length ? Buffer.concat([carry, chunk]) : chunk
     let start = 0
@@ -1780,6 +1809,7 @@ export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: stri
   })
 
   proc.stderr!.on('data', (chunk: Buffer) => {
+    touchSession(session)
     const text = chunk.toString('utf-8').trim()
     if (text) {
       stderrChunks.push(text)
@@ -1877,9 +1907,116 @@ export function killAiProcess(proc: ChildProcess): void {
   }
 }
 
+function toDormant(session: ManagedAiSession): DormantAiSession {
+  return {
+    sessionId: session.sessionId,
+    cwd: session.cwd,
+    claudeSessionId: session.claudeSessionId,
+    contextWindow: session.contextWindow,
+    lastUsage: session.lastUsage,
+    speedStats: session.speedStats,
+    permissionMode: session.permissionMode,
+    model: session.model,
+    configDir: session.configDir,
+    cliCommand: session.cliCommand,
+    enableWorktree: session.enableWorktree,
+    worktreePath: session.worktreePath,
+    worktreeBranch: session.worktreeBranch,
+    preWorktreeSnapshot: session.preWorktreeSnapshot,
+    computerUse: session.computerUse,
+    browserUse: session.browserUse,
+    bot: session.bot,
+  }
+}
+
+function hasPendingSideQuestion(sessionId: string): boolean {
+  for (const p of sidePending.values()) {
+    if (p.sessionId === sessionId) return true
+  }
+  return false
+}
+
+function hasSidecarWatcher(sessionId: string): boolean {
+  for (const w of sidecarWatchers.values()) {
+    if (w.sessionId === sessionId) return true
+  }
+  return false
+}
+
+function canReapSession(session: ManagedAiSession, now: number): boolean {
+  if (now - (session.lastActivity || 0) < AI_IDLE_REAP_MS) return false
+  if (session.process.exitCode !== null) return false
+  if (session.turnActive || session.pendingPermission || session.awaitingUserInput || session.revertAwaitingReady) return false
+  if (session.enableWorktree && !session.worktreePath) return false
+  if (hasPendingSideQuestion(session.sessionId) || hasSidecarWatcher(session.sessionId)) return false
+  return true
+}
+
+function reapIdleSessions(): void {
+  const now = Date.now()
+  for (const [sessionId, session] of aiSessions) {
+    if (!canReapSession(session, now)) continue
+    dormantSessions.set(sessionId, toDormant(session))
+    aiSessions.delete(sessionId)
+    stopCuForSession(sessionId, session.computerUse)
+    stopBmForSession(sessionId, session.browserUse)
+    stopSidecarWatchersForSession(sessionId)
+    killAiProcess(session.process)
+  }
+}
+
+export function wakeDormantSession(sessionId: string): { ok: true } | { ok: false; error: string; installCmd?: string } | null {
+  if (aiSessions.has(sessionId)) return { ok: true }
+  const dormant = dormantSessions.get(sessionId)
+  if (!dormant) return null
+  if (dormant.bot?.baseSoul) {
+    try {
+      const memory = readFileSync(botMemoryFile(dormant.bot.id), 'utf-8')
+      writeFileSync(dormant.bot.soulPath, [dormant.bot.baseSoul, renderMemoryBlock(memory)].join('\n\n'), 'utf8')
+    } catch { /* ignore */ }
+  }
+  const mcpConfigPath = startCuForSession(sessionId, dormant.computerUse)
+  const browserMcpConfigPath = startBmForSession(sessionId, dormant.browserUse)
+  const result = spawnClaude({
+    cwd: dormant.cwd,
+    permissionMode: dormant.permissionMode || 'bypassPermissions',
+    model: dormant.model,
+    cliCommand: dormant.cliCommand,
+    configDir: dormant.configDir,
+    resumeSessionId: dormant.claudeSessionId,
+    computerUse: dormant.computerUse,
+    browserUse: dormant.browserUse,
+    mcpConfigPath,
+    browserMcpConfigPath,
+    bot: dormant.bot,
+  })
+  if ('error' in result) {
+    stopCuForSession(sessionId, dormant.computerUse)
+    stopBmForSession(sessionId, dormant.browserUse)
+    return { ok: false, error: result.error, installCmd: result.installCmd }
+  }
+  attachAiProcess(sessionId, result, dormant.cwd, dormant.model, dormant.configDir, dormant.cliCommand, dormant.computerUse, dormant.browserUse, dormant.claudeSessionId, dormant.bot)
+  const live = aiSessions.get(sessionId)
+  if (live) {
+    live.permissionMode = dormant.permissionMode || 'bypassPermissions'
+    live.contextWindow = dormant.contextWindow
+    live.model = dormant.model
+    live.lastUsage = dormant.lastUsage
+    live.speedStats = dormant.speedStats
+    live.enableWorktree = dormant.enableWorktree
+    live.worktreePath = dormant.worktreePath
+    live.worktreeBranch = dormant.worktreeBranch
+    live.preWorktreeSnapshot = dormant.preWorktreeSnapshot
+  }
+  dormantSessions.delete(sessionId)
+  return { ok: true }
+}
+
 // 回 control_response 并清掉挂起的权限缓存。AI_PERMISSION_RESPONSE（点卡片）与
 // respondAskUserQuestion（待答期间直接键入文字）共用同一条写路径。
 function writePermissionDecision(session: ManagedAiSession, requestId: string, decision: Record<string, any>): void {
+  touchSession(session)
+  session.turnActive = true
   session.process.stdin!.write(JSON.stringify({
     type: 'control_response',
     response: { subtype: 'success', request_id: requestId, response: decision },
@@ -1905,6 +2042,7 @@ function respondAskUserQuestion(
 }
 
 export function registerAiHandlers(): void {
+  if (!idleReapTimer) idleReapTimer = setInterval(reapIdleSessions, IDLE_REAP_SWEEP_MS)
 
   ipcMain.handle(IPC_CHANNELS.AI_SET_VISIBLE, (_event, visible: boolean) => {
     setRendererVisible(!!visible)
@@ -1988,6 +2126,7 @@ export function registerAiHandlers(): void {
     const browserUse = options.browserUse || bot?.kind === 'browser'
 
     if (options.backend === 'pi') return createPiSession(options)
+    dormantSessions.delete(sessionId)
 
     let botSpawn: ManagedAiSession['bot']
     if (bot) {
@@ -2002,7 +2141,7 @@ export function registerAiHandlers(): void {
       if (resumeSessionId) await recordBotTranscript(bot.id, botTranscriptPath(cwd, configDir, resumeSessionId))
       void ingestBotHistory(bot.id)
       const mcpConfigPath = botConfigProvider?.write(sessionId, bot.id, bot.kind)
-      botSpawn = { id: bot.id, kind: bot.kind, soulPath, mcpConfigPath, memoryDir }
+      botSpawn = { id: bot.id, kind: bot.kind, soulPath, mcpConfigPath, memoryDir, baseSoul }
     }
 
     const existing = aiSessions.get(sessionId)
@@ -2051,8 +2190,13 @@ export function registerAiHandlers(): void {
   // Send user message via stdin
   ipcMain.handle(IPC_CHANNELS.AI_SEND, (_event, payload: AiSendPayload) => {
     if (hasPiSession(payload.sessionId)) return sendPiTurn(payload.sessionId, payload.message)
+    if (!aiSessions.has(payload.sessionId)) {
+      const woken = wakeDormantSession(payload.sessionId)
+      if (woken && !woken.ok) return { success: false, error: woken.error, installCmd: woken.installCmd }
+    }
     const session = aiSessions.get(payload.sessionId)
     if (!session || !session.ready) return { success: false, error: 'AI not ready' }
+    touchSession(session)
     // 待答期间直接写 user 消息会被 CLI 静默丢弃，所以把这段文本当作答案回给 CLI：
     // 每个问题都填这段文本，效果等同用户在问答卡里点「自定义」。
     if (session.awaitingUserInput) {
@@ -2061,6 +2205,7 @@ export function registerAiHandlers(): void {
       for (const q of questions) answers[q.question] = payload.message
       return respondAskUserQuestion(session, answers)
     }
+    session.turnActive = true
     const ndjson = JSON.stringify({
       type: 'user',
       message: { role: 'user', content: payload.message },
@@ -2113,7 +2258,14 @@ export function registerAiHandlers(): void {
   // old --permission-mode from spawn time, so "plan" UI display lies about actual mode.
   ipcMain.handle(IPC_CHANNELS.AI_SET_PERMISSION_MODE, (_event, payload: AiSetPermissionModePayload) => {
     const session = aiSessions.get(payload.sessionId)
-    if (!session || !session.ready) return { success: false, error: 'AI not ready' }
+    if (!session) {
+      const dormant = dormantSessions.get(payload.sessionId)
+      if (!dormant) return { success: false, error: 'Session not found' }
+      dormant.permissionMode = payload.mode
+      return { success: true }
+    }
+    if (!session.ready) return { success: false, error: 'AI not ready' }
+    touchSession(session)
 
     const ndjson = JSON.stringify({
       type: 'control_request',
@@ -2133,15 +2285,18 @@ export function registerAiHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.AI_SET_MODEL, (_event, payload: AiSetModelPayload) => {
     if (hasPiSession(payload.sessionId)) return setPiModel(payload.sessionId, payload.model)
     const session = aiSessions.get(payload.sessionId)
-    if (!session) return { success: false, error: 'Session not found' }
+    const meta = session || dormantSessions.get(payload.sessionId)
+    if (!meta) return { success: false, error: 'Session not found' }
 
     // Parse context window from model name (e.g. "deepseek-v4-pro[1m]" → 1M) and cache
     // immediately regardless of ready state, since the CLI doesn't echo [1m] in system/init.
     const parsed = parseContextWindowFromModel(payload.model)
-    applyContextWindow(session, parsed)
-    session.model = payload.model
+    applyContextWindow(meta, parsed)
+    meta.model = payload.model
 
+    if (!session) return { success: true }
     if (!session.ready) return { success: false, error: 'AI not ready' }
+    touchSession(session)
 
     const ndjson = JSON.stringify({
       type: 'control_request',
@@ -2157,7 +2312,7 @@ export function registerAiHandlers(): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.AI_RESOLVE_MODELS, async (_event, sessionId?: string) => {
-    const session = sessionId ? aiSessions.get(sessionId) : undefined
+    const session = sessionId ? getAiSessionMeta(sessionId) : undefined
     let fileEnv: Record<string, unknown> = {}
     let fileModel = ''
     try {
@@ -2182,7 +2337,7 @@ export function registerAiHandlers(): void {
       const commands = await resolvePiCommands(cwdArg || piSessionCwd(sessionId) || undefined)
       return commands ?? []
     }
-    const session = sessionId ? aiSessions.get(sessionId) : undefined
+    const session = sessionId ? getAiSessionMeta(sessionId) : undefined
     return scanCustomSlashCommands(session?.cwd || cwdArg || '', session?.configDir)
   })
 
@@ -2204,6 +2359,7 @@ export function registerAiHandlers(): void {
       }, SIDE_QUESTION_TIMEOUT_MS)
       sidePending.set(requestId, { sessionId: payload.sessionId, resolve, timer })
       try {
+        touchSession(session)
         session.process.stdin!.write(JSON.stringify({
           type: 'control_request',
           request_id: requestId,
@@ -2219,18 +2375,20 @@ export function registerAiHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.AI_SET_CONTEXT_WINDOW, (_event, payload: AiSetContextWindowPayload) => {
     if (hasPiSession(payload.sessionId)) return setPiContextWindow(payload.sessionId, payload.contextWindow)
     const session = aiSessions.get(payload.sessionId)
-    if (!session) return { success: false, error: 'Session not found' }
+    const meta = session || dormantSessions.get(payload.sessionId)
+    if (!meta) return { success: false, error: 'Session not found' }
     const tokens = Math.max(1000, Math.round(payload.contextWindow))
-    session.contextWindow = tokens
-    if (session.claudeSessionId) persistContextWindowOverride(session.claudeSessionId, tokens)
-    const contextPercent = calcContextPercent(session.lastUsage, tokens)
+    meta.contextWindow = tokens
+    if (meta.claudeSessionId) persistContextWindowOverride(meta.claudeSessionId, tokens)
+    const contextPercent = calcContextPercent(meta.lastUsage, tokens)
+    if (session) touchSession(session)
     return { success: true, contextPercent }
   })
 
   // Current context occupancy facts for the ring's info row (used / max tokens).
   ipcMain.handle(IPC_CHANNELS.AI_GET_CONTEXT_INFO, (_event, sessionId: string) => {
     if (hasPiSession(sessionId)) return piContextInfo(sessionId)
-    const session = aiSessions.get(sessionId)
+    const session = getAiSessionMeta(sessionId)
     if (!session) return null
     const usage = session.lastUsage
     const usedTokens = usage ? usedContextTokens(usage) : null
@@ -2244,6 +2402,7 @@ export function registerAiHandlers(): void {
     if (hasPiSession(sessionId)) return cancelPiTurn(sessionId)
     const session = aiSessions.get(sessionId)
     if (!session || !session.ready) return false
+    touchSession(session)
     session.cancelRequested = true
     session.process.stdin!.write(JSON.stringify({
       type: 'control_request',
@@ -2302,7 +2461,23 @@ export function registerAiHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.AI_DESTROY, async (_event, sessionId: string) => {
     if (hasPiSession(sessionId)) return destroyPiSession(sessionId)
     const session = aiSessions.get(sessionId)
-    if (!session) return false
+    if (!session) {
+      const dormant = dormantSessions.get(sessionId)
+      if (!dormant) return false
+      dormantSessions.delete(sessionId)
+      stopCuForSession(sessionId, dormant.computerUse)
+      stopBmForSession(sessionId, dormant.browserUse)
+      stopSidecarWatchersForSession(sessionId)
+      if (dormant.bot) {
+        botConfigProvider?.remove(sessionId)
+        rm(dormant.bot.soulPath, { force: true }).catch(() => {})
+      }
+      for (const [cliId, rendererId] of cliSessionToRenderer) {
+        if (rendererId === sessionId) { cliSessionToRenderer.delete(cliId); break }
+      }
+      if (dormant.worktreePath) await removeWorktree(dormant.worktreePath)
+      return true
+    }
     // Deregister first so a concurrent create with the same id (mujica respawn)
     // can't be clobbered by the async worktree cleanup below.
     stopCuForSession(sessionId, session.computerUse)
@@ -2341,6 +2516,8 @@ export function registerAiHandlers(): void {
 }
 
 export function cleanupAiSessions(): void {
+  if (idleReapTimer) { clearInterval(idleReapTimer); idleReapTimer = null }
+  dormantSessions.clear()
   cleanupPiSessions()
   for (const [sid, session] of aiSessions) {
     if (session.computerUse) { try { require('./computer-use').stopForSession(sid) } catch {} }

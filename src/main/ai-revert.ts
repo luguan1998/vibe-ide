@@ -25,6 +25,8 @@ import {
   parseUserTurns,
   readUserTurnsCached,
   requestRewindFiles,
+  wakeDormantSession,
+  getAiSessionMeta,
 } from './ai'
 import { forkPiSession } from './pi/fork'
 import { findPiSessionFile } from './pi/history'
@@ -116,6 +118,10 @@ export function registerRevertHandlers(): void {
         : { success: false, error: restarted.error || 'Failed to restart pi session' }
     }
 
+    if (!aiSessions.has(sessionId)) {
+      const woken = wakeDormantSession(sessionId)
+      if (woken && !woken.ok) return { success: false, error: woken.error }
+    }
     const prev = aiSessions.get(sessionId)
     const claudeSessionId = prev?.claudeSessionId
     if (!claudeSessionId) {
@@ -244,6 +250,10 @@ export function registerRevertHandlers(): void {
       return { success: true, newClaudeSessionId: forked.sessionId }
     }
 
+    if (!aiSessions.has(sessionId)) {
+      const woken = wakeDormantSession(sessionId)
+      if (woken && !woken.ok) return { success: false, error: woken.error }
+    }
     const prev = aiSessions.get(sessionId)
     const claudeSessionId = prev?.claudeSessionId
     if (!claudeSessionId) {
@@ -295,7 +305,7 @@ export function registerRevertHandlers(): void {
       return { success: true, newClaudeSessionId: forked.sessionId }
     }
 
-    const live = aiSessions.get(sessionId)
+    const live = getAiSessionMeta(sessionId)
     const effectiveCwd = live?.cwd || cwd
     const configDir = live?.configDir
     if (!effectiveCwd) return { success: false, error: 'No workspace path' }
@@ -365,7 +375,7 @@ export function registerRevertHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.AI_SESSION_FILE_PATH, async (_event, sessionId: string) => {
     const piMeta = piSessionMeta(sessionId)
     if (piMeta) return await findPiSessionFile(piMeta.piSessionId)
-    const prev = aiSessions.get(sessionId)
+    const prev = getAiSessionMeta(sessionId)
     if (!prev?.claudeSessionId) return null
     const projectDir = resolveProjectDir(prev.cwd, prev.configDir)
     return projectDir ? join(projectDir, `${prev.claudeSessionId}.jsonl`) : null
@@ -377,7 +387,7 @@ export function registerRevertHandlers(): void {
   // after resume to align its revert indices with the real JSONL turns.
   ipcMain.handle(IPC_CHANNELS.AI_LIST_USER_TURNS, async (_event, payload: { sessionId: string; cwd: string }) => {
     const { sessionId, cwd } = payload
-    const prev = aiSessions.get(sessionId)
+    const prev = getAiSessionMeta(sessionId)
     const claudeSessionId = prev?.claudeSessionId
     if (!claudeSessionId) return [] as UserTurn[]
     const effectiveCwd = prev?.cwd || cwd

@@ -4,7 +4,7 @@ import { promisify } from 'util'
 import { readFile, readdir, open } from 'fs/promises'
 import { join, resolve } from 'path'
 import { IPC_CHANNELS, type AiGraph, type AiGraphNode, type AiGraphBranch } from '../shared/types'
-import { aiSessions, parseUserTurns, resolveProjectDir, worktreeKind } from './ai'
+import { getAiSessionMeta, parseUserTurns, resolveProjectDir, worktreeKind } from './ai'
 import { assignDepths, assignForkPoints, clip, exclusiveFirstOf } from './graph-shared'
 import { piSessionMeta } from './pi/session'
 import { buildPiSessionGraph } from './pi/tree'
@@ -172,7 +172,7 @@ async function candidateDirs(cwd: string, configDir?: string): Promise<Candidate
 }
 
 export async function buildSessionGraph(sessionId: string, cwdOverride?: string, configDirOverride?: string): Promise<AiGraph | null> {
-  const live = aiSessions.get(sessionId)
+  const live = getAiSessionMeta(sessionId)
   const cwd = live?.cwd || cwdOverride || ''
   const configDir = live?.configDir ?? configDirOverride
   const selfClaudeId = live?.claudeSessionId || sessionId

@@ -82,6 +82,8 @@ export function registerPlanExecuteHandlers(): void {
         message: { role: 'user', content: 'The plan has been approved. Please proceed with implementation using the existing context.' },
         isMeta: true,
       }) + '\n')
+      const live = aiSessions.get(sessionId)
+      if (live) live.turnActive = true
 
       return { success: true }
     }
@@ -137,6 +139,8 @@ export function registerPlanExecuteHandlers(): void {
       message: { role: 'user', content: firstMessage },
       isMeta: true,
     }) + '\n')
+    const live = aiSessions.get(sessionId)
+    if (live) live.turnActive = true
 
     return { success: true }
   })

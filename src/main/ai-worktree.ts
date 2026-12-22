@@ -7,7 +7,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import { tmpdir } from 'os'
 import { randomUUID } from 'crypto'
 import { IPC_CHANNELS } from '../shared/types'
-import { aiSessions, configDirMarker } from './ai'
+import { getAiSessionMeta, configDirMarker } from './ai'
 import { slugify, uniqueName } from './slug'
 
 const execFileAsync = promisify(execFile)
@@ -134,7 +134,7 @@ export async function createBranchWorktree(cwd: string, configDir?: string, name
 
 export function registerWorktreeHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.AI_CREATE_BRANCH_WORKTREE, async (_e, payload: { sessionId: string; cwd?: string; configDir?: string; name?: string }) => {
-    const live = aiSessions.get(payload.sessionId)
+    const live = getAiSessionMeta(payload.sessionId)
     const cwd = live?.cwd || payload.cwd
     if (!cwd) return { error: 'No workspace path' }
     const result = await createBranchWorktree(cwd, live?.configDir ?? payload.configDir, payload.name)
