@@ -3731,6 +3731,21 @@ export default function App() {
     snapshot: ({ botId }: any = {}) => {
       const disabled = new Set<string>(botId ? (botsStore.getBot(String(botId))?.disabledCwds || []) : [])
       const visibleSessions = disabled.size ? stableSessions.filter(s => !disabled.has(sessionGroupKey(s))) : stableSessions
+      const workspaces = effectiveGroupOrder.filter(cwd => !disabled.has(cwd))
+      const workspaceSet = new Set(workspaces)
+      const dirEntry = (cwd: string) => ({
+        cwd,
+        name: cwd.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || cwd,
+      })
+      const seenRecent = new Set<string>()
+      const recentDirs = cwdStore.getRecentDirs()
+        .map(d => d.replace(/\\/g, '/').replace(/\/+$/, ''))
+        .filter(d => {
+          if (!d || disabled.has(d) || workspaceSet.has(d) || seenRecent.has(d)) return false
+          seenRecent.add(d)
+          return true
+        })
+        .map(dirEntry)
       return {
         sessions: visibleSessions.map(s => {
           const st = s.kind === 'gui' ? aiStore.getSessionState(s.id) : null
@@ -3753,11 +3768,11 @@ export default function App() {
           }
         }),
         configDir: readAiCliConfig().configDir,
-        workspaces: effectiveGroupOrder.filter(cwd => !disabled.has(cwd)).map(cwd => ({
-          cwd,
-          name: cwd.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || cwd,
+        workspaces: workspaces.map(cwd => ({
+          ...dirEntry(cwd),
           sessionCount: visibleSessions.filter(s => !isSshSession(s) && sessionGroupKey(s) === cwd).length,
         })),
+        recentDirs,
       }
     },
     isCwdDisabled: ({ botId, cwd }: any) => isCwdDisabledForBot(String(botId || ''), String(cwd || '')),
