@@ -159,11 +159,23 @@ function formatTemplate(template: string, vars: Record<string, string | number |
   return template.replace(/\{\{(\w+)\}\}/g, (_m, key: string) => String(vars[key] ?? ''))
 }
 
-function defaultEventPrompt(kind: BotEventKind): string {
-  if (kind === 'turn_end') return 'Session {{session}} finished its turn. Review what happened and report the result in 1-3 lines.'
-  if (kind === 'permission_waiting') return 'Session {{session}} is waiting for permission to use {{tool}}. Tell the user what is needed.'
-  if (kind === 'ask_user') return 'Session {{session}} is waiting for the user answer. Summarize the question for the user.'
-  return 'Session {{session}} exited with code {{code}}. Report the outcome.'
+function defaultEventPrompt(kind: BotEventKind, vars: Record<string, string | number | undefined>): string {
+  if (kind === 'turn_end') {
+    return vars.result
+      ? `Session ${vars.session} finished its turn.\nResult:\n${vars.result}\nReport the result in 1-3 lines.`
+      : `Session ${vars.session} finished its turn. Review what happened and report the result in 1-3 lines.`
+  }
+  if (kind === 'permission_waiting') {
+    return vars.command
+      ? `Session ${vars.session} is waiting for permission to use ${vars.tool}: ${vars.command}. Tell the user what is needed.`
+      : `Session ${vars.session} is waiting for permission to use ${vars.tool}. Tell the user what is needed.`
+  }
+  if (kind === 'ask_user') {
+    return vars.question
+      ? `Session ${vars.session} is waiting for the user answer: ${vars.question}. Summarize the question for the user.`
+      : `Session ${vars.session} is waiting for the user answer. Summarize the question for the user.`
+  }
+  return `Session ${vars.session} exited with code ${vars.code}. Report the outcome.`
 }
 
 function eventVars(ev: BotActivityEvent, sessionName: string): Record<string, string | number | undefined> {
@@ -172,6 +184,9 @@ function eventVars(ev: BotActivityEvent, sessionName: string): Record<string, st
     sessionId: ev.sessionId,
     event: EVENT_LABELS[ev.kind],
     tool: ev.data?.toolName,
+    command: ev.data?.command,
+    question: ev.data?.question,
+    result: ev.data?.result,
     code: ev.data?.code,
     time: new Date(ev.ts).toLocaleTimeString(),
   }
@@ -321,7 +336,7 @@ function handleBotEvent(ev: BotActivityEvent): void {
     const matches = list.filter(w => w.enabled && w.sessionId === ev.sessionId && w.events.includes(ev.kind))
     for (const wait of matches) {
       const vars = eventVars(ev, wait.sessionName)
-      const text = formatTemplate(wait.prompt.trim() || defaultEventPrompt(ev.kind), vars)
+      const text = wait.prompt.trim() ? formatTemplate(wait.prompt.trim(), vars) : defaultEventPrompt(ev.kind, vars)
       enqueue(botId, {
         text,
         sourceKind: 'wait',
@@ -339,7 +354,7 @@ function handleBotEvent(ev: BotActivityEvent): void {
       if (trigger.kind !== 'session' || !trigger.enabled || trigger.sessionId !== ev.sessionId) continue
       if (!(trigger.events || []).includes(ev.kind)) continue
       const vars = eventVars(ev, trigger.sessionName || ev.sessionId)
-      const text = formatTemplate(trigger.prompt.trim() || defaultEventPrompt(ev.kind), vars)
+      const text = trigger.prompt.trim() ? formatTemplate(trigger.prompt.trim(), vars) : defaultEventPrompt(ev.kind, vars)
       enqueue(bot.id, {
         text,
         sourceKind: 'session',
@@ -496,18 +511,23 @@ export function computeNextRun(trigger: BotTrigger, from = Date.now()): number |
   return nextOccurrence(trigger, from)
 }
 
-function resolveTriggerSession(raw: string, sessions: { id: string; name?: string }[]): { id: string; name: string } {
+export function resolveSessionRef(raw: string, sessions: { id: string; name?: string }[]): { id: string; name: string } {
   const wanted = raw.trim()
-  if (!wanted) throw new Error('sessionId is required for session triggers; ask the user which session to watch')
-  const listed = sessions.map(s => `${s.name || s.id} (${s.id})`).join(', ') || '(none)'
+  if (!wanted) throw new Error('sessionId is required')
   const byId = sessions.find(s => s.id === wanted)
   if (byId) return { id: byId.id, name: (byId.name || '').trim() || byId.id }
   const lower = wanted.toLowerCase()
   const exact = sessions.filter(s => (s.name || '').trim().toLowerCase() === lower)
   const matches = exact.length ? exact : sessions.filter(s => (s.name || '').toLowerCase().includes(lower))
   if (matches.length === 1) return { id: matches[0].id, name: (matches[0].name || '').trim() || matches[0].id }
-  if (matches.length > 1) throw new Error(`multiple sessions match "${wanted}": ${matches.map(s => `${s.name || s.id} (${s.id})`).join(', ')}; ask the user which one`)
-  throw new Error(`no open session matches "${wanted}"; open sessions: ${listed}; ask the user which session to watch`)
+  if (matches.length > 1) throw new Error(`multiple sessions match "${wanted}": ${matches.map(s => `${s.name || s.id} (${s.id})`).join(', ')}; use the session id or a more specific name`)
+  const listed = sessions.map(s => `${s.name || s.id} (${s.id})`).join(', ') || '(none)'
+  throw new Error(`no open session matches "${wanted}"; open sessions: ${listed}`)
+}
+
+function resolveTriggerSession(raw: string, sessions: { id: string; name?: string }[]): { id: string; name: string } {
+  if (!raw.trim()) throw new Error('sessionId is required for session triggers; ask the user which session to watch')
+  return resolveSessionRef(raw, sessions)
 }
 
 export function createTriggerFromSpec(botId: string, input: any, sessions: { id: string; name?: string }[]): BotTrigger {

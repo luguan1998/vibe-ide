@@ -836,7 +836,16 @@ function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
         command,
         toolInput,
       })
-      emitBotEvent(toolName === 'AskUserQuestion' ? 'ask_user' : 'permission_waiting', sessionId, { toolName, requestId })
+      const questions = Array.isArray(toolInput.questions) ? toolInput.questions : []
+      const question = toolName === 'AskUserQuestion'
+        ? questions.map((q: any) => [q?.header, q?.question].filter(Boolean).join(': ')).filter(Boolean).join(' / ').slice(0, 500)
+        : ''
+      emitBotEvent(toolName === 'AskUserQuestion' ? 'ask_user' : 'permission_waiting', sessionId, {
+        toolName,
+        requestId,
+        ...(command ? { command: String(command).slice(0, 300) } : {}),
+        ...(question ? { question } : {}),
+      })
       break
     }
 
@@ -907,6 +916,7 @@ function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
           cwd: session?.cwd,
           resumeSessionId: session?.claudeSessionId,
           backend: 'claude',
+          result: typeof msg.result === 'string' ? msg.result.slice(0, 800) : '',
         })
         if (session?.bot && session.claudeSessionId) {
           void ingestBotTranscript(session.bot.id, botTranscriptPath(session.cwd, session.configDir, session.claudeSessionId))
