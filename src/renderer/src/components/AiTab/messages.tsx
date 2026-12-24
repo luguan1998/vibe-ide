@@ -356,7 +356,7 @@ export function AiUserMessage({ message, workspacePath, userMessageIndex, revert
             )}
           </div>
         )}
-        <div className={`ai-tab__user-bubble px-4 py-2.5 rounded-2xl text-ide-text whitespace-pre-wrap break-words${isAuto ? ' ai-tab__user-bubble--automation' : ''}`}>
+        <div className={`ai-tab__user-bubble max-w-full px-4 py-2.5 rounded-2xl text-ide-text whitespace-pre-wrap break-words${isAuto ? ' ai-tab__user-bubble--automation' : ''}`}>
           <UserMessageContent content={cleanedContent} workspacePath={workspacePath} collapseLong={!isAuto} />
         </div>
 

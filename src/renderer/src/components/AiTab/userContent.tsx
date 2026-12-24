@@ -14,7 +14,7 @@ function LongTextBlock({ text, expanded, onToggle }: { text: string; expanded: b
         onClick={onToggle}
         aria-expanded={expanded}
         title={expanded ? t('Collapse') : t('Expand')}
-        className="ai-tab__user-doc-header -mx-2 -my-0.5 flex items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-ide-hover/60"
+        className="ai-tab__user-doc-header -mx-2 -my-0.5 flex w-[calc(100%+1rem)] items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-ide-hover/60"
       >
         <ClipboardList size={15} strokeWidth={2} className="ai-tab__user-doc-icon shrink-0 text-ide-accent" />
         <span className="ai-tab__user-doc-title min-w-0 flex-1 truncate text-[13px] leading-none text-ide-text">{title}</span>
