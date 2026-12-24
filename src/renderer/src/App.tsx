@@ -30,7 +30,7 @@ import { aiStore, readAiCliConfig, queuePendingSend } from './aiStore'
 import { botsStore, useBots, isCwdDisabledForBot } from './botsStore'
 import { draftStore } from './draftStore'
 import { useSelectedGraphArtifact } from './bots/graphArtifactStore'
-import { registerWait, removeWaitsForSession, createTriggerFromSpec, resolveSessionRef } from './botAutomation'
+import { registerWait, removeWaitsForSession, createTriggerFromSpec } from './botAutomation'
 import { localTimeInfo } from '@shared/localTime'
 import type { Bot } from './bots/types'
 import { BotsSection } from './components/Bots/BotsSection'
@@ -3779,7 +3779,6 @@ export default function App() {
       const s = sessionsRef.current.find(x => x.id === String(sessionId || ''))
       return s ? isCwdDisabledForBot(String(botId || ''), sessionGroupKey(s)) : false
     },
-    resolveSession: ({ raw }: any) => resolveSessionRef(String(raw || ''), sessionsRef.current.map(s => ({ id: s.id, name: s.name }))),
     registerWait: ({ botId, sessionId, sessionName, events, prompt, once, origin }: any) => {
       const name = sessionName || sessionsRef.current.find(s => s.id === sessionId)?.name || sessionId
       registerWait({ botId, sessionId, sessionName: name, events, prompt, once, origin })

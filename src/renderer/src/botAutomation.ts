@@ -511,23 +511,18 @@ export function computeNextRun(trigger: BotTrigger, from = Date.now()): number |
   return nextOccurrence(trigger, from)
 }
 
-export function resolveSessionRef(raw: string, sessions: { id: string; name?: string }[]): { id: string; name: string } {
+function resolveTriggerSession(raw: string, sessions: { id: string; name?: string }[]): { id: string; name: string } {
   const wanted = raw.trim()
-  if (!wanted) throw new Error('sessionId is required')
+  if (!wanted) throw new Error('sessionId is required for session triggers; ask the user which session to watch')
+  const listed = sessions.map(s => `${s.name || s.id} (${s.id})`).join(', ') || '(none)'
   const byId = sessions.find(s => s.id === wanted)
   if (byId) return { id: byId.id, name: (byId.name || '').trim() || byId.id }
   const lower = wanted.toLowerCase()
   const exact = sessions.filter(s => (s.name || '').trim().toLowerCase() === lower)
   const matches = exact.length ? exact : sessions.filter(s => (s.name || '').toLowerCase().includes(lower))
   if (matches.length === 1) return { id: matches[0].id, name: (matches[0].name || '').trim() || matches[0].id }
-  if (matches.length > 1) throw new Error(`multiple sessions match "${wanted}": ${matches.map(s => `${s.name || s.id} (${s.id})`).join(', ')}; use the session id or a more specific name`)
-  const listed = sessions.map(s => `${s.name || s.id} (${s.id})`).join(', ') || '(none)'
-  throw new Error(`no open session matches "${wanted}"; open sessions: ${listed}`)
-}
-
-function resolveTriggerSession(raw: string, sessions: { id: string; name?: string }[]): { id: string; name: string } {
-  if (!raw.trim()) throw new Error('sessionId is required for session triggers; ask the user which session to watch')
-  return resolveSessionRef(raw, sessions)
+  if (matches.length > 1) throw new Error(`multiple sessions match "${wanted}": ${matches.map(s => `${s.name || s.id} (${s.id})`).join(', ')}; ask the user which one`)
+  throw new Error(`no open session matches "${wanted}"; open sessions: ${listed}; ask the user which session to watch`)
 }
 
 export function createTriggerFromSpec(botId: string, input: any, sessions: { id: string; name?: string }[]): BotTrigger {

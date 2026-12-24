@@ -208,19 +208,6 @@ function idsOf(value: any): string[] {
   return Array.isArray(value) ? value.filter((id: any) => typeof id === 'string' && id) : []
 }
 
-async function resolveSessionTarget(raw: unknown, fallbackMissing = false): Promise<{ id: string; name: string }> {
-  const wanted = String(raw || '').trim()
-  if (!wanted) throw new Error('sessionId is required')
-  try {
-    const res = await callRenderer('resolveSession', { raw: wanted })
-    if (!res?.id) throw new Error(`no open session matches "${wanted}"`)
-    return { id: String(res.id), name: String(res.name || res.id) }
-  } catch (e: any) {
-    if (fallbackMissing && String(e?.message || '').startsWith('no open session matches')) return { id: wanted, name: wanted }
-    throw e
-  }
-}
-
 async function registerWait(botId: string, sessionId: string, opts: {
   sessionName?: string
   once?: boolean
@@ -362,15 +349,13 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
   switch (name) {
     case 'list_sessions': {
       const snapshot = await callRenderer('snapshot', { botId })
-      const sessions = Array.isArray(snapshot?.sessions)
-        ? snapshot.sessions.map(({ resumeSessionId, resumeCwd, ...rest }: any) => rest)
-        : []
-      return text({ now: localTimeInfo(), ...snapshot, sessions })
+      return text({ now: localTimeInfo(), ...snapshot })
     }
     case 'read_session': {
-      const target = await resolveSessionTarget(args?.sessionId)
-      if (await isSessionDisabledForBot(botId, target.id)) return fail(`session ${target.id} is in a disabled workspace`)
-      return readSession(target.id, Number(args?.limit) || 0)
+      const target = String(args?.sessionId || '')
+      if (!target) return fail('sessionId is required')
+      if (await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
+      return readSession(target, Number(args?.limit) || 0)
     }
     case 'list_history': {
       const res = await callRenderer('listHistory', { cwd: args?.cwd, configDir: args?.configDir, botId }, 30000)
@@ -389,15 +374,17 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       return text(created)
     }
     case 'send_to_session': {
-      const target = await resolveSessionTarget(args?.sessionId)
-      if (target.id === botSessionId) return fail('cannot send to itself')
-      if (await isSessionDisabledForBot(botId, target.id)) return fail(`session ${target.id} is in a disabled workspace`)
-      const result = await deliverToSession(target.id, String(args?.text || ''), botId)
-      if (!result.isError) await registerWait(botSessionId, target.id, { once: true, origin: 'action', sessionName: target.name })
+      const target = String(args?.sessionId || '')
+      if (!target) return fail('sessionId is required')
+      if (target === botSessionId) return fail('cannot send to itself')
+      if (await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
+      const result = await deliverToSession(target, String(args?.text || ''), botId)
+      if (!result.isError) await registerWait(botSessionId, target, { once: true, origin: 'action' })
       return result
     }
     case 'interrupt_session': {
-      const target = (await resolveSessionTarget(args?.sessionId)).id
+      const target = String(args?.sessionId || '')
+      if (!target) return fail('sessionId is required')
       if (await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
       if (hasPiSession(target)) return cancelPiTurn(target) ? text(`interrupted ${target}`) : fail(`no live pi session: ${target}`)
       const session = aiSessions.get(target)
@@ -414,17 +401,17 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       return fail(`no live session: ${target}`)
     }
     case 'close_session': {
-      const target = (await resolveSessionTarget(args?.sessionId)).id
-      if (await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
-      await callRenderer('closeSession', { sessionId: target }, 30000)
-      callRenderer('removeSessionWaits', { sessionId: target }).catch(() => {})
-      return text(`closed ${target}`)
+      const target = String(args?.sessionId || '')
+      if (target && await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
+      await callRenderer('closeSession', { sessionId: args?.sessionId }, 30000)
+      callRenderer('removeSessionWaits', { sessionId: args?.sessionId }).catch(() => {})
+      return text(`closed ${args?.sessionId}`)
     }
     case 'switch_session': {
-      const target = (await resolveSessionTarget(args?.sessionId)).id
-      if (await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
-      await callRenderer('switchSession', { sessionId: target })
-      return text(`switched to ${target}`)
+      const target = String(args?.sessionId || '')
+      if (target && await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
+      await callRenderer('switchSession', { sessionId: args?.sessionId })
+      return text(`switched to ${args?.sessionId}`)
     }
     case 'resume_history': {
       const res = await callRenderer('resumeHistory', {
@@ -437,24 +424,20 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       return text(res)
     }
     case 'watch_sessions': {
-      const raws = idsOf(args?.sessionIds)
-      if (raws.length === 0) return fail('sessionIds is required')
-      const ids: string[] = []
-      for (const raw of raws) {
-        const target = await resolveSessionTarget(raw)
-        if (await isSessionDisabledForBot(botId, target.id)) return fail(`session ${target.id} is in a disabled workspace`)
-        ids.push(target.id)
+      const ids = idsOf(args?.sessionIds)
+      if (ids.length === 0) return fail('sessionIds is required')
+      for (const id of ids) {
+        if (await isSessionDisabledForBot(botId, id)) return fail(`session ${id} is in a disabled workspace`)
       }
       for (const id of ids) await registerWait(botSessionId, id, { once: false, origin: 'bot' })
       return text(`watching ${ids.join(', ')}`)
     }
     case 'unwatch_sessions': {
-      const raws = idsOf(args?.sessionIds)
-      for (const raw of raws) {
-        const target = await resolveSessionTarget(raw, true)
-        callRenderer('removeWait', { botId: botSessionId, sessionId: target.id }).catch(() => {})
+      const ids = idsOf(args?.sessionIds)
+      for (const id of ids) {
+        callRenderer('removeWait', { botId: botSessionId, sessionId: id }).catch(() => {})
       }
-      return text(`stopped watching ${raws.join(', ')}`)
+      return text(`stopped watching ${ids.join(', ')}`)
     }
     case 'get_events':
       return text({ now: localTimeInfo(), events: getBotEvents(Number(args?.since) || undefined) })
