@@ -113,7 +113,6 @@ export function renderBrowserPlaybookIndex(playbooks: BrowserPlaybook[]): string
   }
   return [
     '## 浏览器自动化记忆（Playbooks）',
-    '索引（完整流程用 browser_playbook_get 按 id 或站点读取）：',
     ...lines,
     ...(omitted ? [`…另有 ${omitted} 条未列出，可用 browser_playbook_get 按站点查询`] : []),
   ].join('\n')

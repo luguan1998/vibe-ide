@@ -287,7 +287,7 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       }
       case 'dm_state_init': {
         const world = await initTrpgWorld(botId, args || {})
-        return text({ world, note: 'Campaign created. Describe the opening scene and let the player act.' })
+        return text({ world })
       }
       case 'dm_roll':
         return text(await rollTrpgDice(botId, args || {}))
@@ -299,10 +299,7 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
         return text(await appendTrpgChronicle(botId, args?.text))
       case 'dm_tick': {
         const res = await tickTrpgWorld(botId, args || {})
-        return text({
-          ...res,
-          note: 'Turn these outcomes into 2-4 short in-world rumors/news items and persist them with dm_apply_delta (rumors: full list including old and new) plus dm_log. Do not decide the player\'s actions.',
-        })
+        return text(res)
       }
       default:
         return fail(`unknown tool: ${name}`)
