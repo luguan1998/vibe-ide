@@ -1,5 +1,5 @@
-export const LONG_TEXT_MIN_CHARS = 300
-export const LONG_TEXT_MIN_LINES = 6
+export const LONG_TEXT_MIN_CHARS = 400
+export const LONG_TEXT_MIN_LINES = 8
 
 export function normalizeNewlines(text: string): string {
   return text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text

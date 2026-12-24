@@ -35,15 +35,16 @@ const WS = 'C:\\work\\proj'
 describe('long text detection', () => {
   it('short text is not long', () => {
     assert.equal(L.isLongText('hello'), false)
-    assert.equal(L.isLongText('1\n2\n3\n4\n5'), false)
+    assert.equal(L.isLongText('1\n2\n3\n4\n5\n6\n7'), false)
+    assert.equal(L.isLongText('a'.repeat(399)), false)
     assert.equal(L.isLongText(''), false)
     assert.equal(L.isLongText('   \n  '), false)
   })
 
   it('long text by chars or line count', () => {
-    assert.equal(L.isLongText('a'.repeat(300)), true)
-    assert.equal(L.isLongText('1\n2\n3\n4\n5\n6'), true)
-    assert.equal(L.isLongText('a\r\nb\r\nc\r\nd\r\ne\r\nf'), true)
+    assert.equal(L.isLongText('a'.repeat(400)), true)
+    assert.equal(L.isLongText('1\n2\n3\n4\n5\n6\n7\n8'), true)
+    assert.equal(L.isLongText('a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\nh'), true)
   })
 
   it('countLines ignores leading/trailing blank lines', () => {
