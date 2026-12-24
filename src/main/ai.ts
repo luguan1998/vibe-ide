@@ -323,7 +323,7 @@ function buildClaudeArgs(opts: {
   browserUse?: boolean
   mcpConfigPath?: string
   browserMcpConfigPath?: string
-  bot?: { soulPath: string; mcpConfigPath?: string; memoryDir?: string }
+  bot?: { kind?: BotKind; soulPath: string; mcpConfigPath?: string; memoryDir?: string }
 }): string[] {
   const args = [
     '-p',
@@ -337,6 +337,7 @@ function buildClaudeArgs(opts: {
   if (opts.bot) {
     args.push('--append-system-prompt-file', opts.bot.soulPath)
     if (opts.bot.memoryDir) args.push('--add-dir', opts.bot.memoryDir)
+    if (opts.bot.kind === 'dispatch') args.push('--disallowedTools', 'Task,Agent,TaskCreate,TaskGet,TaskUpdate,TaskList,TaskStop,SendMessage,ListAgents,Workflow')
   } else {
     args.push('--append-system-prompt', [
       platformPrompt(opts.cwd),
@@ -508,7 +509,7 @@ export function spawnClaude(opts: {
   browserUse?: boolean
   mcpConfigPath?: string
   browserMcpConfigPath?: string
-  bot?: { soulPath: string; mcpConfigPath?: string; memoryDir?: string }
+  bot?: { kind?: BotKind; soulPath: string; mcpConfigPath?: string; memoryDir?: string }
 }): ChildProcess | SpawnError {
   const resolved = findBinary(opts.cliCommand)
   if ('error' in resolved) return resolved

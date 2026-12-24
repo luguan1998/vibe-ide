@@ -365,7 +365,6 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       if (args?.cwd && await isCwdDisabledForBot(botId, String(args.cwd))) return fail(`workspace ${args.cwd} is disabled`)
       const created = await callRenderer('createSession', {
         cwd: args?.cwd,
-        mode: args?.mode || 'claude',
         name: args?.name || args?.title,
         prompt: args?.prompt,
         worktree: args?.worktree === true,
@@ -418,7 +417,6 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       const res = await callRenderer('resumeHistory', {
         historySessionId: args?.historySessionId,
         cwd: args?.cwd,
-        mode: args?.mode || 'claude',
         name: args?.name,
         prompt: args?.prompt,
         requestedBy: botSessionId,

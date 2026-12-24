@@ -3821,19 +3821,15 @@ export default function App() {
       for (const b of botsStore.getSnapshot()) removeWaitsForSession(b.id, String(sessionId || ''))
       return { ok: true }
     },
-    createSession: async ({ cwd, mode, name, prompt, worktree, requestedBy }: any) => {
+    createSession: async ({ cwd, name, prompt, worktree, requestedBy }: any) => {
       const target = String(cwd || activeSessionCwd || '')
       if (!target) throw new Error('cwd is required when no active workspace exists')
       if (requestedBy && isCwdDisabledForBot(String(requestedBy), target)) throw new Error(`workspace is disabled: ${target}`)
-      if (mode === 'term') {
-        const tab = await createTermSession(target, undefined, prompt ? String(prompt) : undefined, false, undefined, undefined, requestedBy ? String(requestedBy) : undefined)
-        return { sessionId: tab.id }
-      }
       const base = makeLocalSession(target, { name: name || undefined })
-      const tab = makeAiSessionTab(base, mode === 'pi' ? 'pi' : 'gui')
+      const tab = makeAiSessionTab(base, 'gui')
       const withWorktree = {
         ...tab,
-        ...(worktree && mode !== 'pi' ? { enableWorktree: true } : {}),
+        ...(worktree ? { enableWorktree: true } : {}),
         ...(requestedBy ? { botId: String(requestedBy) } : {}),
       }
       addSessionRecord(withWorktree, null, false)
@@ -3849,20 +3845,15 @@ export default function App() {
       }
       return { sessionId: withWorktree.id }
     },
-    resumeHistory: async ({ historySessionId, cwd, mode, name, prompt, requestedBy }: any) => {
+    resumeHistory: async ({ historySessionId, cwd, name, prompt, requestedBy }: any) => {
       const target = String(cwd || '')
       if (!target) throw new Error('cwd is required')
       const botId = requestedBy ? String(requestedBy) : undefined
       if (botId && isCwdDisabledForBot(botId, target)) throw new Error(`workspace is disabled: ${target}`)
-      const id = mode === 'pi'
-        ? await handleResumePiHistory(String(historySessionId), target, String(name || ''), botId)
-        : await handleResumeClaudeHistory(String(historySessionId), target, String(name || ''), mode === 'term' ? 'tui' : 'gui', botId)
+      const id = await handleResumeClaudeHistory(String(historySessionId), target, String(name || ''), 'gui', botId)
       if (!id) throw new Error('resume failed')
-      if (prompt) {
-        if (mode === 'term') setTimeout(() => window.api.terminal.write(id, String(prompt) + '\r'), 900)
-        else queuePendingSend(id, String(prompt))
-      }
-      if (requestedBy && mode !== 'term') {
+      if (prompt) queuePendingSend(id, String(prompt))
+      if (requestedBy) {
         registerWait({
           botId: String(requestedBy),
           sessionId: id,
