@@ -1731,7 +1731,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
             ) : (
             <>
             {/* Textarea zone */}
-            <div className="ai-tab__input-zone px-3 pt-1.5 pb-0">
+            <div className="ai-tab__input-zone px-4 pt-1.5 pb-0">
               {composerTextarea}
             </div>
 
