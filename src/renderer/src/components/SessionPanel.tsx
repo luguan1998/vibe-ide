@@ -842,12 +842,26 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
       const saved = localStorage.getItem('vibe-ide-other-collapsed')
       if (saved !== null) return saved === '1'
     } catch {}
-    return !sessions.some(isSshSession)
+    return true
   })
   const toggleOtherCollapsed = () => {
     setOtherCollapsed(v => {
       const next = !v
       try { localStorage.setItem('vibe-ide-other-collapsed', next ? '1' : '0') } catch {}
+      return next
+    })
+  }
+  const [remoteCollapsed, setRemoteCollapsed] = useState(() => {
+    try {
+      const saved = localStorage.getItem('vibe-ide-remote-collapsed')
+      if (saved !== null) return saved === '1'
+    } catch {}
+    return false
+  })
+  const toggleRemoteCollapsed = () => {
+    setRemoteCollapsed(v => {
+      const next = !v
+      try { localStorage.setItem('vibe-ide-remote-collapsed', next ? '1' : '0') } catch {}
       return next
     })
   }
@@ -1158,9 +1172,9 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
       })
     }
     if (didMountRef.current && addedAll.some(isSshSession)) {
-      setOtherCollapsed(v => {
+      setRemoteCollapsed(v => {
         if (!v) return v
-        try { localStorage.setItem('vibe-ide-other-collapsed', '0') } catch {}
+        try { localStorage.setItem('vibe-ide-remote-collapsed', '0') } catch {}
         return false
       })
     }
@@ -2153,7 +2167,38 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
       {/* Custom Commands */}
       <CustomCommands ref={commandsRef} onExecuteCommand={onExecuteCommand} onInitCommand={onInitCommand} onPipeCommand={onPipeCommand} />
 
-      {(emptySessionGroups.length > 0 || sshSessions.length > 0) && (
+      {sshSessions.length > 0 && (
+        <>
+          <div className="group mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
+            <button onClick={toggleRemoteCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
+              <span className="shrink-0 w-4 h-4 flex items-center justify-center">
+                {remoteCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+              </span>
+              <span>{t('Remote')}</span>
+            </button>
+            {remoteCollapsed && (
+              <span className="section-head__count ml-1.5">{sshSessions.length}</span>
+            )}
+            <button
+              onClick={() => onTidyOthers?.([])}
+              className="ml-auto hidden group-hover:flex items-center gap-1 text-xs font-normal text-ide-text-muted hover:text-ide-text transition-colors"
+              title={t('Sort SSH sessions by time')}
+            >
+              {tidyIcon}
+              {t('Tidy Up')}
+            </button>
+          </div>
+          {!remoteCollapsed && (
+            <div className="mb-2 max-h-[45%] shrink-0 min-h-0 overflow-y-auto flex flex-col pb-2 session-panel__list session-panel__empty-groups">
+              <div className="session-group">
+                {sshSessions.map((session) => renderSessionItem(session, SESSION_ROW_OPTS))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {emptySessionGroups.length > 0 && (
         <>
           <div className="group mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
             <button onClick={toggleOtherCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
@@ -2163,12 +2208,12 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
               <span>{t('Others')}</span>
             </button>
             {otherCollapsed && (
-              <span className="section-head__count ml-1.5">{emptySessionGroups.length + sshSessions.length}</span>
+              <span className="section-head__count ml-1.5">{emptySessionGroups.length}</span>
             )}
             <button
               onClick={() => onTidyOthers?.(emptySessionGroups.map(g => g.cwd))}
               className="ml-auto hidden group-hover:flex items-center gap-1 text-xs font-normal text-ide-text-muted hover:text-ide-text transition-colors"
-              title={t('Close empty folders and sort SSH sessions by time')}
+              title={t('Close empty folders')}
             >
               {tidyIcon}
               {t('Tidy Up')}
@@ -2177,11 +2222,6 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
           {!otherCollapsed && (
             <div className="mb-2 max-h-[45%] shrink-0 min-h-0 overflow-y-auto flex flex-col pb-2 session-panel__list session-panel__empty-groups">
               {emptySessionGroups.map(group => renderGroupCard(group, null))}
-              {sshSessions.length > 0 && (
-                <div className="session-group">
-                  {sshSessions.map((session) => renderSessionItem(session, SESSION_ROW_OPTS))}
-                </div>
-              )}
             </div>
           )}
         </>

@@ -495,7 +495,8 @@ const ZH_MAP: Record<string, string> = {
   'Sort by extension': '按后缀排序',
   'Tidy Up': '整理',
   'Sort by latest reply (newest first) and clean sessions still using default names': '按最近回复时间排序（新的靠上），并清理仍是默认命名（未重命名过）的会话',
-  'Close empty folders and sort SSH sessions by time': '关闭空文件夹，并按时间先后排序 SSH 会话',
+  'Close empty folders': '关闭空文件夹',
+  'Sort SSH sessions by time': '按时间先后排序 SSH 会话',
 
   // QuickOpen
   'Type to search files...': '输入以搜索文件...',
@@ -953,6 +954,7 @@ const ZH_MAP: Record<string, string> = {
   'multi-select': '可多选',
   'Other': '其他',
   'Others': '其他',
+  'Remote': '远程',
   'Enter custom answer...': '输入自定义答案…',
   'OK': '确定',
   // AI ExitPlanMode card
