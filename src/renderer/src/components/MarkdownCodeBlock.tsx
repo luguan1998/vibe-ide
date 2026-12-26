@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useTheme } from '@renderer/themes/context'
 import { getMonaco } from '@renderer/utils/monacoSingleton'
 import { ModalOverlay } from './ModalOverlay'
+import { MdTable } from './AiTab/markdownShared'
 
 const LANG_MAP: Record<string, string> = {
   js: 'javascript', ts: 'typescript', py: 'python', sh: 'shell',
@@ -327,6 +328,7 @@ function CodeBlock({ language, code, onColorized }: { language: string; code: st
 function getMarkdownCodeOverrides(onColorized?: () => void): Record<string, React.ComponentType<any>> {
   return {
     pre: ({ children }: any) => <>{children}</>,
+    table: MdTable,
     a: (props: any) => {
       const href = props.href || ''
       const isFootnote = ('data-footnote-ref' in props) || ('data-footnote-backref' in props)
