@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Sparkles, Plus, RotateCcw, FolderOpen, Pencil, Trash2, ArrowLeft, X, Check, Folder } from 'lucide-react'
+import { Sparkles, Plus, RotateCcw, FolderOpen, Trash2, ArrowLeft, X, Check, Folder } from 'lucide-react'
 import { useI18n } from '../i18n'
+import { EditIcon } from './EditIcon'
 
 interface SkillItem {
   name: string
@@ -232,7 +233,7 @@ export default function SkillView({ workspacePath, onOpenFile, onPreviewFile, on
           className="w-6 h-6 rounded text-ide-text-muted hover:text-ide-text hover:bg-ide-accent/20 flex items-center justify-center transition-colors"
           title={t('Edit skill')}
         >
-          <Pencil size={14} />
+          <EditIcon size={14} />
         </button>
         <button
           onClick={(e) => { e.stopPropagation(); setDeleteTarget(item) }}

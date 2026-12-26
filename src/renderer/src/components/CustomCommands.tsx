@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef, forwardRef, useImperativeHandle } from 'react'
-import { Pencil, X, MessageSquarePlus, ListOrdered } from 'lucide-react'
+import { X, MessageSquarePlus, ListOrdered } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { ModalOverlay } from './ModalOverlay'
+import { EditIcon } from './EditIcon'
 
 export interface CustomCommand {
   id: string
@@ -261,7 +262,7 @@ const CustomCommands = forwardRef<CustomCommandsHandle, CustomCommandsProps>(
                 setCustomCmdCtxMenu(null)
               }}
             >
-              <Pencil size={14} className="text-ide-text-muted" />
+              <EditIcon size={14} className="text-ide-text-muted" />
               {t('Edit')}
             </button>
             <button

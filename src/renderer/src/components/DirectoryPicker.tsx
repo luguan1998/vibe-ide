@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { FolderPlus, FolderUp, HardDrive, Server, Plus, Trash2, Pencil, Monitor, Download, Home, ChevronDown } from 'lucide-react'
+import { FolderPlus, FolderUp, HardDrive, Server, Plus, Trash2, Monitor, Download, Home, ChevronDown } from 'lucide-react'
 import { ModalOverlay } from './ModalOverlay'
 import { FolderIcon } from './FileIcons'
 import { ToolIcon } from './AiTab/tools'
@@ -10,6 +10,7 @@ import { isLocalAbsPath } from '../utils/filePathUtils'
 import { ClaudeLogoIcon } from './ClaudeLogoIcon'
 import { PiLogoIcon } from './PiLogoIcon'
 import type { SshHost, SshHostInput } from '@shared/types'
+import { EditIcon } from './EditIcon'
 
 export type SessionMode = 'term' | 'gui' | 'pi'
 
@@ -626,7 +627,7 @@ export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
                         title={t('Edit')}
                         className="flex items-center justify-center w-4 h-4 rounded text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
                       >
-                        <Pencil size={10} />
+                        <EditIcon size={10} />
                       </button>
                       <button
                         onClick={(e) => { e.stopPropagation(); setDeletingHost(h) }}

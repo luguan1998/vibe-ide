@@ -4,7 +4,8 @@ import { DEFAULT_AI_CONTEXT_WINDOW } from '@shared/types'
 import { FileIcon, FolderIcon } from '../FileIcons'
 import { aiStore } from '../../aiStore'
 import { useI18n } from '../../i18n'
-import { Bot, Brain, Check, Pencil, Plus, X, Sparkles, RefreshCw, Loader2, ClipboardList, SquarePen, ShieldAlert, Scale, Zap, type LucideIcon } from 'lucide-react'
+import { Bot, Brain, Check, Plus, X, Sparkles, RefreshCw, Loader2, ClipboardList, SquarePen, ShieldAlert, Scale, Zap, type LucideIcon } from 'lucide-react'
+import { EditIcon } from '../EditIcon'
 const MODE_OPTIONS: { value: AiPermissionMode; label: string; icon: LucideIcon; desc: string }[] = [
   { value: 'plan', label: 'Plan', icon: ClipboardList, desc: 'Plan mode — read-only: analyzes and proposes a plan, no file changes' },
   { value: 'acceptEdits', label: 'Edit', icon: SquarePen, desc: 'Edit mode — auto-approves file edits; other actions still ask' },
@@ -154,7 +155,7 @@ export function ContextBar({ percent, sessionId }: { percent: number | null; ses
                   title="Edit max context"
                   className="ai-tab__context-edit-btn text-ide-text-muted hover:text-ide-text transition-colors"
                 >
-                  <Pencil size={10} strokeWidth={2} />
+                  <EditIcon size={10} />
                 </button>
               </div>
               <span className="ai-tab__context-speed flex items-center gap-1.5 text-ide-text-muted tabular-nums">
@@ -377,7 +378,7 @@ export function ModelBadge({
                     onClick={() => handleSelect(name)}
                     title={name}
                   >
-                    <Pencil size={11} strokeWidth={2} className="shrink-0 opacity-60" />
+                    <EditIcon size={11} className="shrink-0 opacity-60" />
                     <span className="truncate min-w-0">{name}</span>
                     <button
                       type="button"

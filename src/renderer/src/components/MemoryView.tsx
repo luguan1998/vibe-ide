@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Brain, FileText, RotateCcw, FolderOpen, Pencil, ArrowLeft, Folder } from 'lucide-react'
+import { Brain, FileText, RotateCcw, FolderOpen, ArrowLeft, Folder } from 'lucide-react'
 import { useI18n } from '../i18n'
+import { EditIcon } from './EditIcon'
 
 interface MemoryItem {
   file: string
@@ -147,7 +148,7 @@ export default function MemoryView({ workspacePath, onOpenFile, onPreviewFile, o
           className="w-6 h-6 rounded text-ide-text-muted hover:text-ide-text hover:bg-ide-accent/20 flex items-center justify-center transition-colors"
           title={t('Edit memory')}
         >
-          <Pencil size={14} />
+          <EditIcon size={14} />
         </button>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { Lightbulb, X, Pencil, Search, FilePlus, FolderPlus, ClipboardPaste, Scissors, Copy, Check, FolderOpen, GitCompare, Trash2, Route, Globe } from 'lucide-react'
+import { Lightbulb, X, Search, FilePlus, FolderPlus, ClipboardPaste, Scissors, Copy, Check, FolderOpen, GitCompare, Trash2, Route, Globe } from 'lucide-react'
 import { FileNode, GrepMatch, CodeSymbol, ClipboardDescriptor } from '@shared/types'
 import { getFileInfo, FileIcon, FolderIcon } from './FileIcons'
 import { PanelDirIcon } from '../panelIcons'
@@ -11,6 +11,7 @@ import { hasExternalFileDrag, droppedFilePaths } from '../utils/fileDrop'
 import { baseName } from '../fileTabs'
 import { useI18n } from '../i18n'
 import { ADD_ANNOTATION_EVENT, QUICK_OPEN_EVENT } from './vibeEvents'
+import { EditIcon } from './EditIcon'
 
 function parentDirOf(path: string, workspacePath?: string | null): string {
   const idx = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'))
@@ -1642,7 +1643,7 @@ export default function FileTab({ workspacePath, onOpenFileFromExplorer, onCompa
             <>
               <div className="border-t border-ide-border my-1" />
               <ContextMenuItem
-                icon={<Pencil className="ft-icon" />}
+                icon={<EditIcon size={14} className="ft-icon" />}
                 label={t('Rename')}
                 onClick={() => handleFileRename(fileContextMenu.node)}
               />
