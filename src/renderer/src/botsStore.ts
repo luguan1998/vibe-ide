@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Bot, BotKind, BotTrigger, SchedulePreset, TriggerKind } from './bots/types'
 import { ALL_EVENTS } from './bots/types'
-import { DAILY_DREAM_STEP_MINUTES, DEFAULT_BOTS, LEGACY_DEFAULT_SOULS, dailyDreamTrigger, defaultAvatar, defaultSoul, trpgOfflineTrigger } from './bots/defaults'
+import { DAILY_DREAM_STEP_MINUTES, DEFAULT_BOTS, dailyDreamTrigger, defaultAvatar, defaultSoul, trpgOfflineTrigger } from './bots/defaults'
 import { isImageAvatar } from './bots/avatarStore'
 
 const STORAGE_KEY = 'vibe-ide-bots-v1'
@@ -78,7 +78,7 @@ function normalize(list: any): Bot[] {
       name: raw.name,
       kind,
       avatar: typeof raw.avatar === 'string' && isImageAvatar(raw.avatar) ? raw.avatar : defaultAvatar(kind),
-      soul: LEGACY_DEFAULT_SOULS[kind].includes(soul) ? defaultSoul(kind) : soul,
+      soul,
       cwd: typeof raw.cwd === 'string' ? raw.cwd : '',
       model: typeof raw.model === 'string' && raw.model ? raw.model : undefined,
       resumeSessionId: typeof raw.resumeSessionId === 'string' ? raw.resumeSessionId : undefined,
