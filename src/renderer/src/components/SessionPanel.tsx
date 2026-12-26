@@ -1022,7 +1022,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
     </svg>
   )
   const tidyIcon = (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5 text-ide-text-muted shrink-0">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5 shrink-0">
       <path d="M12 2v8" />
       <path d="M8 10h8l2.5 11h-13z" />
       <path d="M9.5 13l-1 8M12 13v8M14.5 13l1 8" />
@@ -1758,6 +1758,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
 
   const renderGroupCard = (group: { cwd: string; sessions: SessionTab[] }, gi: number | null) => {
     const dirName = cwdTitle(group.cwd)
+    const groupMascotColor = mascotColorValue(cwdMascotColors[group.cwd]) ?? pixelMascot(group.cwd, cwdMascots[group.cwd]).color
     const groupHasActive = activeSessionId && group.sessions.some(s => s.id === activeSessionId)
     const groupMascotRunning = group.sessions.some(s => agentStatus[s.id] === 'running')
     const groupMenuAnchor = groupMenu?.cwd === group.cwd ? groupMenu : null
@@ -1823,7 +1824,17 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
               }}
             >
               {groupCollapsed ? (
-                <Archive size={14} className="text-ide-text-muted" />
+                <>
+                  <Archive size={14} className={hasSessions ? 'group-hover/cwd-icon:hidden' : ''} style={{ color: groupMascotColor }} />
+                  {hasSessions && (
+                    <PixelMascot
+                      seed={group.cwd}
+                      name={cwdMascots[group.cwd]}
+                      color={mascotColorValue(cwdMascotColors[group.cwd])}
+                      className="hidden group-hover/cwd-icon:block size-3.5"
+                    />
+                  )}
+                </>
               ) : (
                 <>
                   <PixelMascot
@@ -1834,7 +1845,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
                     className={`size-3.5${hasSessions ? ' group-hover/cwd-icon:hidden' : ''}`}
                   />
                   {hasSessions && (
-                    <Archive size={14} className="hidden group-hover/cwd-icon:block text-ide-text-muted" />
+                    <Archive size={14} className="hidden group-hover/cwd-icon:block" style={{ color: groupMascotColor }} />
                   )}
                 </>
               )}
@@ -2169,7 +2180,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
 
       {sshSessions.length > 0 && (
         <>
-          <div className="group mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
+          <div className="group mt-1 mb-1 h-7 pl-2 pr-1.5 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
             <button onClick={toggleRemoteCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
               <span className="shrink-0 w-4 h-4 flex items-center justify-center">
                 {remoteCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
@@ -2181,15 +2192,14 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
             )}
             <button
               onClick={() => onTidyOthers?.([])}
-              className="ml-auto hidden group-hover:flex items-center gap-1 text-xs font-normal text-ide-text-muted hover:text-ide-text transition-colors"
+              className="ml-auto hidden group-hover:flex w-5 h-5 rounded-md items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
               title={t('Sort SSH sessions by time')}
             >
               {tidyIcon}
-              {t('Tidy Up')}
             </button>
           </div>
           {!remoteCollapsed && (
-            <div className="mb-2 max-h-[45%] shrink-0 min-h-0 overflow-y-auto flex flex-col pb-2 session-panel__list session-panel__empty-groups">
+            <div className="max-h-[45%] shrink-0 min-h-0 overflow-y-auto flex flex-col pb-1 session-panel__list session-panel__empty-groups">
               <div className="session-group">
                 {sshSessions.map((session) => renderSessionItem(session, SESSION_ROW_OPTS))}
               </div>
@@ -2200,7 +2210,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
 
       {emptySessionGroups.length > 0 && (
         <>
-          <div className="group mt-1 h-7 pl-2 pr-2 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
+          <div className="group mt-1 h-7 pl-2 pr-1.5 flex items-center text-sm font-medium text-ide-text-muted select-none shrink-0">
             <button onClick={toggleOtherCollapsed} className="flex items-center gap-1.5 hover:text-ide-text transition-colors">
               <span className="shrink-0 w-4 h-4 flex items-center justify-center">
                 {otherCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
@@ -2212,11 +2222,10 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
             )}
             <button
               onClick={() => onTidyOthers?.(emptySessionGroups.map(g => g.cwd))}
-              className="ml-auto hidden group-hover:flex items-center gap-1 text-xs font-normal text-ide-text-muted hover:text-ide-text transition-colors"
+              className="ml-auto hidden group-hover:flex w-5 h-5 rounded-md items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
               title={t('Close empty folders')}
             >
               {tidyIcon}
-              {t('Tidy Up')}
             </button>
           </div>
           {!otherCollapsed && (
