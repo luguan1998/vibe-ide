@@ -252,8 +252,6 @@ const ZH_MAP: Record<string, string> = {
   'Engine binary': '引擎二进制',
   'Sidecar': '本地服务',
   'Hold {key} anywhere to talk; release to finish, text is inserted at the cursor.': '在任意位置长按 {key} 说话，松开结束，文本会插入光标处。',
-  'AI input': 'AI 输入框',
-  'Any text field': '任意文本框',
   '{key}+Click File / Markdown to Add to Chat': '{key}+左键 点击文件/Markdown 加入对话',
 
   // File Tree

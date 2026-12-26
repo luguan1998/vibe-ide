@@ -854,12 +854,6 @@ const AppearancePanel = function AppearancePanel({
                 <p className="text-[12px] text-ide-text-muted px-1">
                   {t('Hold {key} anywhere to talk; release to finish, text is inserted at the cursor.').replace('{key}', displayLabel(getShortcuts()['voice.input'] ?? 'Ctrl+Space'))}
                 </p>
-                <div className="flex flex-wrap gap-1.5 px-1 text-[11px] text-ide-text-muted">
-                  <span className="px-1.5 py-0.5 rounded bg-ide-hover">{t('AI input')}</span>
-                  <span className="px-1.5 py-0.5 rounded bg-ide-hover">{t('Terminal')}</span>
-                  <span className="px-1.5 py-0.5 rounded bg-ide-hover">{t('Editor')}</span>
-                  <span className="px-1.5 py-0.5 rounded bg-ide-hover">{t('Any text field')}</span>
-                </div>
               </div>
             )}
 
