@@ -407,12 +407,6 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       callRenderer('removeSessionWaits', { sessionId: args?.sessionId }).catch(() => {})
       return text(`closed ${args?.sessionId}`)
     }
-    case 'switch_session': {
-      const target = String(args?.sessionId || '')
-      if (target && await isSessionDisabledForBot(botId, target)) return fail(`session ${target} is in a disabled workspace`)
-      await callRenderer('switchSession', { sessionId: args?.sessionId })
-      return text(`switched to ${args?.sessionId}`)
-    }
     case 'resume_history': {
       const res = await callRenderer('resumeHistory', {
         historySessionId: args?.historySessionId,

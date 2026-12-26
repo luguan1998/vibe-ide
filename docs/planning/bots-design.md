@@ -252,7 +252,7 @@ BOT_CONTROL_REPLY: 'bot:controlReply'
 - `snapshot`：全量会话 + name/cwd/kind/busy/waiting/needsInput/botId
 - `createSession`：复用 `createTermSession` / `makeAiSessionTab`，创建时打 `botId`
 - `resumeHistory`：复用 `handleResumeClaudeHistory / handleResumePiHistory`
-- `closeSession`、`switchSession`、`openFile`
+- `closeSession`、`openFile`
 - `reloadSnippets`（外观 Bot 用）
 
 ### 7.4 事件与进度
@@ -292,7 +292,7 @@ turn_end / permission_waiting / ask_user / process_exit / stalled
 
 **工具**
 
-`list_sessions`、`get_session_digest`、`get_terminal_tail`、`create_session`、`send_to_session`、`interrupt_session`、`close_session`、`resume_history`、`list_history`、`watch_sessions`、`get_events`、`wait_for_events`、`switch_session`。
+`list_sessions`、`get_session_digest`、`get_terminal_tail`、`create_session`、`send_to_session`、`interrupt_session`、`close_session`、`resume_history`、`list_history`、`watch_sessions`、`get_events`、`wait_for_events`。
 
 **右栏**
 

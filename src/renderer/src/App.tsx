@@ -3868,10 +3868,6 @@ export default function App() {
       await closeSessionCore(String(sessionId))
       return { closed: sessionId }
     },
-    switchSession: async ({ sessionId }: any) => {
-      await handleSwitchSession(String(sessionId))
-      return { ok: true }
-    },
     listHistory: ({ cwd, configDir, botId }: any) => {
       if (botId && cwd && isCwdDisabledForBot(String(botId), String(cwd))) throw new Error(`workspace is disabled: ${cwd}`)
       return window.api.ai.listAllSessions(configDir, cwd)
