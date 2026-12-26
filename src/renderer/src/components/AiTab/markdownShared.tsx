@@ -8,7 +8,11 @@ import { cleanMessageContent } from '../../utils/aiConversationFormatter'
 export const GFM_PLUGINS: [[typeof remarkGfm, { singleTilde: boolean }]] = [[remarkGfm, { singleTilde: false }]]
 export const DelPassthrough = ({ children }: { children?: ReactNode }) => <>{children}</>
 
-const PLAIN_COMPONENTS = { del: DelPassthrough }
+export const MdTable = ({ children, node: _node, ...props }: any) => (
+  <div className="md-table-wrap"><table {...props}>{children}</table></div>
+)
+
+const PLAIN_COMPONENTS = { del: DelPassthrough, table: MdTable }
 
 export const PlainMarkdown = React.memo(function PlainMarkdown({ text, className = '' }: { text: string; className?: string }) {
   return (

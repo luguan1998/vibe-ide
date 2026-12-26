@@ -632,6 +632,8 @@
 }
 .md-preview blockquote > :last-child { margin-bottom: 0; }
 .md-preview table { width: 100%; border-collapse: collapse; margin-bottom: 1em; font-size: 13px; }
+.md-table-wrap { max-width: 100%; overflow-x: auto; margin-bottom: 1em; }
+.md-table-wrap > table { margin-bottom: 0; }
 .md-preview thead { background-color: rgb(var(--ide-sidebar)); }
 .md-preview th, .md-preview td { border: 1px solid rgb(var(--ide-border)); padding: 0.5em 0.75em; text-align: left; }
 .md-preview th { font-weight: 600; color: rgb(var(--ide-accent)); }
