@@ -1979,19 +1979,8 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                     const sessionName = s.name && s.name !== s.session_id ? s.name : ''
                     const computerUse = history.computerUse === true
                     const browserUse = history.browserUse === true
-                    updateSession(activeSessionId, () => ({
-                      ...EMPTY_SESSION,
-                      messages: history.messages,
-                      model: history.model || '',
-                      slashCommands: enrichSlashCommands(history.slashCommands || []),
-                      name: sessionName,
-                      cwd: workspacePath || '',
-                      ready: false,
-                      computerUse,
-                      browserUse,
-                    }))
                     await window.api.ai.destroy(activeSessionId)
-                    window.api.ai.create({
+                    await window.api.ai.create({
                       sessionId: activeSessionId,
                       cwd: workspacePath || '',
                       autoApprove,
@@ -2002,7 +1991,20 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                       ...(configDir ? { configDir } : {}),
                       computerUse,
                       browserUse,
+                      lazy: true,
                     })
+                    updateSession(activeSessionId, () => ({
+                      ...EMPTY_SESSION,
+                      messages: history.messages,
+                      model: history.model || '',
+                      slashCommands: enrichSlashCommands(history.slashCommands || []),
+                      name: sessionName,
+                      cwd: workspacePath || '',
+                      ready: true,
+                      computerUse,
+                      browserUse,
+                    }))
+                    aiStore.refreshUserTurns(activeSessionId)
                   }
                 }}
                 className="ai-tab__history-item w-full px-2.5 py-2 text-xs text-ide-text-muted hover:bg-ide-hover hover:text-ide-text transition-colors text-left"

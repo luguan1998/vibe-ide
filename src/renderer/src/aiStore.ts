@@ -313,11 +313,12 @@ export const aiStore = {
         }))
         return
       }
-      const finish = (messages: any[], model: string, slashCommands: any[], actualCwd?: string, detectedComputerUse?: boolean, detectedBrowserUse?: boolean) => {
+      const finish = async (messages: any[], model: string, slashCommands: any[], actualCwd?: string, detectedComputerUse?: boolean, detectedBrowserUse?: boolean) => {
         const createCwd = actualCwd || opts.cwd
         const computerUse = opts.computerUse ?? detectedComputerUse
         const browserUse = opts.browserUse ?? detectedBrowserUse
-        window.api.ai.create({
+        const lazy = backend === 'claude' && !!opts.resumeSessionId
+        const created = window.api.ai.create({
           sessionId: sid,
           cwd: createCwd,
           autoApprove: opts.autoApprove,
@@ -332,7 +333,9 @@ export const aiStore = {
           ...(computerUse !== undefined ? { computerUse } : {}),
           ...(browserUse !== undefined ? { browserUse } : {}),
           ...(opts.bot ? { bot: opts.bot } : {}),
+          ...(lazy ? { lazy: true } : {}),
         })
+        if (lazy) await created
         aiStore.updateSession(sid, (s) => ({
           ...EMPTY_SESSION,
           backend,
@@ -342,7 +345,9 @@ export const aiStore = {
           slashCommands: enrichSlashCommands(slashCommands),
           computerUse: computerUse ?? s.computerUse,
           browserUse: browserUse ?? s.browserUse,
+          ...(lazy ? { ready: true } : {}),
         }))
+        if (lazy) aiStore.refreshUserTurns(sid)
       }
       if (opts.resumeSessionId && backend === 'claude') {
         // CLI --resume 不重放历史事件流，须先从 JSONL 预填历史（与 resumeSession 一致），
@@ -421,7 +426,7 @@ export const aiStore = {
     // （worktree/符号链接/大小写/尾部斜杠），CLI 推 projectDir 会落空而当成新会话。
     const createCwd = actualCwd || resumeCwd
     try { await window.api.ai.destroy(sid) } catch {}
-    window.api.ai.create({
+    await window.api.ai.create({
       sessionId: sid,
       cwd: createCwd,
       autoApprove: opts.autoApprove,
@@ -432,6 +437,7 @@ export const aiStore = {
       ...(configDir ? { configDir } : {}),
       computerUse,
       browserUse,
+      lazy: true,
     })
     aiStore.updateSession(sid, (s) => ({
       ...EMPTY_SESSION,
@@ -440,10 +446,11 @@ export const aiStore = {
       slashCommands: enrichSlashCommands(slashCommands),
       name: opts.name || '',
       cwd: createCwd,
-      ready: false,
+      ready: true,
       computerUse,
       browserUse,
     }))
+    aiStore.refreshUserTurns(sid)
     return { resumed, cwd: createCwd }
   },
   handlePermissionResponse(

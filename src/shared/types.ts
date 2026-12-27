@@ -1245,6 +1245,8 @@ export interface AiCreateOptions {
   computerUse?: boolean
   browserUse?: boolean
   bot?: AiBotCreateOptions
+  // 只登记 dormant 元数据，等首条消息 / revert / fork 时再 --resume 拉起进程
+  lazy?: boolean
   // pi revert 重建会话时用：renderer 已把消息乐观截断到回退点，重放历史会让两段叠加
   skipHistoryReplay?: boolean
 }

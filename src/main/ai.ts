@@ -1997,6 +1997,7 @@ export function wakeDormantSession(sessionId: string): { ok: true } | { ok: fals
     resumeSessionId: dormant.claudeSessionId,
     computerUse: dormant.computerUse,
     browserUse: dormant.browserUse,
+    ...(dormant.enableWorktree && !dormant.worktreePath ? { enableWorktree: true } : {}),
     mcpConfigPath,
     browserMcpConfigPath,
     bot: dormant.bot,
@@ -2133,7 +2134,7 @@ export function registerAiHandlers(): void {
 
   // Spawn claude/openclaude/opencc subprocess
   ipcMain.handle(IPC_CHANNELS.AI_CREATE, async (_event, options: AiCreateOptions) => {
-    const { sessionId, cwd, autoApprove, permissionMode, resumeSessionId, cliCommand, configDir, enableWorktree, worktreePath, computerUse, bot } = options
+    const { sessionId, cwd, autoApprove, permissionMode, resumeSessionId, cliCommand, configDir, enableWorktree, worktreePath, computerUse, bot, lazy } = options
     const browserUse = options.browserUse || bot?.kind === 'browser'
 
     if (options.backend === 'pi') return createPiSession(options)
@@ -2164,6 +2165,24 @@ export function registerAiHandlers(): void {
     }
 
     const permMode: AiPermissionMode = permissionMode || (autoApprove ? 'acceptEdits' : 'bypassPermissions')
+
+    if (lazy) {
+      dormantSessions.set(sessionId, {
+        sessionId,
+        cwd,
+        claudeSessionId: resumeSessionId,
+        permissionMode: permMode,
+        model: options.model,
+        configDir,
+        cliCommand,
+        enableWorktree,
+        worktreePath,
+        computerUse,
+        browserUse,
+        bot: botSpawn,
+      })
+      return { success: true }
+    }
 
     const preSnapshot = enableWorktree ? snapshotWorktrees(cwd) : undefined
 
@@ -2357,6 +2376,7 @@ export function registerAiHandlers(): void {
   // are ignored. Old CLIs that don't know the subtype answer error or stay silent —
   // both settle as a failure so the renderer can fall back to queueing.
   ipcMain.handle(IPC_CHANNELS.AI_SIDE_QUESTION, (_event, payload: AiSideQuestionPayload) => {
+    if (!aiSessions.has(payload.sessionId)) wakeDormantSession(payload.sessionId)
     const session = aiSessions.get(payload.sessionId)
     if (!session || !session.ready) return { success: false, error: 'AI not ready' }
     // 进程已退出时 stdin 是死管道：写入只会触发 stdin 'error'（被吞掉），Promise 只能等
