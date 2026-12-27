@@ -278,6 +278,72 @@ function CompletionTag({ message, onRestoreSession }: {
   )
 }
 
+function EventTag({ message, icon: Icon }: { message: AiMessage; icon: typeof Bell }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const content = cleanMessageContent(message.content || '')
+  const detail = message.sourceKind === 'batch'
+    ? `${message.sourceDetail || ''} ${t('events')}`.trim()
+    : message.sourceDetail
+  const label = t(message.sourceLabel || 'Automation')
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open])
+
+  return (
+    <div className={`ai-tab__message w-full ${CONTENT_MAX_W} mx-auto flex items-center justify-center py-1`}>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1.5 text-xs text-ide-text-muted hover:text-ide-text transition-colors"
+      >
+        <Icon size={11} className="shrink-0 opacity-80" />
+        <span className="font-medium">{label}</span>
+        {detail && <span className="truncate max-w-[240px]">· {detail}</span>}
+      </button>
+      {open && (
+        <ModalOverlay
+          onClose={() => setOpen(false)}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 animate-fade-in"
+        >
+          <div
+            className="w-[760px] max-w-[92vw] max-h-[72vh] flex flex-col bg-ide-sidebar border border-ide-border rounded-2xl shadow-2xl overflow-hidden animate-fade-in"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 px-4 py-3 border-b border-ide-border shrink-0">
+              <Icon size={12} className="shrink-0 text-ide-text-muted" />
+              <span className="text-xs font-medium text-ide-text-muted truncate">
+                {label}{detail ? ` · ${detail}` : ''}
+              </span>
+              <div className="flex-1" />
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="h-6 w-6 rounded-md flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+              >
+                <X size={13} />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 text-[12.5px] leading-relaxed text-ide-text whitespace-pre-wrap break-words">
+              {content}
+            </div>
+          </div>
+        </ModalOverlay>
+      )}
+    </div>
+  )
+}
+
 export function AiUserMessage({ message, workspacePath, userMessageIndex, revertTurn, bubbleMsgIdx, isBusy, onRevert, onRevertAndCode, allowRevert = true, allowRevertCode = true, turnSummary, turnSummaryAvatar, turnExpanded, turnExpandable, onToggleTurn, onRestoreSession }: {
   message: AiMessage
   workspacePath: string | null
@@ -332,13 +398,11 @@ export function AiUserMessage({ message, workspacePath, userMessageIndex, revert
     if (message.sourceSessionId && message.sourceLabel === EVENT_LABELS.turn_end) {
       return <CompletionTag message={message} onRestoreSession={onRestoreSession} />
     }
-    return (
-      <div className={`ai-tab__message w-full ${CONTENT_MAX_W} mx-auto flex items-center justify-center gap-1.5 py-1 text-xs text-ide-text-muted animate-fade-in`} title={cleanedContent}>
-        <SourceIcon size={11} className="shrink-0 opacity-80" />
-        <span className="font-medium">{t(message.sourceLabel || 'Automation')}</span>
-        {sourceDetail && <span className="truncate max-w-[240px]">· {sourceDetail}</span>}
-      </div>
-    )
+    return <EventTag message={message} icon={SourceIcon} />
+  }
+
+  if (message.sourceKind === 'batch') {
+    return <EventTag message={message} icon={SourceIcon} />
   }
 
   return (
@@ -357,7 +421,7 @@ export function AiUserMessage({ message, workspacePath, userMessageIndex, revert
           </div>
         )}
         <div className={`ai-tab__user-bubble max-w-full px-4 py-2.5 rounded-2xl text-ide-text whitespace-pre-wrap break-words${isAuto ? ' ai-tab__user-bubble--automation' : ''}`}>
-          <UserMessageContent content={cleanedContent} workspacePath={workspacePath} collapseLong={!isAuto} />
+          <UserMessageContent content={cleanedContent} workspacePath={workspacePath} />
         </div>
 
         {showPopover && showRevert && !isBusy && (

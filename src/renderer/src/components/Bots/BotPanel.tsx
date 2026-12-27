@@ -6,6 +6,7 @@ import { useSelectedGraphArtifact } from '../../bots/graphArtifactStore'
 import { useBotWaits } from '../../botAutomation'
 import { useI18n } from '../../i18n'
 import { AppearanceBotPanel } from './AppearanceBotPanel'
+import { AlchemyBotPanel } from './AlchemyBotPanel'
 import { BotAutomationPanel } from './BotAutomationPanel'
 import { BrowserPlaybookPanel } from './BrowserPlaybookPanel'
 import { CodeGraphBotPanel } from './CodeGraphBotPanel'
@@ -19,11 +20,12 @@ function kindLabel(bot: Bot, t: (k: string) => string): string {
   if (bot.kind === 'codegraph') return t('Graph')
   if (bot.kind === 'browser') return t('Playbooks')
   if (bot.kind === 'trpg') return t('Table')
+  if (bot.kind === 'alchemy') return t('Lab')
   return t('Settings')
 }
 
 function defaultTab(bot: Bot): 'automation' | 'panel' {
-  return bot.kind === 'browser' || bot.kind === 'trpg' ? 'panel' : 'automation'
+  return bot.kind === 'browser' || bot.kind === 'trpg' || bot.kind === 'alchemy' ? 'panel' : 'automation'
 }
 
 const tabMemory = new Map<string, 'automation' | 'panel'>()
@@ -97,6 +99,8 @@ export function BotPanel({ bot, sessions, agentStatus, fallbackCwd, onOpenSessio
           <CodeGraphBotPanel bot={bot} fallbackCwd={fallbackCwd} onOpenFile={onOpenFile} />
         ) : bot.kind === 'trpg' ? (
           <TrpgBotPanel bot={bot} />
+        ) : bot.kind === 'alchemy' ? (
+          <AlchemyBotPanel bot={bot} agentStatus={agentStatus} onOpenSession={onOpenSession} onOpenFile={onOpenFile} />
         ) : (
           <CustomBotPanel bot={bot} onEdit={onEdit} onRestart={onRestart} />
         )}

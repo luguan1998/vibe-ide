@@ -21,6 +21,7 @@ import { writeBotConfig, removeBotConfig, registerBotReplyHandler } from './bot-
 import { ensureBotMemoryFile, getBotHistoryRecordFile, listBotHistoryDays, getBotHistoryDay, searchBotMemory, pruneBotHistory } from './bot-memory'
 import { loadBrowserPlaybooks, saveBrowserPlaybook, deleteBrowserPlaybook } from './browser-playbooks'
 import { registerTrpgHandlers } from './bot-trpg'
+import { registerAlchemyHandlers } from './bot-alchemy'
 import { buildSnippetsResult, toggleSnippet, notifySnippetsChanged, listBotAvatars } from './snippets'
 import { registerPiHistoryHandlers, registerPiConfigHandlers, resolvePiAgentDir } from './pi'
 import { registerGitHandlers } from './git'
@@ -375,6 +376,7 @@ app.whenReady().then(() => {
   ipcMain.handle(IPC_CHANNELS.BOT_PLAYBOOKS_SAVE, async (_event, botId: string, input: any) => (await saveBrowserPlaybook(botId, input)).playbooks)
   ipcMain.handle(IPC_CHANNELS.BOT_PLAYBOOKS_DELETE, (_event, botId: string, id: string) => deleteBrowserPlaybook(botId, id))
   registerTrpgHandlers()
+  registerAlchemyHandlers()
 
   // ── Pet (codex-style webp sprite sheet) — 目录策略同 snippets ──
   // 导入方式：把 .webp/.png 扔进 pets/（平铺）即成宠物（按图像尺寸推导网格）；

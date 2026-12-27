@@ -32,17 +32,16 @@ function LongTextBlock({ text, expanded, onToggle }: { text: string; expanded: b
   )
 }
 
-export function UserMessageContent({ content, workspacePath, collapseLong = true }: {
+export function UserMessageContent({ content, workspacePath }: {
   content: string
   workspacePath: string | null
-  collapseLong?: boolean
 }) {
   const tokens = useMemo(() => parseImageTokens(content, workspacePath), [content, workspacePath])
   const [failed, setFailed] = useState<Record<string, boolean>>({})
   const [expanded, setExpanded] = useState(false)
   const activeTokens = useMemo(() => tokens.filter(tok => !failed[tok.key]), [tokens, failed])
   const text = useMemo(() => stripImageTokens(content, activeTokens), [content, activeTokens])
-  const long = collapseLong && isLongText(text)
+  const long = isLongText(text)
   if (activeTokens.length === 0 && !long) return <>{content}</>
   return (
     <div className="ai-tab__user-content flex min-w-0 flex-col gap-2">

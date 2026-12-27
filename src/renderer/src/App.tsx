@@ -254,6 +254,9 @@ declare global {
         trpgState: (botId: string) => Promise<import('@shared/types').TrpgSnapshot>
         onTrpgChanged: (callback: (botId: string) => void) => any
         removeTrpgChangedListener: (handler?: any) => void
+        alchemyState: (botId: string) => Promise<import('@shared/types').AlchemySnapshot>
+        onAlchemyChanged: (callback: (botId: string) => void) => any
+        removeAlchemyChangedListener: (handler?: any) => void
         playbooks: (botId: string) => Promise<import('@shared/types').BrowserPlaybook[]>
         savePlaybook: (botId: string, input: import('@shared/types').BrowserPlaybookInput) => Promise<import('@shared/types').BrowserPlaybook[]>
         deletePlaybook: (botId: string, id: string) => Promise<import('@shared/types').BrowserPlaybook[]>

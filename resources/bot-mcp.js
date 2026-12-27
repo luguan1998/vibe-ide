@@ -155,6 +155,49 @@ const TRPG_TOOLS = [
   },
 ]
 
+const ALCHEMY_TOOLS = [
+  {
+    name: 'lab_init',
+    description: 'Create a new alchemy lab for one quantifiable goal in a git repository (replaces any previous lab and its ledger). Only call after the user approved the metric command, verify command, target and budget in the chat. metric.command is a non-interactive command run by the engine inside the worker worktree (never in the main checkout); metric.regex must match its output, first capture group is the number; direction "min" (lower is better) or "max"; verifyCommand is the project\'s test/typecheck command whose exit code gates every keep; target stops the lab when reached; maxRounds is the round budget (default 20).',
+    inputSchema: S({
+      title: { type: 'string' },
+      cwd: { type: 'string', description: 'repository root to optimize' },
+      metric: S({
+        command: { type: 'string' },
+        regex: { type: 'string' },
+        direction: { type: 'string', enum: ['min', 'max'] },
+        unit: { type: 'string' },
+      }, ['command', 'regex', 'direction']),
+      verifyCommand: { type: 'string' },
+      target: { type: 'number' },
+      maxRounds: { type: 'integer', minimum: 1, maximum: 200 },
+    }, ['title', 'cwd', 'metric']),
+  },
+  {
+    name: 'lab_status',
+    description: 'Read the current lab: spec, status, baseline, best and every round (hypothesis, value, delta, verdict, error). Call it before proposing the next hypothesis and to avoid repeating discarded directions. Result includes `now`.',
+    inputSchema: S({}),
+  },
+  {
+    name: 'lab_measure',
+    description: 'Let the engine measure and judge a round in the worker worktree. The first call (no baseline yet) records the baseline on the clean worktree. For every later call pass the one-line hypothesis of the change the worker just finished: the engine runs verifyCommand then metric.command, parses the number, keeps (commits to the worktree branch) or discards (reverts the worktree), and returns the authoritative verdict, value and delta. Never compute or invent scores yourself.',
+    inputSchema: S({
+      sessionId: { type: 'string', description: 'worker session created with create_session worktree:true' },
+      hypothesis: { type: 'string' },
+    }),
+  },
+  {
+    name: 'lab_stop',
+    description: 'Stop the current lab loop (status becomes stopped). Does not close the worker session.',
+    inputSchema: S({ reason: { type: 'string' } }),
+  },
+]
+
+const ALCHEMY_ORCH_TOOLS = DISPATCH_TOOLS.filter(t => [
+  'list_sessions', 'read_session', 'create_session', 'send_to_session',
+  'interrupt_session', 'watch_sessions', 'unwatch_sessions',
+].includes(t.name))
+
 const MEMORY_TOOLS = [
   { name: 'memory_search', description: 'Search this bot\'s daily conversation archive (lossless journal of every past user/assistant message) with BM25 keyword full-text search. Use it to recall details not in the current context before saying you do not know. Returns { now, results }; results holds matching messages with date, role, score, snippet and archive file path (Read that path for full context).', inputSchema: S({ query: { type: 'string' }, k: { type: 'integer', minimum: 1, maximum: 20 } }, ['query']) },
   { name: 'memory_recent', description: 'Read this bot\'s most recent journal messages from the last N days (default 3, max 14). Returns { now, messages }.', inputSchema: S({ days: { type: 'integer', minimum: 1, maximum: 14 } }) },
@@ -171,7 +214,9 @@ const TOOLS = [
         ? BROWSER_TOOLS
         : KIND === 'trpg'
           ? TRPG_TOOLS
-          : []),
+          : KIND === 'alchemy'
+            ? [...ALCHEMY_TOOLS, ...ALCHEMY_ORCH_TOOLS]
+            : []),
 ]
 
 let sock = null

@@ -70,7 +70,7 @@ function normalize(list: any): Bot[] {
   const out: Bot[] = []
   for (const raw of list) {
     if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string') continue
-    if (raw.kind !== 'dispatch' && raw.kind !== 'appearance' && raw.kind !== 'codegraph' && raw.kind !== 'browser' && raw.kind !== 'trpg' && raw.kind !== 'custom') continue
+    if (raw.kind !== 'dispatch' && raw.kind !== 'appearance' && raw.kind !== 'codegraph' && raw.kind !== 'browser' && raw.kind !== 'trpg' && raw.kind !== 'alchemy' && raw.kind !== 'custom') continue
     const kind: BotKind = raw.kind
     const soul = typeof raw.soul === 'string' ? raw.soul : defaultSoul(kind)
     out.push({

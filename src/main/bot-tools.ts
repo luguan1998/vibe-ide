@@ -14,6 +14,7 @@ import { readTerminalTail, writeTerminalSession } from './pty'
 import { callRenderer } from './bot-control'
 import { getBotEvents } from './bot-events'
 import { appendTrpgChronicle, applyTrpgDelta, getTrpgSnapshot, initTrpgWorld, rollTrpgDice, tickTrpgWorld } from './bot-trpg'
+import { getAlchemySnapshot, initAlchemyLab, measureAlchemy, stopAlchemyLab } from './bot-alchemy'
 import { localTimeInfo } from '../shared/localTime'
 import {
   buildSnippetsResult, writeSnippet, toggleSnippet, deleteSnippet,
@@ -27,6 +28,11 @@ const text = (value: any): ToolResult => ({
   isError: false,
 })
 const fail = (message: string): ToolResult => ({ content: [{ type: 'text', text: message }], isError: true })
+
+const ALCHEMY_ORCH_TOOLS = new Set([
+  'list_sessions', 'read_session', 'create_session', 'send_to_session',
+  'interrupt_session', 'watch_sessions', 'unwatch_sessions',
+])
 
 let pipeName = ''
 let token = ''
@@ -343,8 +349,32 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
         return fail(`unknown tool: ${name}`)
     }
   }
-  if (kind !== 'dispatch') {
+  if (kind === 'alchemy') {
+    switch (name) {
+      case 'lab_init':
+        if (!botId) return fail('bot id is missing')
+        return text(await initAlchemyLab(botId, args || {}))
+      case 'lab_status': {
+        if (!botId) return fail('bot id is missing')
+        const snap = await getAlchemySnapshot(botId)
+        const lab = snap.lab
+          ? { ...snap.lab, rounds: snap.lab.rounds.map(r => ({ ...r, outputTail: undefined })) }
+          : null
+        return text({ now: localTimeInfo(), lab, tsvPath: snap.tsvPath })
+      }
+      case 'lab_measure':
+        if (!botId) return fail('bot id is missing')
+        return text(await measureAlchemy(botId, args || {}))
+      case 'lab_stop':
+        if (!botId) return fail('bot id is missing')
+        return text(await stopAlchemyLab(botId, args?.reason))
+    }
+  }
+  if (kind !== 'dispatch' && kind !== 'alchemy') {
     return fail(`tool ${name} is not available for ${kind} bots`)
+  }
+  if (kind === 'alchemy' && !ALCHEMY_ORCH_TOOLS.has(name)) {
+    return fail(`tool ${name} is not available for alchemy bots`)
   }
   switch (name) {
     case 'list_sessions': {

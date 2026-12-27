@@ -13,6 +13,7 @@ const ROLE_DISALLOWED_TOOLS: Partial<Record<BotKind, string[]>> = {
   codegraph: ['Edit', 'Write', 'NotebookEdit'],
   browser: ['WebFetch', 'WebSearch'],
   trpg: ['Edit', 'Write', 'NotebookEdit', 'Glob', 'Grep'],
+  alchemy: ['Edit', 'Write', 'NotebookEdit'],
 }
 
 export function botDisallowedTools(kind?: BotKind): string[] {

@@ -239,6 +239,8 @@ export const IPC_CHANNELS = {
   BOT_PLAYBOOKS_CHANGED: 'bot:playbooksChanged', // push: playbooks of a bot changed
   BOT_TRPG_STATE: 'bot:trpgState',         // invoke: TRPG world snapshot for a bot
   BOT_TRPG_CHANGED: 'bot:trpgChanged',     // push: TRPG state of a bot changed
+  BOT_ALCHEMY_STATE: 'bot:alchemyState',   // invoke: alchemy lab snapshot for a bot
+  BOT_ALCHEMY_CHANGED: 'bot:alchemyChanged', // push: alchemy lab of a bot changed
   BOT_LATEST_REPLY: 'bot:latestReply',     // invoke: latest assistant reply of a live session
 
   // App
@@ -805,6 +807,54 @@ export interface TrpgSnapshot {
   chronicle: TrpgChronicleEntry[]
 }
 
+export interface AlchemyMetric {
+  command: string
+  regex: string
+  direction: 'min' | 'max'
+  unit?: string
+}
+
+export type AlchemyVerdict = 'baseline' | 'keep' | 'discard' | 'error'
+
+export interface AlchemyRound {
+  n: number
+  ts: number
+  hypothesis: string
+  value?: number
+  delta?: number
+  verifyOk?: boolean
+  verdict: AlchemyVerdict
+  files?: number
+  additions?: number
+  deletions?: number
+  commit?: string
+  durationMs?: number
+  outputTail?: string
+  error?: string
+}
+
+export interface AlchemyLab {
+  title: string
+  cwd: string
+  metric: AlchemyMetric
+  verifyCommand?: string
+  target?: number
+  maxRounds: number
+  status: 'running' | 'done' | 'stopped'
+  sessionId?: string
+  worktreePath?: string
+  baseline?: number
+  best?: number
+  createdAt: number
+  updatedAt: number
+  rounds: AlchemyRound[]
+}
+
+export interface AlchemySnapshot {
+  lab: AlchemyLab | null
+  tsvPath: string
+}
+
 export interface CommitOptions {
   message: string
   files?: string[]
@@ -1221,7 +1271,7 @@ export interface AiSessionState {
 
 export type AiPermissionMode = 'plan' | 'acceptEdits' | 'bypassPermissions'
 
-export type BotKind = 'dispatch' | 'appearance' | 'codegraph' | 'browser' | 'trpg' | 'custom'
+export type BotKind = 'dispatch' | 'appearance' | 'codegraph' | 'browser' | 'trpg' | 'alchemy' | 'custom'
 
 export interface AiBotCreateOptions {
   id: string
