@@ -17,6 +17,7 @@ import { emitBotEvent } from './bot-events'
 import { cleanText } from './ai-text'
 import { botHistoryFile, botMemoryDir, botMemoryFile, botMemoryInstruction, ingestBotHistory, ingestBotTranscript, recordBotTranscript, renderMemoryBlock } from './bot-memory'
 import { loadBrowserPlaybooks, renderBrowserPlaybookIndex } from './browser-playbooks'
+import { botDisallowedTools } from './bot-tools-policy'
 import { guiToolKind } from '../shared/guiTools'
 import type { AiBackend, AiCreateOptions, AiToolUse, AiToolResult, AiMessage, AiSendPayload, AiPermissionResponsePayload, AiPermissionMode, AiSetPermissionModePayload, AiSetModelPayload, AiSideQuestionPayload, AiSetContextWindowPayload, AiSlashCommand, UserTurn, AiReply, AiSessionSummary, BotKind } from '../shared/types'
 
@@ -337,7 +338,7 @@ function buildClaudeArgs(opts: {
   if (opts.bot) {
     args.push('--append-system-prompt-file', opts.bot.soulPath)
     if (opts.bot.memoryDir) args.push('--add-dir', opts.bot.memoryDir)
-    if (opts.bot.kind === 'dispatch') args.push('--disallowedTools', 'Task,Agent,TaskCreate,TaskGet,TaskUpdate,TaskList,TaskStop,SendMessage,ListAgents,Workflow')
+    args.push('--disallowedTools', botDisallowedTools(opts.bot.kind).join(','))
   } else {
     args.push('--append-system-prompt', [
       platformPrompt(opts.cwd),
