@@ -59,8 +59,8 @@ html, body, #root {
 
 /* Custom scrollbar */
 ::-webkit-scrollbar {
-  width: 14px;
-  height: 14px;
+  width: 9px;
+  height: 9px;
 }
 
 /* track transparent: gutter 透出容器自身底色，避免双色主题（如 Monkey King 黄底绿栏）在无滚动条时残留竖线 */
@@ -79,14 +79,6 @@ html, body, #root {
 
 ::-webkit-scrollbar-corner {
   background: transparent;
-}
-
-/* #root 内容 / 挂 body 的 vibe portal（如外观菜单）用更窄的滚动条。
-   track/thumb/corner 的无前缀规则即 *::-webkit-scrollbar-*，已覆盖全部元素，无需带前缀再钉一遍 */
-#root ::-webkit-scrollbar,
-.vibe-ui ::-webkit-scrollbar {
-  width: 9px;
-  height: 14px;
 }
 
 /* Selection highlight */
