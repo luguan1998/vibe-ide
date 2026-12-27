@@ -11,6 +11,7 @@ const ROLE_DISALLOWED_TOOLS: Partial<Record<BotKind, string[]>> = {
   dispatch: ['Edit', 'Write', 'NotebookEdit'],
   appearance: ['Edit', 'Write', 'NotebookEdit'],
   codegraph: ['Edit', 'Write', 'NotebookEdit'],
+  browser: ['WebFetch', 'WebSearch'],
   trpg: ['Edit', 'Write', 'NotebookEdit', 'Glob', 'Grep'],
 }
 
