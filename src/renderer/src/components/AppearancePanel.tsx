@@ -3,7 +3,6 @@ import { SnippetInfo, SnippetsLoadResult, PetManifest, PetListResult, LSP_SERVER
 import { useTheme } from '../themes'
 import { useI18n } from '../i18n'
 import { FolderOpen, RefreshCw, RotateCcw, Palette, PanelLeft, Code, PanelRightClose, SlidersHorizontal, SwatchBook, HelpCircle, PawPrint, Trash2, Mic } from 'lucide-react'
-import { getShortcuts, displayLabel } from '../shortcuts'
 import { syncTitleBarOverlay } from '../utils/titlebarSync'
 import { ModalOverlay } from './ModalOverlay'
 import { DEFAULT_SESSION_EMOJIS, type DefaultSessionIcon } from '../sessionRestore'
@@ -268,10 +267,15 @@ const AppearancePanel = function AppearancePanel({
   const saveVoiceRoot = useCallback(() => {
     window.api.voice.setModelRoot(voiceRootDraft).then(applyVoiceRootResult).catch(() => {})
   }, [voiceRootDraft, applyVoiceRootResult])
+  const commitVoiceRoot = useCallback(() => {
+    if (voiceRootDraft.trim() === (voiceInfo?.modelRoot ?? '')) return
+    saveVoiceRoot()
+  }, [voiceRootDraft, voiceInfo?.modelRoot, saveVoiceRoot])
   const chooseVoiceRoot = useCallback(() => {
     window.api.voice.chooseModelRoot().then(applyVoiceRootResult).catch(() => {})
   }, [applyVoiceRootResult])
   const [voiceBusy, setVoiceBusy] = useState(false)
+  const [voiceHelpOpen, setVoiceHelpOpen] = useState(false)
   const toggleVoiceServer = useCallback(() => {
     if (voiceBusy) return
     setVoiceBusy(true)
@@ -752,108 +756,86 @@ const AppearancePanel = function AppearancePanel({
             )}
 
             {activeCategory === 'voice' && (
-              <div className="p-4 flex flex-col gap-3">
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2 px-1">
-                    <span className="text-sm text-ide-text shrink-0">{t('Model')}</span>
-                    <select
-                      value={voiceInfo?.selectedModel ?? ''}
-                      onChange={(e) => selectVoiceModel(e.target.value)}
-                      disabled={!voiceInfo?.models.length}
-                      className="min-w-0 flex-1 px-1 py-0.5 text-xs text-ide-text bg-ide-hover border border-ide-border rounded focus:outline-none focus:border-ide-accent disabled:opacity-50"
-                    >
-                      {!voiceInfo?.models.length && <option value="">{t('No models found')}</option>}
-                      {voiceInfo?.models.map(m => <option key={m.name} value={m.name}>{m.name} · {m.kind}</option>)}
-                    </select>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => { void window.api.voice.openModelDir().then(() => loadVoiceInfo(true)) }}
-                      className="flex-1 px-3 py-1.5 text-sm flex items-center gap-2 text-ide-text hover:bg-ide-hover rounded transition-colors"
-                    >
-                      <FolderOpen className="size-3.5" />
-                      <span>{t('Open Model Folder')}</span>
-                    </button>
-                    <button
-                      onClick={() => loadVoiceInfo(true)}
-                      title={t('Refresh')}
-                      className="shrink-0 px-2 py-1.5 text-ide-text-muted hover:bg-ide-hover hover:text-ide-text rounded transition-colors"
-                    >
-                      <RefreshCw className="size-3.5" />
-                    </button>
-                  </div>
-                  <div className="flex flex-col gap-1.5 px-1">
-                    <p className="text-[12px] text-ide-text-muted">{t('Each model goes in its own subfolder directly under the model root (the path below):')}</p>
-                    <pre className="px-2 py-1.5 rounded bg-ide-hover text-[11px] leading-[1.55] font-mono text-ide-text-muted overflow-x-auto select-text">{`models/                ${t('model root (the path below)')}
-├─ x-asr-zh-en/        ${t('one folder per model')}
-│  ├─ tokens.txt
-│  ├─ encoder-*.onnx
-│  ├─ decoder-*.onnx
-│  └─ joiner-*.onnx
-└─ sense-voice/        ${t('folder or model name must contain "sense"')}
-   ├─ tokens.txt
-   └─ model*.onnx`}</pre>
-                    <p className="text-[11px] text-ide-warning">{t('Do not pick the model folder itself as the root, do not scatter files in the root, and move files up if extracting created an extra nested folder.')}</p>
-                  </div>
-                  <div className="flex items-center gap-1.5 px-1">
-                    <input
-                      value={voiceRootDraft}
-                      onChange={(e) => { setVoiceRootDraft(e.target.value); setVoiceRootError(null) }}
-                      onKeyDown={(e) => { if (e.key === 'Enter') saveVoiceRoot() }}
-                      placeholder={t('Model folder path')}
-                      spellCheck={false}
-                      className="min-w-0 flex-1 px-2 py-1 text-[11px] font-mono text-ide-text bg-ide-hover border border-ide-border rounded focus:outline-none focus:border-ide-accent"
-                    />
-                    <button
-                      onClick={chooseVoiceRoot}
-                      title={t('Choose Folder')}
-                      className="shrink-0 px-2 py-1 text-ide-text-muted hover:bg-ide-hover hover:text-ide-text rounded transition-colors"
-                    >
-                      <FolderOpen className="size-3.5" />
-                    </button>
-                    <button
-                      onClick={saveVoiceRoot}
-                      className="shrink-0 px-2.5 py-1 text-[11px] bg-ide-accent hover:bg-ide-accent-hover text-white rounded transition-colors"
-                    >
-                      {t('Save')}
-                    </button>
-                  </div>
-                  {voiceRootError && <p className="text-[11px] text-ide-danger px-1">{t(voiceRootError)}</p>}
+              <div className="p-4 flex flex-col">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-xs font-semibold text-ide-text-muted uppercase tracking-wide">{t('Model')}</span>
+                  <div className="flex-1 border-t border-ide-border/60" />
                 </div>
-                <div className="border-t border-ide-border" />
-                <div className="flex flex-col gap-1.5 px-1 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-1.5 h-1.5 rounded-full ${voiceInfo?.modelFound && voiceInfo?.binaryFound ? 'bg-ide-success' : 'bg-ide-warning'}`} />
-                    <span className="text-ide-text">{voiceInfo?.modelFound && voiceInfo?.binaryFound ? t('Ready') : t('Setup required')}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-ide-text-muted">{t('Model')}</span>
-                    <span className={voiceInfo?.modelFound ? 'text-ide-success' : 'text-ide-warning'}>{voiceInfo?.modelFound ? t('Found') : t('Missing')}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-ide-text-muted">{t('Engine binary')}</span>
-                    <span className={voiceInfo?.binaryFound ? 'text-ide-success' : 'text-ide-warning'}>{voiceInfo?.binaryFound ? t('Found') : t('Missing')}</span>
-                  </div>
-                  {voiceInfo?.running && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-ide-text-muted">{t('Sidecar')}</span>
-                      <span className="text-ide-success">{t('Running')}</span>
-                    </div>
-                  )}
+                <select
+                  value={voiceInfo?.selectedModel ?? ''}
+                  onChange={(e) => selectVoiceModel(e.target.value)}
+                  disabled={!voiceInfo?.models.length}
+                  className="w-full px-1.5 py-1 text-xs text-ide-text bg-ide-hover border border-ide-border rounded focus:outline-none focus:border-ide-accent disabled:opacity-50"
+                >
+                  {!voiceInfo?.models.length && <option value="">{t('No models found')}</option>}
+                  {voiceInfo?.models.map(m => <option key={m.name} value={m.name}>{m.name} · {m.kind}</option>)}
+                </select>
+
+                <div className="flex items-center gap-1.5 mt-3 mb-1">
+                  <span className="text-xs font-semibold text-ide-text-muted uppercase tracking-wide">{t('Model Folder')}</span>
+                  <div className="flex-1 border-t border-ide-border/60" />
                   <button
-                    onClick={toggleVoiceServer}
-                    disabled={!voiceInfo?.modelFound || voiceBusy}
-                    className={`mt-1 self-start px-3 py-1 rounded text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${voiceInfo?.running ? 'bg-ide-hover text-ide-text hover:bg-ide-border' : 'bg-ide-accent hover:bg-ide-accent-hover text-white'}`}
+                    onClick={() => setVoiceHelpOpen(v => !v)}
+                    className={`shrink-0 inline-flex items-center gap-1 text-[11px] transition-colors ${voiceHelpOpen ? 'text-ide-accent' : 'text-ide-text-muted hover:text-ide-accent'}`}
                   >
-                    {voiceBusy ? t('Starting...') : voiceInfo?.running ? t('Unload Engine') : t('Load Engine')}
+                    <HelpCircle className="size-3" />
+                    {t('Setup guide')}
                   </button>
-                  <p className="text-[11px] text-ide-text-muted">{t('Loading the engine only preloads the model for faster voice input; hold the shortcut to start recording.')}</p>
-                  {voiceInfo?.error && <p className="text-[11px] text-ide-danger font-mono break-all select-text">{voiceInfo.error}</p>}
                 </div>
-                <div className="border-t border-ide-border" />
-                <p className="text-[12px] text-ide-text-muted px-1">
-                  {t('Hold {key} anywhere to talk; release to finish, text is inserted at the cursor.').replace('{key}', displayLabel(getShortcuts()['voice.input'] ?? 'Ctrl+Space'))}
-                </p>
+                {voiceHelpOpen && (
+                  <div className="mb-2 flex flex-col gap-1.5">
+                    <pre className="px-2 py-1.5 rounded bg-ide-hover text-[11px] leading-[1.55] font-mono text-ide-text-muted overflow-x-auto select-text"><span className="text-ide-accent font-semibold">models\</span>{'              '}{t('the model folder picked in the box below')}{'\n'}
+{'└─ my-model\\         '}{t('one model per subfolder (any name)')}{'\n'}
+{'   ├─ tokens.txt\n   ├─ encoder-*.onnx\n   ├─ decoder-*.onnx\n   └─ joiner-*.onnx'}</pre>
+                    <p className="text-[11px] text-ide-text-muted leading-relaxed">{t('Place models as shown above.')}</p>
+                    <p className="text-[11px] text-ide-text-muted">
+                      {t('Recommended model:')} X-ASR zh-en ·{' '}
+                      <a
+                        href="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03.tar.bz2"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-ide-accent hover:underline"
+                      >{t('Click to download')}</a>
+                    </p>
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <input
+                    value={voiceRootDraft}
+                    onChange={(e) => { setVoiceRootDraft(e.target.value); setVoiceRootError(null) }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') saveVoiceRoot() }}
+                    onBlur={commitVoiceRoot}
+                    placeholder={t('Model folder path')}
+                    spellCheck={false}
+                    className="min-w-0 flex-1 px-2 py-1 text-[11px] font-mono text-ide-text bg-ide-hover border border-ide-border rounded focus:outline-none focus:border-ide-accent"
+                  />
+                  <button
+                    onClick={() => { void window.api.voice.openModelDir().then(() => loadVoiceInfo(true)) }}
+                    className="shrink-0 px-2 py-1 text-xs bg-ide-hover border border-ide-border text-ide-text-muted hover:text-ide-text rounded transition-colors"
+                  >
+                    {t('Open')}
+                  </button>
+                  <button
+                    onClick={chooseVoiceRoot}
+                    className="shrink-0 px-2 py-1 text-xs bg-ide-hover border border-ide-border text-ide-text-muted hover:text-ide-text rounded transition-colors"
+                  >
+                    {t('Change')}
+                  </button>
+                </div>
+                {voiceRootError && <p className="mt-1.5 text-[12px] text-ide-danger">{t(voiceRootError)}</p>}
+
+                <div className="flex items-center gap-2 mt-3 mb-1">
+                  <span className="text-xs font-semibold text-ide-text-muted uppercase tracking-wide">{t('Engine')}</span>
+                  <div className="flex-1 border-t border-ide-border/60" />
+                </div>
+                <button
+                  onClick={toggleVoiceServer}
+                  disabled={!voiceInfo?.modelFound || voiceBusy}
+                  className={`self-start px-3 py-1 rounded text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${voiceInfo?.running ? 'bg-ide-hover text-ide-text hover:bg-ide-border' : 'bg-ide-accent hover:bg-ide-accent-hover text-white'}`}
+                >
+                  {voiceBusy ? t('Starting...') : voiceInfo?.running ? t('Unload Engine') : t('Load Engine')}
+                </button>
+                {voiceInfo?.error && <p className="mt-1.5 text-[12px] text-ide-danger font-mono break-all select-text">{voiceInfo.error}</p>}
               </div>
             )}
 
