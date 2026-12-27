@@ -152,6 +152,14 @@ body .ai-tab__input-pill textarea::placeholder {
   color: rgb(var(--ide-text-muted)) !important;
 }
 
+/* Live 过程区上下淡出：默认铺实色 ide-bg，在透底图上像一道黑影；改成跟面板同透明度的淡出 */
+body .ai-tab__live-fade::before {
+  background: linear-gradient(to bottom, rgb(var(--ide-bg) / var(--app-bg-center-alpha)), rgb(var(--ide-bg) / 0));
+}
+body .ai-tab__live-fade::after {
+  background: linear-gradient(to top, rgb(var(--ide-bg) / var(--app-bg-center-alpha)), rgb(var(--ide-bg) / 0));
+}
+
 /* ── AI 输入框：宣纸笺 ─────────────────────── */
 
 /* 纸面：主题实底上叠纸纹，圆角收小成信笺 */
