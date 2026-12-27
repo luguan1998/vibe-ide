@@ -143,11 +143,15 @@ body::before {
   border-bottom: none !important;
   background-image: none !important;
 }
-/* 中轴花饰：下压到分界线上，下缘探出标题栏、盖住中栏顶边 */
+/* 中轴花饰：下压到分界线上，下缘探出标题栏、盖住中栏顶边；按中间栏居中（右栏开关不影响） */
+.center-panel {
+  anchor-name: --sk-center !important;
+}
 .titlebar-drag::before {
   content: '' !important;
-  position: absolute !important;
-  left: 50% !important;
+  position: fixed !important;
+  position-anchor: --sk-center !important;
+  left: anchor(center, 50%) !important;
   top: 15px !important;
   width: 260px !important;
   height: 35px !important;
