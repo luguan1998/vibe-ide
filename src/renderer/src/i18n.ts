@@ -31,6 +31,7 @@ const EN_MAP: Record<string, string> = {
 
 const ZH_MAP: Record<string, string> = {
   // SessionPanel
+  'Show More': '显示更多',
   'running': '正在运行',
   'Settings': '设置',
   'Theme': '主题',

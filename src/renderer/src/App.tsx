@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { loadSessionWorkspace, saveSessionWorkspace, resolveDefaultIcon, defaultSessionName, sessionGroupKey, isDefaultSessionName, isSshSession, type Session, type SessionTab } from './sessionRestore'
 import { hasSchedTask } from './schedStore'
 import type { SessionMode } from './components/DirectoryPicker'
-import SessionPanel, { type SessionPanelHandle } from './components/SessionPanel'
+import SessionPanel, { GROUP_TIDY_LIMIT, type SessionPanelHandle } from './components/SessionPanel'
 import RightPanel from './components/RightPanel'
 import DiffViewer, { type CallGraphRequest } from './components/DiffViewer'
 import { FileTabsView } from './components/FileTabsView'
@@ -3256,12 +3256,21 @@ export default function App() {
       return ordered.flatMap(k => grouped.get(k)!)
     })
     cwdStore.setGroupOrder(nextOrder)
-    if (idSet.size === 0) return
-    setActiveSessionId(prev => {
-      if (!prev || !idSet.has(prev)) return prev
-      const rest = all.filter(s => !idSet.has(s.id))
-      return rest.length > 0 ? rest[0].id : null
-    })
+    const counts = new Map<string, number>()
+    for (const s of all) {
+      if (idSet.has(s.id) || isSshSession(s)) continue
+      const key = sessionGroupKey(s)
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    const limited = [...counts.entries()].filter(([, n]) => n > GROUP_TIDY_LIMIT).map(([k]) => k)
+    if (idSet.size !== 0) {
+      setActiveSessionId(prev => {
+        if (!prev || !idSet.has(prev)) return prev
+        const rest = all.filter(s => !idSet.has(s.id))
+        return rest.length > 0 ? rest[0].id : null
+      })
+    }
+    return limited
   }, [closeSessionCore, effectiveGroupOrder, sessionActivityAt])
 
   const handleTidyOthers = useCallback((emptyCwds: string[]) => {

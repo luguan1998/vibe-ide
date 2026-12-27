@@ -79,6 +79,9 @@ const SESSION_ROW_OPTS = {
   minHeightClass: 'min-h-[44px]',
 }
 
+export const GROUP_SESSION_LIMIT = 5
+export const GROUP_TIDY_LIMIT = GROUP_SESSION_LIMIT + 1
+
 const renderModeIcon = (mode: SessionMode, cls = 'text-ide-text-muted') =>
   mode === 'term' ? (
     <ToolIcon category="command" className={cls} />
@@ -405,7 +408,7 @@ interface SessionPanelProps {
   onSetSessionEmoji?: (id: string, emoji?: string) => void
   onReorderGroup?: (fromGroupIndex: number, toGroupIndex: number) => void
   onReorderSessionInGroup?: (sessionId: string, targetSessionId: string, before: boolean) => void
-  onTidyAllSessions?: () => void
+  onTidyAllSessions?: () => Promise<string[]> | void
   onTidyOthers?: (emptyCwds: string[]) => void
   commandHistory?: Record<string, string[]>
   onRevealUserTurn?: (sessionId: string, turnIdx: number) => void
@@ -818,7 +821,9 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   const [cwdMascotColors, setCwdMascotColors] = useState<Record<string, string>>(() => loadCwdMascotColors())
   const [cwdAliases, setCwdAliases] = useState<Record<string, string>>(() => loadCwdAliases())
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => loadCollapsedGroups())
+  const [limitedGroups, setLimitedGroups] = useState<Set<string>>(new Set())
   const toggleGroupCollapsed = (cwd: string) => {
+    const collapsing = !collapsedGroups.has(cwd)
     setCollapsedGroups(prev => {
       const next = new Set(prev)
       if (next.has(cwd)) next.delete(cwd)
@@ -826,6 +831,14 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
       saveCollapsedGroups(next)
       return next
     })
+    if (!collapsing) {
+      setLimitedGroups(prev => {
+        if (!prev.has(cwd)) return prev
+        const next = new Set(prev)
+        next.delete(cwd)
+        return next
+      })
+    }
   }
   const [showAppearance, setShowAppearance] = useState(false)
   const [projectsCollapsed, setProjectsCollapsed] = useState(() => {
@@ -1170,6 +1183,15 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         if (!changed) return prev
         saveCollapsedGroups(next)
         return next
+      })
+      setLimitedGroups(prev => {
+        if (prev.size === 0) return prev
+        const next = new Set(prev)
+        let changed = false
+        for (const s of added) {
+          if (next.delete(sessionGroupKey(s))) changed = true
+        }
+        return changed ? next : prev
       })
     }
     if (didMountRef.current && addedAll.some(isSshSession)) {
@@ -1765,6 +1787,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
     const groupMenuAnchor = groupMenu?.cwd === group.cwd ? groupMenu : null
     const hasSessions = group.sessions.length > 0
     const groupCollapsed = hasSessions && collapsedGroups.has(group.cwd)
+    const visibleSessions = limitedGroups.has(group.cwd) ? group.sessions.slice(0, GROUP_SESSION_LIMIT) : group.sessions
     return (
       <div
         key={group.cwd}
@@ -1777,8 +1800,8 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
           e.preventDefault()
           e.stopPropagation()
           const rect = e.currentTarget.getBoundingClientRect()
-          const first = group.sessions[0]
-          const last = group.sessions[group.sessions.length - 1]
+          const first = visibleSessions[0]
+          const last = visibleSessions[visibleSessions.length - 1]
           // 拖到组头部区域 → 插到第一项前；其余空白 → 插到组尾；目标即被拖项时视为无效
           if (e.clientY < rect.top + 28) {
             if (first.id === dragSessionId) { setDropSessionId(null); return }
@@ -1991,9 +2014,26 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         {/* Sessions under this folder */}
         {!groupCollapsed && (
         <div>
-        {group.sessions.map((session) => {
+        {visibleSessions.map((session) => {
           return renderSessionItem(session, SESSION_ROW_OPTS)
         })}
+        {group.sessions.length > visibleSessions.length && (
+          <button
+            className="mt-0.5 w-full h-8 px-2 rounded-lg bg-ide-bg flex items-center gap-1.5 text-sm text-ide-text-muted hover:text-ide-text hover:bg-ide-hover/55 transition-colors"
+            onClick={() => setLimitedGroups(prev => {
+              if (!prev.has(group.cwd)) return prev
+              const next = new Set(prev)
+              next.delete(group.cwd)
+              return next
+            })}
+          >
+            <span className="shrink-0 w-3.5 h-3.5 flex items-center justify-center">
+              <ChevronDown size={14} />
+            </span>
+            <span>{t('Show More')}</span>
+            <span className="text-ide-text-muted/60">{group.sessions.length - visibleSessions.length}</span>
+          </button>
+        )}
         </div>
         )}
       </div>
@@ -2161,7 +2201,10 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
                 {t('New')}
               </button>
               <button
-                onClick={() => onTidyAllSessions?.()}
+                onClick={async () => {
+                  const limited = await onTidyAllSessions?.()
+                  setLimitedGroups(new Set(limited ?? []))
+                }}
                 className="flex-1 min-w-0 flex items-center justify-center gap-1.5 text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover border-l border-dashed border-ide-border transition-colors"
                 title={t('Sort by latest reply (newest first) and clean sessions still using default names')}
               >
