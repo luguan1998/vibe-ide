@@ -35,16 +35,16 @@ const WS = 'C:\\work\\proj'
 describe('long text detection', () => {
   it('short text is not long', () => {
     assert.equal(L.isLongText('hello'), false)
-    assert.equal(L.isLongText('1\n2\n3\n4\n5\n6\n7'), false)
-    assert.equal(L.isLongText('a'.repeat(399)), false)
+    assert.equal(L.isLongText('1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11'), false)
+    assert.equal(L.isLongText('a'.repeat(599)), false)
     assert.equal(L.isLongText(''), false)
     assert.equal(L.isLongText('   \n  '), false)
   })
 
   it('long text by chars or line count', () => {
-    assert.equal(L.isLongText('a'.repeat(400)), true)
-    assert.equal(L.isLongText('1\n2\n3\n4\n5\n6\n7\n8'), true)
-    assert.equal(L.isLongText('a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\nh'), true)
+    assert.equal(L.isLongText('a'.repeat(600)), true)
+    assert.equal(L.isLongText('1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12'), true)
+    assert.equal(L.isLongText('a\r\nb\r\nc\r\nd\r\ne\r\nf\r\ng\r\nh\r\ni\r\nj\r\nk\r\nl'), true)
   })
 
   it('countLines ignores leading/trailing blank lines', () => {
