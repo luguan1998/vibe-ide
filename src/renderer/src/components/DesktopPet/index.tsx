@@ -6,7 +6,6 @@ import { resolveStateName, type PetLogicalState, TRANSIENT_LOGICAL_STATES } from
 export type { PetLogicalState }
 import { loadKeypadItems } from '../keypadItems'
 import { Edit, Send, MessageSquareQuote, Plug, X, BookOpenText, Pin } from 'lucide-react'
-import { KeypadConfigModal } from '../KeypadConfigModal'
 import { ADD_ANNOTATION_EVENT, BTW_REPLY_EVENT, PET_OUTSIDE_CLICK_EVENT } from '../vibeEvents'
 import type { PetBubbleItem, PetBubbleSection } from './bubbleRegistry'
 import { getPetScale, getPetVisible, onPetPrefsChanged, getPetFrameRate, getPetLogicalFramesOverride, getPetLogicalStateOverride, getPetListenAi } from './petSettings'
@@ -20,6 +19,7 @@ const AI_REPLY_W = 320
 export interface PetWindowBridge {
   sendLine(text: string): void
   getInput(): Promise<string>
+  openKeypadConfig(): void
 }
 
 export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, sessions, aiConfigDir, bridge }: {
@@ -43,7 +43,6 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
   const [contextBtw, setContextBtw] = useState(false)
   const [contextPinned, setContextPinned] = useState(false)
   const [contextFocused, setContextFocused] = useState(false)
-  const [configOpen, setConfigOpen] = useState(false)
   const [draftCmd, setDraftCmd] = useState('')
   const [draftRefs, setDraftRefs] = useState<string[]>([])
   const activeKind = sessions.find(s => s.id === activeSessionId)?.kind
@@ -401,20 +400,19 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
   }, [popupOpen, contextOpen, aiBubbleOpen, closeBubbles])
 
   useLayoutEffect(() => {
-    if (!contextOpen && !configOpen && !aiBubbleOpen) return
+    if (!contextOpen && !aiBubbleOpen) return
     const handler = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
       e.stopImmediatePropagation()
-      if (configOpen) setConfigOpen(false)
-      else if (contextOpen) {
+      if (contextOpen) {
         setContextOpen(false)
         if (contextBtw) setPopupOpen(false)
       } else setAiBubbleOpen(false)
     }
     window.addEventListener('keydown', handler, true)
     return () => window.removeEventListener('keydown', handler, true)
-  }, [contextOpen, contextBtw, configOpen, aiBubbleOpen])
+  }, [contextOpen, contextBtw, aiBubbleOpen])
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -564,7 +562,7 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
             )}
             <button
               className="desktop-pet__context-gear"
-              onClick={() => { setConfigOpen(true); setPopupOpen(false); setContextOpen(false) }}
+              onClick={() => { setPopupOpen(false); setContextOpen(false); bridge.openKeypadConfig() }}
               title="配置速发键"
             >
               <Edit size={14} />
@@ -626,7 +624,6 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
           </div>
         </div>
       )}
-      <KeypadConfigModal open={configOpen} onClose={() => setConfigOpen(false)} />
     </div>
   )
 }

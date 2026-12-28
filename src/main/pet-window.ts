@@ -364,7 +364,14 @@ export function registerPetWindowHandlers(getMainWindow: () => BrowserWindow | n
   })
 
   ipcMain.on(IPC_CHANNELS.PETWIN_INTENT, (_event, intent) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC_CHANNELS.PETWIN_INTENT, intent)
+    const win = getMainWindow() ?? mainWindow
+    if (!win || win.isDestroyed()) return
+    if (intent?.type === 'openKeypadConfig') {
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+    }
+    win.webContents.send(IPC_CHANNELS.PETWIN_INTENT, intent)
   })
 
   ipcMain.on(IPC_CHANNELS.PETWIN_REPLY, (_event, payload) => {

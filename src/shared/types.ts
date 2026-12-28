@@ -479,7 +479,7 @@ export type PetWinEvent =
   | { type: 'outsideClick' }
   | { type: 'refreshCss' }
 
-export type PetWinIntentType = 'sendLine' | 'getInput'
+export type PetWinIntentType = 'sendLine' | 'getInput' | 'openKeypadConfig'
 
 export interface PetWinIntent {
   id: number

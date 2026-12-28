@@ -117,6 +117,9 @@ export function PetWindowRoot() {
         pendingIntents.current.set(id, resolve)
         window.api.petWin.sendIntent({ id, type: 'getInput' })
       })
+    },
+    openKeypadConfig() {
+      window.api.petWin.sendIntent({ id: nextIntentId.current++, type: 'openKeypadConfig' })
     }
   }), [])
 

@@ -20,6 +20,7 @@ import CallGraphOverlay from './components/CallGraphOverlay'
 import { getPetPrefs, onPetPrefsChanged } from './components/DesktopPet/petSettings'
 import SearchPanel from './components/SearchPanel'
 import { ModalOverlay } from './components/ModalOverlay'
+import { KeypadConfigModal } from './components/KeypadConfigModal'
 import { DirectoryPicker } from './components/DirectoryPicker'
 import QuickOpen from './components/QuickOpen'
 import HistoryView from './components/HistoryView'
@@ -585,6 +586,7 @@ export default function App() {
   const activeTabRef = useRef<FileTabState | null>(null); activeTabRef.current = activeTab
 
   const [quickOpenOpen, setQuickOpenOpen] = useState(false)
+  const [keypadConfigOpen, setKeypadConfigOpen] = useState(false)
   const quickOpenOpenRef = useRef(false)
   const openQuickOpen = useCallback((v: boolean) => {
     quickOpenOpenRef.current = v
@@ -1664,6 +1666,7 @@ export default function App() {
         return
       }
       if (intent.type === 'getInput') window.api.petWin.replyIntent(intent.id, (window as any).__vibeGetInput?.() ?? '')
+      else if (intent.type === 'openKeypadConfig') setKeypadConfigOpen(true)
     })
     return () => window.api.petWin.removeIntentListener(h)
   }, [sendDraftLine])
@@ -4789,6 +4792,8 @@ export default function App() {
         onSelect={handleQuickOpenSelect}
         onClose={closeQuickOpen}
       />
+
+      <KeypadConfigModal open={keypadConfigOpen} onClose={() => setKeypadConfigOpen(false)} />
 
       {/* Session History — center floating panel */}
       {showSessionHistory && (
