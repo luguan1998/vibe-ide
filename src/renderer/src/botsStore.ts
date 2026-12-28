@@ -10,6 +10,10 @@ export function normalizeCwdKey(p: string): string {
   return p.replace(/\\/g, '/').replace(/\/+$/, '')
 }
 
+export function sameCwdPath(a: string, b: string): boolean {
+  return !!a && !!b && normalizeCwdKey(a).toLowerCase() === normalizeCwdKey(b).toLowerCase()
+}
+
 function newId(): string {
   const uuid = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -80,6 +84,11 @@ function normalize(list: any): Bot[] {
       avatar: typeof raw.avatar === 'string' && isImageAvatar(raw.avatar) ? raw.avatar : defaultAvatar(kind),
       soul,
       cwd: typeof raw.cwd === 'string' ? raw.cwd : '',
+      projectCwd: typeof raw.projectCwd === 'string' && raw.projectCwd ? raw.projectCwd : undefined,
+      projectPaused: raw.projectPaused === true ? true : undefined,
+      guidanceFiles: Array.isArray(raw.guidanceFiles)
+        ? raw.guidanceFiles.filter((p: any): p is string => typeof p === 'string' && !!p)
+        : undefined,
       model: typeof raw.model === 'string' && raw.model ? raw.model : undefined,
       resumeSessionId: typeof raw.resumeSessionId === 'string' ? raw.resumeSessionId : undefined,
       createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : Date.now(),
@@ -134,7 +143,7 @@ export const botsStore = {
     if (!id) return undefined
     return bots.find(b => b.id === id)
   },
-  create(input: { name: string; kind: BotKind; soul?: string; cwd?: string; avatar?: string; model?: string }): Bot {
+  create(input: { name: string; kind: BotKind; soul?: string; cwd?: string; avatar?: string; model?: string; projectCwd?: string }): Bot {
     const bot: Bot = {
       id: newId(),
       name: input.name.trim() || 'Bot',
@@ -142,9 +151,10 @@ export const botsStore = {
       avatar: input.avatar || defaultAvatar(input.kind),
       soul: input.soul ?? defaultSoul(input.kind),
       cwd: input.cwd || '',
+      projectCwd: input.projectCwd || undefined,
       model: input.model || undefined,
       createdAt: Date.now(),
-      triggers: input.kind === 'trpg'
+      triggers: input.projectCwd ? [] : input.kind === 'trpg'
         ? [trpgOfflineTrigger(bots.length * DAILY_DREAM_STEP_MINUTES)]
         : [dailyDreamTrigger(bots.length * DAILY_DREAM_STEP_MINUTES)],
     }
@@ -205,6 +215,8 @@ export function useBots(): Bot[] {
 
 export function isCwdDisabledForBot(botId: string | null | undefined, cwd: string): boolean {
   const bot = botsStore.getBot(botId)
-  if (!bot?.disabledCwds?.length || !cwd) return false
+  if (!bot || !cwd) return false
+  if (bot.projectCwd && !sameCwdPath(bot.projectCwd, cwd)) return true
+  if (!bot.disabledCwds?.length) return false
   return bot.disabledCwds.includes(normalizeCwdKey(cwd))
 }

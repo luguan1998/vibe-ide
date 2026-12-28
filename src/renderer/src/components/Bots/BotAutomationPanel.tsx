@@ -783,13 +783,7 @@ function TriggerEditor({ bot, sessions, trigger, wait, mailbox, onClose }: {
   )
 }
 
-export function BotAutomationPanel({ bot, sessions, onOpenFile, onRestart }: {
-  bot: Bot
-  sessions: SessionTab[]
-  onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'auto' | 'edit' | 'diff' | 'text') => void
-  onRestart?: () => void
-}) {
-  const { t } = useI18n()
+export function useBotAutomation(bot: Bot) {
   const waits = useBotWaits(bot.id)
   const triggers = bot.triggers || []
   const paused = !!bot.automationPaused
@@ -800,17 +794,7 @@ export function BotAutomationPanel({ bot, sessions, onOpenFile, onRestart }: {
   const [mailbox, setMailbox] = useState<BotMailboxInfo | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const hasDream = triggers.some(x => x.id === 'daily-dream')
-  const activeCount = triggers.filter(x => x.enabled).length + waits.filter(x => x.enabled).length
-
-  const openMemoryFile = async () => {
-    const path = await window.api.bot.memoryFile(bot.id)
-    if (path) onOpenFile?.(path, undefined, 'edit')
-  }
-
-  const openHistoryFile = async (date?: string | null) => {
-    const path = await window.api.bot.historyFile(bot.id, date || undefined)
-    if (path) onOpenFile?.(path, undefined, 'edit')
-  }
+  const activeCount = triggers.filter(x => x.enabled).length + waits.filter(w => w.enabled).length
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 15000)
@@ -825,133 +809,216 @@ export function BotAutomationPanel({ bot, sessions, onOpenFile, onRestart }: {
     return () => { alive = false }
   }, [])
 
+  return { waits, triggers, paused, contextPercent, recommendRefresh, editing, setEditing, mailbox, now, hasDream, activeCount }
+}
+
+export type BotAutomationState = ReturnType<typeof useBotAutomation>
+
+export function BotAutomationHeader({ bot, auto, embedded }: { bot: Bot; auto: BotAutomationState; embedded?: boolean }) {
+  const { t } = useI18n()
+  if (embedded) {
+    return (
+      <div className="flex items-center h-9 pl-3 pr-1.5 gap-2 text-sm text-ide-text-muted">
+        <span className="shrink-0 w-4 h-4 flex items-center justify-center"><Clock3 size={14} /></span>
+        <span className="flex-1 min-w-0 text-left">{t('Automation')}</span>
+        {auto.activeCount > 0 && <span className="section-head__count">{auto.activeCount}</span>}
+        <button
+          onClick={() => botsStore.setAutomationPaused(bot.id, !auto.paused)}
+          title={auto.paused ? t('Resume all') : t('Pause all')}
+          className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${auto.paused ? 'text-ide-success bg-ide-success/10 hover:bg-ide-success/15' : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'}`}
+        >
+          {auto.paused ? <Play size={14} /> : <Pause size={14} />}
+        </button>
+        <button
+          onClick={() => auto.setEditing({})}
+          title={t('New trigger')}
+          className="shrink-0 h-7 px-2 rounded-md flex items-center gap-1 text-[13px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+        >
+          <Plus size={13} />{t('New trigger')}
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className="bot-panel-head shrink-0 flex items-center gap-2 px-3 py-2">
+      <span className="bot-head-icon">
+        <Clock3 size={13} />
+      </span>
+      <div className="flex items-center gap-1.5 min-w-0">
+        <span className="text-xs font-medium text-ide-text truncate">{t('Home')}</span>
+        <span className="bot-kind-chip tabular-nums">{auto.activeCount}</span>
+      </div>
+      <div className="flex-1" />
+      <button
+        onClick={() => botsStore.setAutomationPaused(bot.id, !auto.paused)}
+        title={auto.paused ? t('Resume all') : t('Pause all')}
+        className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${auto.paused ? 'text-ide-success bg-ide-success/10 hover:bg-ide-success/15' : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'}`}
+      >
+        {auto.paused ? <Play size={12} /> : <Pause size={12} />}
+      </button>
+      <button
+        onClick={() => auto.setEditing({})}
+        className="bot-btn-accent h-7 px-2.5 rounded-lg flex items-center gap-1 text-[11px] font-medium"
+      >
+        <Plus size={12} />{t('New trigger')}
+      </button>
+    </div>
+  )
+}
+
+export function BotAutomationBody({ bot, auto, embedded }: { bot: Bot; auto: BotAutomationState; embedded?: boolean }) {
+  const { t } = useI18n()
+  const { waits, triggers, paused, hasDream, now } = auto
+  const canAddDream = !hasDream && bot.kind !== 'trpg'
+  return (
+    <div className={embedded ? 'shrink-0 max-h-[26vh] overflow-y-auto px-1 pb-2 space-y-1.5' : 'flex-1 min-h-0 overflow-y-auto p-2 space-y-3'}>
+      {canAddDream && (embedded ? (
+        <button
+          onClick={() => botsStore.addTrigger(bot.id, dailyDreamTrigger())}
+          className="w-full flex items-center gap-2 h-8 pl-1.5 pr-2 rounded-lg text-[13px] text-left hover:bg-ide-hover/50 transition-colors"
+        >
+          <span className="shrink-0 w-4 h-4 flex items-center justify-center text-ide-text-muted"><Sparkles size={13} /></span>
+          <span className="text-ide-text">{t('Add daily dream')}</span>
+        </button>
+      ) : (
+        <button
+          onClick={() => botsStore.addTrigger(bot.id, dailyDreamTrigger())}
+          className="w-full flex items-center justify-center gap-1.5 h-7 rounded-lg border border-ide-accent/30 bg-ide-accent/5 text-[11px] text-ide-accent hover:bg-ide-accent/10 transition-colors"
+        >
+          <Sparkles size={12} />{t('Add daily dream')}
+        </button>
+      ))}
+      {paused && (
+        <div className={`rounded-xl border border-ide-warning/30 bg-ide-warning/5 px-3 py-2 text-[11px] text-ide-warning${embedded ? ' mx-1' : ''}`}>
+          {t('Automation is paused for this bot. New events are queued until you resume.')}
+        </div>
+      )}
+
+      {waits.length > 0 && (
+        <div className={embedded ? 'px-1' : undefined}>
+          <SectionHeader title={t('Watching')} count={waits.length} />
+          <div className="space-y-1.5">
+            {waits.map(w => (
+              <WaitCard key={w.id} wait={w} onEdit={() => auto.setEditing({ wait: w })} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {triggers.length > 0 && (
+        <div className={embedded ? 'px-1' : undefined}>
+          <SectionHeader title={t('Triggers')} count={triggers.length} />
+          <div className="space-y-1.5">
+            {triggers.map(x => (
+              <TriggerCard
+                key={x.id}
+                bot={bot}
+                trigger={x}
+                now={now}
+                onEdit={() => auto.setEditing({ trigger: x })}
+                onDelete={() => botsStore.removeTrigger(bot.id, x.id)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!embedded && waits.length === 0 && triggers.length === 0 && (
+        <div className="mx-1 mt-2 rounded-2xl border border-dashed border-ide-border/70 bg-ide-bg/20 px-4 py-9 flex flex-col items-center text-center gap-2.5">
+          <span className="bot-panel-empty__emblem">
+            <Sparkles size={20} />
+          </span>
+          <div className="text-sm text-ide-text">{t('No automation yet')}</div>
+          <div className="max-w-[260px] text-[11px] leading-relaxed text-ide-text-muted">
+            {t('Let this bot wake up on a schedule, or when a session it dispatched finishes. Triggers are sent as normal messages.')}
+          </div>
+          <button
+            onClick={() => auto.setEditing({})}
+            className="bot-btn-accent mt-1 h-7 px-3 rounded-lg text-[11px] font-medium"
+          >
+            {t('Create your first trigger')}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function BotAutomationFooter({ bot, auto, onOpenFile, onRestart, embedded }: {
+  bot: Bot
+  auto: BotAutomationState
+  onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'auto' | 'edit' | 'diff' | 'text') => void
+  onRestart?: () => void
+  embedded?: boolean
+}) {
+  const { t } = useI18n()
+  const { contextPercent, recommendRefresh } = auto
+  const openMemoryFile = async () => {
+    const path = await window.api.bot.memoryFile(bot.id)
+    if (path) onOpenFile?.(path, undefined, 'edit')
+  }
+  const openHistoryFile = async (date?: string | null) => {
+    const path = await window.api.bot.historyFile(bot.id, date || undefined)
+    if (path) onOpenFile?.(path, undefined, 'edit')
+  }
+  return (
+    <div className="shrink-0 px-3 py-2 space-y-1.5">
+      <BotHistorySearch key={bot.id} botId={bot.id} onOpenHistory={(day) => { void openHistoryFile(day) }} />
+      <div className="flex items-center gap-1.5">
+        <button
+          onClick={() => { void openMemoryFile() }}
+          title={t('Open and edit MEMORY.md')}
+          className="flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg border border-ide-border bg-ide-bg/40 text-[11px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+        >
+          <Brain size={12} />{t('Memory')}
+        </button>
+        <button
+          onClick={() => onRestart?.()}
+          title={recommendRefresh
+            ? t('Context {n}% used · History is archived · Start a fresh conversation').replace('{n}', String(contextPercent))
+            : t('New conversation')}
+          className={`flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg text-[11px] transition-colors ${
+            recommendRefresh
+              ? 'bot-btn-accent font-medium'
+              : 'border border-ide-border bg-ide-bg/40 text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'
+          }`}
+        >
+          <RefreshCw size={12} className="shrink-0" />
+          <span className="truncate">{recommendRefresh ? t('Refresh now') : t('New conversation')}</span>
+          {recommendRefresh && <span className="shrink-0 tabular-nums opacity-70">{contextPercent}%</span>}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function BotTriggerEditorModal({ bot, sessions, auto }: { bot: Bot; sessions: SessionTab[]; auto: BotAutomationState }) {
+  if (!auto.editing) return null
+  return (
+    <TriggerEditor
+      bot={bot}
+      sessions={sessions}
+      trigger={auto.editing.trigger}
+      wait={auto.editing.wait}
+      mailbox={auto.mailbox}
+      onClose={() => auto.setEditing(null)}
+    />
+  )
+}
+
+export function BotAutomationPanel({ bot, sessions, onOpenFile, onRestart }: {
+  bot: Bot
+  sessions: SessionTab[]
+  onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'auto' | 'edit' | 'diff' | 'text') => void
+  onRestart?: () => void
+}) {
+  const auto = useBotAutomation(bot)
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="bot-panel-head shrink-0 flex items-center gap-2 px-3 py-2">
-        <span className="bot-head-icon">
-          <Clock3 size={13} />
-        </span>
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-xs font-medium text-ide-text truncate">{t('Home')}</span>
-          <span className="bot-kind-chip tabular-nums">{activeCount}</span>
-        </div>
-        <div className="flex-1" />
-        <button
-          onClick={() => botsStore.setAutomationPaused(bot.id, !paused)}
-          title={paused ? t('Resume all') : t('Pause all')}
-          className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${paused ? 'text-ide-success bg-ide-success/10 hover:bg-ide-success/15' : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'}`}
-        >
-          {paused ? <Play size={12} /> : <Pause size={12} />}
-        </button>
-        <button
-          onClick={() => setEditing({})}
-          className="bot-btn-accent h-7 px-2.5 rounded-lg flex items-center gap-1 text-[11px] font-medium"
-        >
-          <Plus size={12} />{t('New trigger')}
-        </button>
-      </div>
-
-      <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-3">
-        {paused && (
-          <div className="rounded-xl border border-ide-warning/30 bg-ide-warning/5 px-3 py-2 text-[11px] text-ide-warning">
-            {t('Automation is paused for this bot. New events are queued until you resume.')}
-          </div>
-        )}
-
-        {waits.length > 0 && (
-          <div>
-            <SectionHeader title={t('Watching')} count={waits.length} />
-            <div className="space-y-1.5">
-              {waits.map(w => (
-                <WaitCard key={w.id} wait={w} onEdit={() => setEditing({ wait: w })} />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {triggers.length > 0 && (
-          <div>
-            <SectionHeader title={t('Triggers')} count={triggers.length} />
-            <div className="space-y-1.5">
-              {triggers.map(x => (
-                <TriggerCard
-                  key={x.id}
-                  bot={bot}
-                  trigger={x}
-                  now={now}
-                  onEdit={() => setEditing({ trigger: x })}
-                  onDelete={() => botsStore.removeTrigger(bot.id, x.id)}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-
-        {waits.length === 0 && triggers.length === 0 && (
-          <div className="mx-1 mt-2 rounded-2xl border border-dashed border-ide-border/70 bg-ide-bg/20 px-4 py-9 flex flex-col items-center text-center gap-2.5">
-            <span className="bot-panel-empty__emblem">
-              <Sparkles size={20} />
-            </span>
-            <div className="text-sm text-ide-text">{t('No automation yet')}</div>
-            <div className="max-w-[260px] text-[11px] leading-relaxed text-ide-text-muted">
-              {t('Let this bot wake up on a schedule, or when a session it dispatched finishes. Triggers are sent as normal messages.')}
-            </div>
-            <button
-              onClick={() => setEditing({})}
-              className="bot-btn-accent mt-1 h-7 px-3 rounded-lg text-[11px] font-medium"
-            >
-              {t('Create your first trigger')}
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className="shrink-0 px-3 py-2 space-y-1.5">
-        {!hasDream && bot.kind !== 'trpg' && (
-          <button
-            onClick={() => botsStore.addTrigger(bot.id, dailyDreamTrigger())}
-            className="w-full flex items-center justify-center gap-1.5 h-7 rounded-lg border border-ide-accent/30 bg-ide-accent/5 text-[11px] text-ide-accent hover:bg-ide-accent/10 transition-colors"
-          >
-            <Sparkles size={12} />{t('Add daily dream')}
-          </button>
-        )}
-        <BotHistorySearch key={bot.id} botId={bot.id} onOpenHistory={(day) => { void openHistoryFile(day) }} />
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => { void openMemoryFile() }}
-            title={t('Open and edit MEMORY.md')}
-            className="flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg border border-ide-border bg-ide-bg/40 text-[11px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
-          >
-            <Brain size={12} />{t('Memory')}
-          </button>
-          <button
-            onClick={() => onRestart?.()}
-            title={recommendRefresh
-              ? t('Context {n}% used · History is archived · Start a fresh conversation').replace('{n}', String(contextPercent))
-              : t('New conversation')}
-            className={`flex-1 flex items-center justify-center gap-1.5 h-7 rounded-lg text-[11px] transition-colors ${
-              recommendRefresh
-                ? 'bot-btn-accent font-medium'
-                : 'border border-ide-border bg-ide-bg/40 text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'
-            }`}
-          >
-            <RefreshCw size={12} className="shrink-0" />
-            <span className="truncate">{recommendRefresh ? t('Refresh now') : t('New conversation')}</span>
-            {recommendRefresh && <span className="shrink-0 tabular-nums opacity-70">{contextPercent}%</span>}
-          </button>
-        </div>
-      </div>
-
-      {editing && (
-        <TriggerEditor
-          bot={bot}
-          sessions={sessions}
-          trigger={editing.trigger}
-          wait={editing.wait}
-          mailbox={mailbox}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      <BotAutomationHeader bot={bot} auto={auto} />
+      <BotAutomationBody bot={bot} auto={auto} />
+      <BotAutomationFooter bot={bot} auto={auto} onOpenFile={onOpenFile} onRestart={onRestart} />
+      <BotTriggerEditorModal bot={bot} sessions={sessions} auto={auto} />
     </div>
   )
 }

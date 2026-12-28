@@ -1,5 +1,6 @@
 import { useSyncExternalStore, useCallback } from 'react'
 import type { AiBackend, AiMessage, AiSessionState, AiSlashCommand, AiPermissionMode, AiPermissionRequest, UserTurn, AiBotCreateOptions } from '@shared/types'
+import { botsStore } from './botsStore'
 
 // ── 纯函数 & 常量(从 AiTab.tsx 抽出,供 store 与组件共用)──
 
@@ -903,6 +904,7 @@ function initListeners() {
     // 主进程对 "--resume 找不到会话报文" 已自动免 resume 重开 CLI；
     // 渲染层同步把现场重置为新对话，不渲染死错误卡片
     if (typeof error === 'string' && error.includes('No conversation found with session ID')) {
+      botsStore.resetConversation(sessionId)
       aiStore.updateSession(sessionId, (s) => ({
         ...EMPTY_SESSION,
         cwd: s.cwd,

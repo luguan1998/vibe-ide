@@ -526,3 +526,19 @@ export function randomPixelMascotName(seed: string, name?: string | null): strin
   const candidates = PIXEL_MASCOTS.filter((mascot) => mascot.name !== current.name)
   return candidates[Math.floor(Math.random() * candidates.length)].name
 }
+
+export function cwdMascotAvatarSpec(cwd: string): string {
+  let name: string | undefined
+  let colorName: string | undefined
+  try {
+    const names = JSON.parse(localStorage.getItem('vibe-ide-cwd-mascots') || '{}')
+    if (names && typeof names[cwd] === 'string') name = names[cwd]
+  } catch {}
+  try {
+    const colors = JSON.parse(localStorage.getItem('vibe-ide-cwd-mascot-colors') || '{}')
+    if (colors && typeof colors[cwd] === 'string') colorName = colors[cwd]
+  } catch {}
+  const mascot = pixelMascot(cwd, name || undefined)
+  const color = mascotColorValue(colorName) ?? mascot.color
+  return `pixel:${mascot.name}|${color}`
+}

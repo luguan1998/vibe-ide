@@ -2140,6 +2140,9 @@ export function registerAiHandlers(): void {
 
     if (options.backend === 'pi') return createPiSession(options)
     dormantSessions.delete(sessionId)
+    const effectiveResume = bot && resumeSessionId && !existsSync(botTranscriptPath(cwd, configDir, resumeSessionId))
+      ? undefined
+      : resumeSessionId
 
     let botSpawn: ManagedAiSession['bot']
     if (bot) {
@@ -2147,11 +2150,14 @@ export function registerAiHandlers(): void {
       const memoryDir = botMemoryDir(bot.id)
       await mkdir(memoryDir, { recursive: true }).catch(() => {})
       const playbookBlock = bot.kind === 'browser' ? renderBrowserPlaybookIndex(await loadBrowserPlaybooks(bot.id)) : ''
-      const baseSoul = [bot.soul, botMemoryInstruction(memoryDir, botHistoryFile(bot.id)), playbookBlock].filter(Boolean).join('\n\n')
+      const guidanceBlock = bot.guidanceFiles?.length
+        ? `Project guidance files (read them before planning or reviewing work in this project):\n${bot.guidanceFiles.map(f => `- ${f}`).join('\n')}`
+        : ''
+      const baseSoul = [bot.soul, guidanceBlock, botMemoryInstruction(memoryDir, botHistoryFile(bot.id)), playbookBlock].filter(Boolean).join('\n\n')
       const memory = await readFile(botMemoryFile(bot.id), 'utf-8').catch(() => '')
       const blocks = [baseSoul, renderMemoryBlock(memory)]
       try { await writeFile(soulPath, blocks.join('\n\n'), 'utf8') } catch (e) { console.warn(`[ai:${sessionId}] bot soul write failed:`, e) }
-      if (resumeSessionId) await recordBotTranscript(bot.id, botTranscriptPath(cwd, configDir, resumeSessionId))
+      if (effectiveResume) await recordBotTranscript(bot.id, botTranscriptPath(cwd, configDir, effectiveResume))
       void ingestBotHistory(bot.id)
       const mcpConfigPath = botConfigProvider?.write(sessionId, bot.id, bot.kind)
       botSpawn = { id: bot.id, kind: bot.kind, soulPath, mcpConfigPath, memoryDir, baseSoul }
@@ -2171,7 +2177,7 @@ export function registerAiHandlers(): void {
       dormantSessions.set(sessionId, {
         sessionId,
         cwd,
-        claudeSessionId: resumeSessionId,
+        claudeSessionId: effectiveResume,
         permissionMode: permMode,
         model: options.model,
         configDir,
@@ -2190,7 +2196,7 @@ export function registerAiHandlers(): void {
     const mcpConfigPath = startCuForSession(sessionId, computerUse)
     const browserMcpConfigPath = startBmForSession(sessionId, browserUse)
 
-    const result = spawnClaude({ cwd, permissionMode: permMode, resumeSessionId, cliCommand, configDir, enableWorktree, computerUse, browserUse, mcpConfigPath, browserMcpConfigPath, bot: botSpawn })
+    const result = spawnClaude({ cwd, permissionMode: permMode, resumeSessionId: effectiveResume, cliCommand, configDir, enableWorktree, computerUse, browserUse, mcpConfigPath, browserMcpConfigPath, bot: botSpawn })
     if ('error' in result) {
       stopCuForSession(sessionId, computerUse)
       stopBmForSession(sessionId, browserUse)
@@ -2202,7 +2208,7 @@ export function registerAiHandlers(): void {
       return { success: false, error: result.error, installCmd: result.installCmd }
     }
 
-    attachAiProcess(sessionId, result, cwd, undefined, configDir, cliCommand, computerUse, browserUse, resumeSessionId, botSpawn)
+    attachAiProcess(sessionId, result, cwd, undefined, configDir, cliCommand, computerUse, browserUse, effectiveResume, botSpawn)
 
     const created = aiSessions.get(sessionId)
     if (created) {

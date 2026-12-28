@@ -9,6 +9,7 @@ import { aiStore, useAiSession } from '../../aiStore'
 import { draftStore } from '../../draftStore'
 import { useI18n } from '../../i18n'
 import { BotAvatar } from '../../bots/BotAvatar'
+import { cwdMascotAvatarSpec } from '../../pixelMascots'
 import { BOT_KIND_ICONS, BOT_KIND_LABELS } from '../../bots/kindMeta'
 import { graphArtifactStore } from '../../bots/graphArtifactStore'
 import { requestBrowserPlaybookSummary } from '../../bots/playbookPrompt'
@@ -127,6 +128,13 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
   const { t } = useI18n()
   const [cwd, setCwd] = useState(bot.kind === 'codegraph' ? '' : bot.cwd)
   const [resolving, setResolving] = useState(bot.kind === 'codegraph' ? !!bot.cwd : !bot.cwd)
+  const [, setMascotTick] = useState(0)
+  useEffect(() => {
+    const handler = () => setMascotTick(v => v + 1)
+    window.addEventListener('vibe-cwd-mascot-changed', handler)
+    return () => window.removeEventListener('vibe-cwd-mascot-changed', handler)
+  }, [])
+  const avatar = bot.projectCwd ? cwdMascotAvatarSpec(bot.projectCwd) : bot.avatar
   const [summarized, setSummarized] = useState(false)
   const state = useAiSession(bot.id)
   const recentDirs = useRecentDirs().filter(isLocalAbsPath)
@@ -166,14 +174,16 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
   const header = useMemo(() => (
     <div className="ai-tab__header bot-chat__header flex items-center justify-between pl-4 pr-3 py-1.5 border-b border-ide-border shrink-0 acrylic-titlebar-clean">
       <div className="flex items-center gap-2 min-w-0">
-        <span className="shrink-0 w-8 h-8 bot-slot__avatar">
-          <BotAvatar avatar={bot.avatar} className="w-full h-full object-cover" emojiClassName="text-lg" />
+        <span className={`shrink-0 w-8 h-8 flex items-center justify-center${bot.projectCwd ? '' : ' bot-slot__avatar'}`}>
+          <BotAvatar avatar={avatar} className={bot.projectCwd ? 'w-7 h-7' : 'w-full h-full object-cover'} emojiClassName="text-lg" />
         </span>
-        <span className="text-[13px] font-semibold text-ide-text truncate">{bot.name}</span>
-        <span className="bot-kind-chip">
-          <KindIcon size={10} />
-          {t(BOT_KIND_LABELS[bot.kind])}
-        </span>
+        <span className="text-[13px] font-semibold text-ide-text truncate" title={bot.projectCwd ? cwd : undefined}>{bot.name}</span>
+        {!bot.projectCwd && (
+          <span className="bot-kind-chip">
+            <KindIcon size={10} />
+            {t(BOT_KIND_LABELS[bot.kind])}
+          </span>
+        )}
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
         {recommendRefresh && (
@@ -191,7 +201,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
         {state.busy && <span className="bot-status-dot" title={t('Working')} />}
       </div>
     </div>
-  ), [KindIcon, bot.avatar, bot.kind, bot.name, recommendRefresh, contextPercent, onRestart, state.busy, t])
+  ), [KindIcon, avatar, bot.kind, bot.name, bot.projectCwd, recommendRefresh, contextPercent, onRestart, state.busy, t])
 
   const changeCwd = (dir: string) => {
     const next = dir.trim()
@@ -240,7 +250,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
           {header}
           <div className="flex-1 flex flex-col items-center justify-center gap-2.5 px-4 text-center bot-empty-fade">
             <div className="bot-empty__avatar">
-              <BotAvatar avatar={bot.avatar} className="w-full h-full object-cover" emojiClassName="text-lg" />
+              <BotAvatar avatar={avatar} className="w-full h-full object-cover" emojiClassName="text-lg" />
             </div>
             <div className="bot-empty__name">{bot.name}</div>
             <div className="bot-empty__tagline">{t('Select a repository to start')}</div>
@@ -299,10 +309,12 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
       onRestoreSession={onRestoreSession}
       resumeSessionId={bot.resumeSessionId}
       variant="bot"
-      bot={{ id: bot.id, kind: bot.kind, soul: bot.soul, name: bot.name }}
+      bot={{ id: bot.id, kind: bot.kind, soul: bot.soul, name: bot.name, tagline: bot.projectCwd ? t('Delegates and tracks work in this project') : undefined, guidanceFiles: bot.guidanceFiles }}
       botHeader={header}
-      botAvatar={bot.avatar}
-      cwdSelector={<CwdSelect cwd={cwd} extra={preferredCwd} onPick={changeCwd} />}
+      botAvatar={avatar}
+      cwdSelector={bot.projectCwd ? undefined : (
+        <CwdSelect cwd={cwd} extra={preferredCwd} onPick={changeCwd} />
+      )}
       quickPrompts={quickPrompts}
       botPromptActions={botPromptActions}
       brushActive={false}

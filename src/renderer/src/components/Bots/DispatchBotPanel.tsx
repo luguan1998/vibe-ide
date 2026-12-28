@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import {
-  AlertTriangle, ChevronDown, ChevronRight, Focus, ListTodo, Loader2,
-  MessageSquare, Plus, Square, TerminalSquare, X,
+  AlertTriangle, ChevronDown, ChevronRight, Focus, Loader2,
+  MessageSquare, Square, TerminalSquare,
 } from 'lucide-react'
 import type { AiPermissionRequest, GitWorkspaceSummary } from '@shared/types'
 import type { Bot } from '../../bots/types'
@@ -13,6 +13,7 @@ import { botsStore } from '../../botsStore'
 import { removeWaitsForSession } from '../../botAutomation'
 import { useI18n } from '../../i18n'
 import { Toggle } from './Toggle'
+import { BotTodoSection } from './BotTodoSection'
 import { FolderIcon } from '../FileIcons'
 
 const normPath = (p: string | null | undefined) =>
@@ -75,21 +76,6 @@ function sessionRuntime(s: SessionTab) {
     context: st.contextPercent,
     pending: st.pendingPermission,
     runningTool: runningTool ? { tool: runningTool.tool, elapsed: runningTool.elapsed } : null,
-  }
-}
-
-interface TodoNote {
-  id: string
-  text: string
-}
-
-function loadTodos(key: string): TodoNote[] {
-  try {
-    const raw = localStorage.getItem(key)
-    const arr = raw ? JSON.parse(raw) : []
-    return Array.isArray(arr) ? arr.filter(n => n && typeof n.id === 'string' && typeof n.text === 'string') : []
-  } catch {
-    return []
   }
 }
 
@@ -266,37 +252,8 @@ export function DispatchBotPanel({ bot, sessions, agentStatus, onOpenSession }: 
   const { t } = useI18n()
   const groupOrder = useGroupOrder()
   const emptyGroups = useEmptyGroups()
-  const todoKey = `vibe-ide-dispatch-todos-${bot.id}`
-  const [todos, setTodos] = useState<TodoNote[]>(() => loadTodos(todoKey))
-  const [todoFocusId, setTodoFocusId] = useState<string | null>(null)
   const [summaries, setSummaries] = useState<GitWorkspaceSummary[]>([])
   const [cwdOpen, setCwdOpen] = useState(false)
-
-  useEffect(() => {
-    setTodos(loadTodos(`vibe-ide-dispatch-todos-${bot.id}`))
-  }, [bot.id])
-
-  const saveTodos = (next: TodoNote[]) => {
-    setTodos(next)
-    try {
-      if (next.length) localStorage.setItem(todoKey, JSON.stringify(next))
-      else localStorage.removeItem(todoKey)
-    } catch {}
-  }
-
-  const addTodo = () => {
-    const id = `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-    saveTodos([...todos, { id, text: '' }])
-    setTodoFocusId(id)
-  }
-
-  const updateTodoText = (id: string, text: string) => {
-    saveTodos(todos.map(n => (n.id === id ? { ...n, text } : n)))
-  }
-
-  const removeTodo = (id: string) => {
-    saveTodos(todos.filter(n => n.id !== id))
-  }
 
   const disabled = useMemo(() => new Set(bot.disabledCwds || []), [bot.disabledCwds])
   const trackedSessions = useMemo(
@@ -394,45 +351,7 @@ export function DispatchBotPanel({ bot, sessions, agentStatus, onOpenSession }: 
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="shrink-0 border-b border-ide-border/50">
-        <div className="flex items-center h-8 px-3 pr-1.5 gap-2 text-xs text-ide-text-muted">
-          <ListTodo size={12} className="shrink-0" />
-          <span className="flex-1 text-left">{t('Todo')}</span>
-          <button
-            type="button"
-            onClick={addTodo}
-            title={t('Add todo')}
-            className="shrink-0 w-6 h-6 rounded-md flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
-          >
-            <Plus size={13} />
-          </button>
-        </div>
-        {todos.length > 0 && (
-          <div className="max-h-[32vh] overflow-y-auto px-2 pb-2 space-y-1.5">
-            {todos.map(note => (
-              <div key={note.id} className="group relative bot-todo-note">
-                <textarea
-                  autoFocus={note.id === todoFocusId}
-                  value={note.text}
-                  onChange={e => updateTodoText(note.id, e.target.value)}
-                  placeholder={t('Jot down tasks...')}
-                  rows={2}
-                  onBlur={() => { if (todoFocusId === note.id) setTodoFocusId(null) }}
-                  className="w-full pl-3 pr-7 py-2 rounded-lg bg-transparent text-xs text-ide-text leading-relaxed resize-none outline-none focus:outline-none focus-visible:outline-none placeholder:text-ide-text-muted/50"
-                />
-                <button
-                  type="button"
-                  onClick={() => removeTodo(note.id)}
-                  title={t('Delete')}
-                  className="hidden group-hover:flex absolute top-1.5 right-1.5 w-5 h-5 rounded items-center justify-center text-ide-text-muted hover:text-ide-danger hover:bg-ide-danger/10 transition-colors"
-                >
-                  <X size={11} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <BotTodoSection storageKey={`vibe-ide-dispatch-todos-${bot.id}`} variant="panel" />
 
       <div className="flex-1 min-h-0 overflow-y-auto p-2 pt-1 space-y-3">
         {views.length === 0 && (

@@ -1277,6 +1277,7 @@ export interface AiBotCreateOptions {
   id: string
   kind: BotKind
   soul: string
+  guidanceFiles?: string[]
 }
 
 export interface AiCreateOptions {

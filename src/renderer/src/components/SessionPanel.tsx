@@ -25,6 +25,8 @@ import iconBgMask from '@renderer/assets/icon-bg-mask.png?inline'
 import { ToolIcon } from './AiTab/tools'
 import { deriveUserTurns } from './AiTab/messages'
 import { useAiSession } from '../aiStore'
+import { useBots, normalizeCwdKey } from '../botsStore'
+import type { Bot as BotData } from '../bots/types'
 import { EditIcon } from './EditIcon'
 
 // ── Claude 配置组（model/provider 多组切换）──
@@ -307,6 +309,7 @@ function loadCwdMascots(): Record<string, string> {
 
 function saveCwdMascots(mascots: Record<string, string>): void {
   try { localStorage.setItem('vibe-ide-cwd-mascots', JSON.stringify(mascots)) } catch {}
+  window.dispatchEvent(new Event('vibe-cwd-mascot-changed'))
 }
 
 function loadCwdMascotColors(): Record<string, string> {
@@ -328,6 +331,7 @@ function loadCwdMascotColors(): Record<string, string> {
 
 function saveCwdMascotColors(colors: Record<string, string>): void {
   try { localStorage.setItem('vibe-ide-cwd-mascot-colors', JSON.stringify(colors)) } catch {}
+  window.dispatchEvent(new Event('vibe-cwd-mascot-changed'))
 }
 
 function loadCwdAliases(): Record<string, string> {
@@ -448,6 +452,9 @@ interface SessionPanelProps {
   onCancelPipe?: (sessionId: string) => void
   onNewSessionHere?: (cwd: string, mode: SessionMode, sshConnectionId?: string) => void
   onCloseGroupSessions?: (cwd: string) => void
+  onOpenCoordinator?: (botId: string) => void
+  onStartCoordinator?: (cwd: string) => void
+  onStopCoordinator?: (bot: BotData) => void
   showAppInfo?: boolean
   onToggleShowAppInfo?: (v: boolean) => void
   terminalFontSize?: number
@@ -739,6 +746,9 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   onCancelPipe,
   onNewSessionHere,
   onCloseGroupSessions,
+  onOpenCoordinator,
+  onStartCoordinator,
+  onStopCoordinator,
   showAppInfo = true,
   onToggleShowAppInfo,
   terminalFontSize = 14,
@@ -1209,6 +1219,12 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   // worktree 会话并入其来源仓库的组：组键取 worktreeOriginalPath || cwd（sessionGroupKey）
   const groupOrder = useGroupOrder()
   const emptyGroups = useEmptyGroups()
+  const bots = useBots()
+  const coordinatorByCwd = useMemo(() => {
+    const m = new Map<string, BotData>()
+    for (const b of bots) if (b.projectCwd && !b.projectPaused) m.set(normalizeCwdKey(b.projectCwd).toLowerCase(), b)
+    return m
+  }, [bots])
   // SSH 会话不进 cwd 分组：每个 SSH 会话单独一条，避免远端路径被当成工作区目录
   const sshSessions = useMemo(() => sessions.filter(isSshSession), [sessions])
   const { sessionGroups, emptySessionGroups } = useMemo(() => {
@@ -1781,6 +1797,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
 
   const renderGroupCard = (group: { cwd: string; sessions: SessionTab[] }, gi: number | null) => {
     const dirName = cwdTitle(group.cwd)
+    const coordinator = coordinatorByCwd.get(normalizeCwdKey(group.cwd).toLowerCase())
     const groupMascotColor = mascotColorValue(cwdMascotColors[group.cwd]) ?? pixelMascot(group.cwd, cwdMascots[group.cwd]).color
     const groupHasActive = activeSessionId && group.sessions.some(s => s.id === activeSessionId)
     const groupMascotRunning = group.sessions.some(s => agentStatus[s.id] === 'running')
@@ -1792,7 +1809,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
       <div
         key={group.cwd}
         ref={el => { if (gi !== null) groupRefs.current[gi] = el }}
-        className="session-group"
+        className={`session-group${coordinator ? ' session-group--coordinator' : ''}`}
         onDragOver={(e) => {
           if (dragGroupIndex !== null || dragSessionId === null || group.sessions.length === 0) return
           const dragged = sessions.find(s => s.id === dragSessionId)
@@ -1826,9 +1843,14 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
         {/* Folder header */}
         <div
           draggable={gi !== null && !!onReorderGroup}
-          className={`group shrink-0 select-none flex items-center justify-between cursor-grab active:cursor-grabbing session-group__header ${
+          className={`group shrink-0 select-none flex items-center justify-between ${coordinator ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} session-group__header ${
             gi !== null && dragGroupIndex === gi ? 'opacity-40' : ''
           }`}
+          onClick={(e) => {
+            if (!coordinator) return
+            if ((e.target as HTMLElement).closest('button')) return
+            onOpenCoordinator?.(coordinator.id)
+          }}
           onDragStart={() => { if (gi !== null) setDragGroupIndex(gi) }}
           onDragEnd={() => {
             setDragGroupIndex(null)
@@ -1855,6 +1877,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
                       seed={group.cwd}
                       name={cwdMascots[group.cwd]}
                       color={mascotColorValue(cwdMascotColors[group.cwd])}
+                      active={!!coordinator}
                       className="hidden group-hover/cwd-icon:block size-3.5"
                     />
                   )}
@@ -1865,7 +1888,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
                     seed={group.cwd}
                     name={cwdMascots[group.cwd]}
                     color={mascotColorValue(cwdMascotColors[group.cwd])}
-                    active={groupMascotRunning}
+                    active={groupMascotRunning || !!coordinator}
                     className={`size-3.5${hasSessions ? ' group-hover/cwd-icon:hidden' : ''}`}
                   />
                   {hasSessions && (
@@ -1887,11 +1910,16 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
               onMouseLeave={() => setCwdLinkSession(null)}
               onClick={(e) => {
                 e.stopPropagation()
+                if (coordinator) {
+                  onOpenCoordinator?.(coordinator.id)
+                  return
+                }
                 if (cwdLinkSession === group.cwd) {
                   window.api.file.openExplorer(group.cwd)
                 }
               }}
             >{dirName}</span>
+            {coordinator && <span className="cwd-coordinator-dot shrink-0" title={t('Coordinator')} />}
           </div>
           <div className="flex items-center">
             <button
@@ -1963,11 +1991,38 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
                   {renderModeIcon('term')}
                   <span>{t('Open New Terminal')}</span>
                 </button>
+                {coordinator ? (
+                  <button
+                    className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
+                    onClick={() => {
+                      setGroupMenu(null)
+                      onStopCoordinator?.(coordinator)
+                    }}
+                  >
+                    <Square size={14} className="text-ide-text-muted shrink-0" />
+                    <span>{t('Stop coordinator')}</span>
+                  </button>
+                ) : (
+                  <button
+                    className="w-full px-3 py-1.5 text-left text-sm text-ide-text hover:bg-ide-hover flex items-center gap-2"
+                    onClick={() => {
+                      setGroupMenu(null)
+                      onStartCoordinator?.(group.cwd)
+                    }}
+                  >
+                    <Bot size={14} className="text-ide-text-muted shrink-0" />
+                    <span>{t('Start coordinator')}</span>
+                  </button>
+                )}
                 <button
                   className="w-full px-3 py-1.5 text-left text-sm text-ide-danger hover:bg-ide-hover flex items-center gap-2"
                   onClick={() => {
                     setGroupMenu(null)
-                    if (group.sessions.length === 0) { cwdStore.removeGroup(group.cwd); return }
+                    if (group.sessions.length === 0) {
+                      if (coordinator) onStopCoordinator?.(coordinator)
+                      cwdStore.removeGroup(group.cwd)
+                      return
+                    }
                     setGroupCloseAsk({ cwd: group.cwd, count: group.sessions.length })
                   }}
                 >
