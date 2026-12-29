@@ -8,7 +8,7 @@ const COMMON_DISALLOWED_TOOLS = [
 ]
 
 const ROLE_DISALLOWED_TOOLS: Partial<Record<BotKind, string[]>> = {
-  dispatch: ['Edit', 'Write', 'NotebookEdit'],
+  dispatch: ['Edit', 'Write', 'NotebookEdit', 'Grep', 'Glob', 'Bash'],
   appearance: ['Edit', 'Write', 'NotebookEdit'],
   codegraph: ['Edit', 'Write', 'NotebookEdit'],
   browser: ['WebFetch', 'WebSearch'],
