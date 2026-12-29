@@ -2586,20 +2586,22 @@ export default function App() {
       : { ...session, kind: mode, loaded: true }
   ), [])
 
-  const handleNewSessionHere = useCallback(async (cwd: string, mode: SessionMode, sshConnectionId?: string) => {
+  const handleNewSessionHere = useCallback(async (cwd: string, mode: SessionMode, sshConnectionId?: string): Promise<SessionTab | null> => {
     try {
       setIsOpening(true)
       if (sshConnectionId) {
         const sshHostId = sessionsRef.current.find(s => s.sshConnectionId === sshConnectionId)?.sshHostId
-        await createTermSession(cwd, undefined, undefined, true, sshConnectionId, sshHostId)
+        return await createTermSession(cwd, undefined, undefined, true, sshConnectionId, sshHostId)
       } else if (mode === 'term') {
-        await createTermSession(cwd)
+        return await createTermSession(cwd)
       } else {
         const session = makeLocalSession(cwd)
         addSessionRecord(makeAiSessionTab(session, mode))
+        return session
       }
     } catch (err) {
       console.error('Failed to create session here:', err)
+      return null
     } finally {
       setIsOpening(false)
     }
@@ -2654,11 +2656,11 @@ export default function App() {
   React.useEffect(() => {
     const handler = window.api.onStartupOpenPath(async (data: { type: 'directory' | 'file'; path: string }) => {
       if (data.type === 'directory') {
-        await handleCreateSessionAt(data.path)
+        await handleNewSessionHere(data.path, getLastNewMode())
       } else {
         // File: open parent directory as session, then open the file in editor
         const parentDir = data.path.replace(/[/\\][^/\\]*$/, '') || data.path
-        const session = await handleCreateSessionAt(parentDir)
+        const session = await handleNewSessionHere(parentDir, getLastNewMode())
         if (session) {
           let filePath = data.path
           if (parentDir && data.path.startsWith(parentDir)) {
@@ -2671,7 +2673,7 @@ export default function App() {
     return () => {
       window.api.removeStartupOpenPathListener(handler)
     }
-  }, [handleCreateSessionAt, openFileView])
+  }, [handleNewSessionHere, openFileView])
 
   // Clone a terminal session (same cwd), insert below parent
   const handleCloneSession = useCallback(async (parentId: string | null, cwd: string, shell?: string, name?: string) => {
