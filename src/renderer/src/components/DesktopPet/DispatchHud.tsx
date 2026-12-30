@@ -1,7 +1,8 @@
 import { useEffect, useState, type KeyboardEvent, type RefObject } from 'react'
-import { AlertTriangle, Bell, Check, ChevronDown, ChevronUp, Folder, Loader2, XCircle } from 'lucide-react'
+import { AlertTriangle, Bell, Check, ChevronDown, ChevronUp, Loader2, XCircle } from 'lucide-react'
 import type { PetDispatchEntry, PetDispatchState } from '@shared/types'
 import { PlainMarkdown } from '../AiTab/markdownShared'
+import { PanelDirIcon } from '../../panelIcons'
 
 const FOCUS_KEY = 'vibe-ide-pet-dispatch-focus'
 
@@ -75,6 +76,7 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
         ? `${selectedNames[0]} 等 ${selectedNames.length} 个`
         : `已专注 ${focus.length} 个`
   const hasBody = needs.length > 0 || running.length > 0 || !!d?.lastReply || !!d?.lastInput || !!d?.lastEvent
+  const composerTarget = selectedNames.length === 1 ? selectedNames[0] : agentName
 
   return (
     <div className={`desktop-pet__hud desktop-pet__hud--align-${align}${below ? ' desktop-pet__hud--below' : ''}`}>
@@ -84,7 +86,7 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
             className="desktop-pet__hud-select"
             onClick={() => setFocusOpen(v => !v)}
           >
-            <Folder size={13} className="desktop-pet__hud-select-ico" />
+            <PanelDirIcon className="desktop-pet__hud-select-ico" />
             <span className="desktop-pet__hud-select-label">{focusLabel}</span>
             <ChevronDown size={14} className={`desktop-pet__hud-select-arrow${focusOpen ? ' desktop-pet__hud-select-arrow--open' : ''}`} />
           </button>
@@ -225,7 +227,7 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
           value={draft}
           onChange={e => onDraftChange(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder={`吩咐 ${agentName}…`}
+          placeholder={`吩咐 ${composerTarget}…`}
         />
       </div>
     </div>

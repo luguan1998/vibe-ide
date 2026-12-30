@@ -427,7 +427,7 @@ html.pet-window #root::after {
 .desktop-pet__hud-select:hover {
   border-color: rgb(var(--ide-accent) / 0.5);
 }
-.desktop-pet__hud-select-ico { flex: none; opacity: 0.8; }
+.desktop-pet__hud-select-ico { flex: none; width: 14px; height: 14px; opacity: 0.85; }
 .desktop-pet__hud-select-label {
   flex: 1;
   min-width: 0;
