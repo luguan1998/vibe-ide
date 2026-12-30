@@ -401,6 +401,7 @@ interface SessionPanelProps {
   activeSessionId: string | null
   compact?: boolean
   onCreateSession: (shell?: string) => void
+  onCreateSshSession?: () => void
   onCreateSessionAt?: (cwd: string, shell?: string) => void
   onCloneSession: (parentId: string | null, cwd: string, shell?: string, name?: string) => void
   onSplitSession?: (sessionId: string) => void
@@ -695,6 +696,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
   activeSessionId,
   compact,
   onCreateSession,
+  onCreateSshSession,
   onCreateSessionAt,
   onCloneSession,
   onSplitSession,
@@ -2287,13 +2289,26 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
             {remoteCollapsed && (
               <span className="section-head__count ml-1.5">{sshSessions.length}</span>
             )}
-            <button
-              onClick={() => onTidyOthers?.([])}
-              className="ml-auto hidden group-hover:flex w-5 h-5 rounded-md items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
-              title={t('Sort SSH sessions by time')}
-            >
-              {tidyIcon}
-            </button>
+            <div className="ml-auto flex items-center gap-0.5">
+              <button
+                onClick={() => onTidyOthers?.([])}
+                className="hidden group-hover:flex w-5 h-5 rounded-md items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+                title={t('Sort SSH sessions by time')}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5 shrink-0">
+                  <path d="M4 6h16" />
+                  <path d="M4 12h10" />
+                  <path d="M4 18h6" />
+                </svg>
+              </button>
+              <button
+                onClick={() => onCreateSshSession?.()}
+                className="hidden group-hover:flex w-5 h-5 rounded-md items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+                title={t('New Workspace')}
+              >
+                <Plus size={13} />
+              </button>
+            </div>
           </div>
           {!remoteCollapsed && (
             <div className="max-h-[45%] shrink-0 min-h-0 overflow-y-auto flex flex-col pb-1 session-panel__list session-panel__empty-groups">

@@ -818,7 +818,7 @@ export function BotAutomationHeader({ bot, auto, embedded }: { bot: Bot; auto: B
   const { t } = useI18n()
   if (embedded) {
     return (
-      <div className="flex items-center h-9 pl-3 pr-1.5 gap-2 text-sm text-ide-text-muted">
+      <div className="flex items-center h-9 pl-3 pr-1.5 gap-2 text-xs text-ide-text-muted">
         <span className="shrink-0 w-4 h-4 flex items-center justify-center"><Clock3 size={14} /></span>
         <span className="flex-1 min-w-0 text-left">{t('Automation')}</span>
         {auto.activeCount > 0 && <span className="section-head__count">{auto.activeCount}</span>}

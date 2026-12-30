@@ -131,14 +131,15 @@ const DirRow = ({ entry, onOpen }: { entry: DirEntry; onOpen: (path: string) => 
   </button>
 )
 
-export function DirectoryPicker({ initialDir, onConfirm, onCancel }: {
+export function DirectoryPicker({ initialDir, initialTab, onConfirm, onCancel }: {
   initialDir: string
+  initialTab?: 'local' | 'ssh'
   onConfirm: (cwd: string, mode: SessionMode, ssh?: SshLaunchInfo) => void
   onCancel: () => void
 }) {
   const { t } = useI18n()
   const recentDirs = useRecentDirs().filter(isLocalAbsPath)
-  const [tab, setTab] = useState<'local' | 'ssh'>('local')
+  const [tab, setTab] = useState<'local' | 'ssh'>(initialTab ?? 'local')
   const [cwd, setCwd] = useState(initialDir)
   const [entries, setEntries] = useState<DirEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)

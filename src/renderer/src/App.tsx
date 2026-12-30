@@ -2565,7 +2565,7 @@ export default function App() {
 
   // Create a new session — 打开自建目录选择弹窗（选目录 + 类型）
   const [isOpening, setIsOpening] = useState(false)
-  const [dirPicker, setDirPicker] = useState<{ initialDir: string; shell?: string } | null>(null)
+  const [dirPicker, setDirPicker] = useState<{ initialDir: string; shell?: string; tab?: 'local' | 'ssh' } | null>(null)
   const dirPickerRef = useRef(dirPicker); dirPickerRef.current = dirPicker
   const handleCreateSession = useCallback((shell: string = getMainShellType()) => {
     let initialDir = 'C:\\'
@@ -2577,6 +2577,10 @@ export default function App() {
     } catch {}
     setDirPicker({ initialDir, shell })
   }, [activeSessionCwd])
+  const handleCreateSshSession = useCallback(() => {
+    handleCreateSession()
+    setDirPicker(prev => prev ? { ...prev, tab: 'ssh' } : prev)
+  }, [handleCreateSession])
 
   // 右键「新建」：在当前 cwd 直接创建对应类型，不弹目录选择
   // 新建 AI 会话：gui 落到会话 kind；pi 是 Claude GUI 的另一种后端（kind 仍是 gui）
@@ -4314,6 +4318,7 @@ export default function App() {
               sessions={projectSessions}
               activeSessionId={activeBotId ? null : activeSessionId}
               onCreateSession={handleCreateSession}
+            onCreateSshSession={handleCreateSshSession}
             onCreateSessionAt={handleCreateSessionAt}
             onCloneSession={handleCloneSession}
             onSplitSession={handleSplitSession}
@@ -4948,6 +4953,7 @@ export default function App() {
       {dirPicker && (
         <DirectoryPicker
           initialDir={dirPicker.initialDir}
+          initialTab={dirPicker.tab}
           onConfirm={handleDirPickerConfirm}
           onCancel={() => setDirPicker(null)}
         />

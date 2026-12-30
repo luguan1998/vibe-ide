@@ -49,7 +49,7 @@ export function BotTodoSection({ storageKey, variant }: { storageKey: string; va
   }
 
   const header = (
-    <div className={`flex items-center px-3 pr-1.5 gap-2 text-ide-text-muted ${variant === 'fill' ? 'h-9 text-sm' : 'h-8 text-xs'}`}>
+    <div className={`flex items-center px-3 pr-1.5 gap-2 text-xs text-ide-text-muted ${variant === 'fill' ? 'h-9' : 'h-8'}`}>
       <span className="shrink-0 w-4 h-4 flex items-center justify-center"><ListTodo size={variant === 'fill' ? 14 : 12} /></span>
       <span className="flex-1 text-left">{t('Todo')}</span>
       <button

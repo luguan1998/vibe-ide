@@ -232,7 +232,7 @@ export function CoordinatorPanel({ bot, sessions, onOpenFile, onRestart }: {
         </div>
 
         <div className="shrink-0 border-b border-ide-border/50">
-          <div className="flex items-center h-9 px-3 pr-1.5 gap-2 text-sm text-ide-text-muted">
+          <div className="flex items-center h-9 px-3 pr-1.5 gap-2 text-xs text-ide-text-muted">
             <button
               type="button"
               onClick={() => setConfigOpen(v => !v)}
