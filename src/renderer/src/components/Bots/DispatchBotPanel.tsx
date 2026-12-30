@@ -6,7 +6,7 @@ import {
 import type { AiPermissionRequest, GitWorkspaceSummary } from '@shared/types'
 import type { Bot } from '../../bots/types'
 import type { SessionTab } from '../../sessionRestore'
-import { isSshSession, sessionGroupKey } from '../../sessionRestore'
+import { isDefaultSessionName, isSshSession, sessionGroupKey } from '../../sessionRestore'
 import { orderGroups, useEmptyGroups, useGroupOrder } from '../../cwdStore'
 import { aiStore } from '../../aiStore'
 import { botsStore } from '../../botsStore'
@@ -40,6 +40,7 @@ function contextMeta(value: number | null): { tone: string; meter: string } {
 }
 
 function sessionTitle(s: SessionTab): string {
+  if (s.name && !isDefaultSessionName(s.name)) return s.name
   if (s.kind === 'gui') {
     const st = aiStore.getSessionState(s.id)
     const turn = st.userTurns.find(t => !t.isInternal && t.content.trim())

@@ -103,7 +103,7 @@ async function searchSessions(query: string, opts?: AiSearchOptions): Promise<{ 
       let content: string
       try { content = await readFile(filePath, 'utf-8') } catch { continue }
       const lines = content.split('\n').filter(Boolean)
-      const meta = await extractSessionMeta(filePath, fileStat.size, lines)
+      const meta = await extractSessionMeta(filePath, fileStat.size, lines, true)
       if (!meta) continue
       const sessionMatches = collectMatches(lines, indexOf, q.length, maxMatchesPerSession)
       if (sessionMatches.length === 0) continue

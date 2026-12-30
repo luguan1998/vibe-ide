@@ -5,6 +5,7 @@ import type { AiSessionState, AiPermissionMode, AiGraphNode, BotKind } from '@sh
 import { useI18n } from '../../i18n'
 import { loadFilterRules } from '../../utils/fileFilter'
 import { aiStore, useAiSession, EMPTY_SESSION, enrichSlashCommands, SLASH_COMMAND_DESCRIPTIONS, readAiCliConfig, takePendingSend } from '../../aiStore'
+import { isDefaultSessionName } from '../../sessionRestore'
 import { draftStore, useAiDraft, EMPTY_DRAFT, type DraftAttachment } from '../../draftStore'
 import { BOT_EXAMPLE_PROMPTS, EXAMPLE_PROMPTS } from '../examplePrompts'
 import { ArrowUp, Square, Check, MessageSquarePlus, Plug, GitBranch, Network, X, Plus, Paperclip, Slash, Send, Monitor, Globe, ChevronDown, Copy, FileText, Sparkles, Loader2, Heading, ClipboardList } from 'lucide-react'
@@ -38,6 +39,7 @@ function formatBytes(n: number): string {
 interface AiTabProps {
   activeSessionId: string | null
   workspacePath: string | null
+  sessionName?: string
   isActive: boolean
   autoApprove: boolean
   permissionMode: AiPermissionMode
@@ -92,7 +94,7 @@ export interface AiTabHandle {
   revealTurnIndex: (turnIdx: number) => void
 }
 const EDGE_HOVER_PX = 48
-const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, cwdSelector, quickPrompts, botPromptActions, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onRestoreSession, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
+const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, sessionName, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, cwdSelector, quickPrompts, botPromptActions, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onRestoreSession, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
   const isActiveRef = useRef(isActive)
@@ -766,6 +768,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     const { cliCommand, configDir } = readAiCliConfig()
     aiStore.ensureCreated(activeSessionId, {
       cwd: spawnCwd,
+      name: sessionName,
       ...(worktreePath ? { worktreePath } : {}),
       autoApprove,
       permissionMode,
@@ -807,6 +810,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     const { cliCommand, configDir } = readAiCliConfig()
     aiStore.ensureCreated(activeSessionId, {
       cwd: spawnCwd,
+      name: sessionName,
       autoApprove,
       permissionMode,
       backend,
@@ -827,6 +831,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     const { cliCommand, configDir } = readAiCliConfig()
     aiStore.ensureCreated(activeSessionId, {
       cwd: spawnCwd,
+      name: sessionName,
       autoApprove,
       permissionMode,
       backend,
@@ -1006,7 +1011,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     const userMsg = { sessionId: activeSessionId, type: 'user' as const, role: 'user' as const, content: message, timestamp: Date.now(), isRealUserTurn: true }
     updateSession(activeSessionId, (s) => {
       const firstLine = message.split(/\r?\n/).map(l => l.trim()).find(Boolean) || message
-      const newName = !s.name && !isSlash ? firstLine.slice(0, 60) : s.name
+      const newName = !isSlash && (!s.name || isDefaultSessionName(s.name)) ? firstLine.slice(0, 60) : s.name
       return {
         // busy 时发送 = 插话：打点标记，isAborted result 在此后 5s 内保持 busy 不断（停止按钮两段式不被重置）
         ...s, busy: true, name: newName, pipedPrompt: '',
@@ -1976,13 +1981,14 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                   if (activeSessionId) {
                     const { cliCommand, configDir } = readAiCliConfig()
                     const history = await window.api.ai.loadSessionMessages(s.session_id || s.id, workspacePath || '', configDir)
-                    const sessionName = s.name && s.name !== s.session_id ? s.name : ''
+                    const historyName = s.name && s.name !== s.session_id ? s.name : ''
                     const computerUse = history.computerUse === true
                     const browserUse = history.browserUse === true
                     await window.api.ai.destroy(activeSessionId)
                     await window.api.ai.create({
                       sessionId: activeSessionId,
                       cwd: workspacePath || '',
+                      ...(historyName ? { name: historyName } : {}),
                       autoApprove,
                       permissionMode,
                       backend: 'claude',
@@ -1998,7 +2004,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                       messages: history.messages,
                       model: history.model || '',
                       slashCommands: enrichSlashCommands(history.slashCommands || []),
-                      name: sessionName,
+                      name: historyName,
                       cwd: workspacePath || '',
                       ready: true,
                       computerUse,

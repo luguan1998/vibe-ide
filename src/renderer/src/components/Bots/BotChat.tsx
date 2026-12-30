@@ -26,7 +26,7 @@ const DISPATCH_COMMANDS: { label: string; prompt: string }[] = [
   { label: 'Close idle', prompt: 'Close sessions that have been idle for a long time; explain each one first.' },
 ]
 
-function CwdSelect({ cwd, extra, onPick }: { cwd: string; extra?: string | null; onPick: (dir: string) => void }) {
+function CwdSelect({ cwd, extra, onPick, locked }: { cwd: string; extra?: string | null; onPick: (dir: string) => void; locked?: boolean }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -58,6 +58,21 @@ function CwdSelect({ cwd, extra, onPick }: { cwd: string; extra?: string | null;
     if (result?.canceled || !result?.path) return
     setOpen(false)
     onPick(result.path)
+  }
+
+  if (locked) {
+    return (
+      <div className="ai-tab__cwd relative min-w-0">
+        <div
+          title={cwd}
+          className="ai-tab__cwd-btn flex items-center gap-1 h-6 max-w-full px-2 rounded-full text-[11px]
+                     text-ide-text-muted border border-ide-border/50 bg-ide-bg/40"
+        >
+          <FolderIcon name={folderName(cwd)} className="w-3.5 h-3.5" />
+          <span className="truncate">{folderName(cwd)}</span>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -312,9 +327,7 @@ export function BotChat({ bot, isActive, preferredCwd, onOpenFile, onRestoreSess
       bot={{ id: bot.id, kind: bot.kind, soul: bot.soul, name: bot.name, tagline: bot.projectCwd ? t('Delegates and tracks work in this project') : undefined, guidanceFiles: bot.guidanceFiles }}
       botHeader={header}
       botAvatar={avatar}
-      cwdSelector={bot.projectCwd ? undefined : (
-        <CwdSelect cwd={cwd} extra={preferredCwd} onPick={changeCwd} />
-      )}
+      cwdSelector={<CwdSelect cwd={bot.projectCwd || cwd} extra={preferredCwd} onPick={changeCwd} locked={!!bot.projectCwd} />}
       quickPrompts={quickPrompts}
       botPromptActions={botPromptActions}
       brushActive={false}

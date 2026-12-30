@@ -475,6 +475,8 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.AI_RESOLVE_PROJECT_DIR, cwd, configDir),
     sessionFilePath: (sessionId: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.AI_SESSION_FILE_PATH, sessionId),
+    renameSession: (sessionId: string, name: string, opts?: { claudeSessionId?: string; cwd?: string; configDir?: string }) =>
+      ipcRenderer.invoke(IPC_CHANNELS.AI_RENAME_SESSION, { sessionId, name, ...(opts || {}) }),
     setModel: (sessionId: string, model: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.AI_SET_MODEL, { sessionId, model }),
     resolveModels: (sessionId?: string) =>

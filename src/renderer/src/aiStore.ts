@@ -1,6 +1,16 @@
 import { useSyncExternalStore, useCallback } from 'react'
 import type { AiBackend, AiMessage, AiSessionState, AiSlashCommand, AiPermissionMode, AiPermissionRequest, UserTurn, AiBotCreateOptions } from '@shared/types'
 import { botsStore } from './botsStore'
+import { isDefaultSessionName } from './sessionRestore'
+
+function cliSessionName(name?: string): string | undefined {
+  const clean = (name || '').replace(/\s+/g, ' ').trim()
+  return clean && !isDefaultSessionName(clean) ? clean : undefined
+}
+
+function autoSessionName(current: string, firstLine: string): string {
+  return !current || isDefaultSessionName(current) ? firstLine.slice(0, 60) : current
+}
 
 // ── 纯函数 & 常量(从 AiTab.tsx 抽出,供 store 与组件共用)──
 
@@ -188,6 +198,7 @@ function setStates(updater: (prev: Record<string, AiSessionState>) => Record<str
 
 interface EnsureCreatedOpts {
   cwd: string
+  name?: string
   autoApprove: boolean
   permissionMode: AiPermissionMode
   backend: AiBackend
@@ -299,11 +310,13 @@ export const aiStore = {
     const backend: AiBackend = opts.backend
     const cliCommand = backend === 'claude' ? (opts.cliCommand ?? fallback.cliCommand) : undefined
     const configDir = opts.configDir ?? fallback.configDir
+    const cliName = backend === 'claude' ? cliSessionName(opts.name) : undefined
     window.api.ai.checkAvailable(cliCommand, backend).then((result: any) => {
       if (!result.available) {
         aiStore.updateSession(sid, () => ({
           ...EMPTY_SESSION,
           backend,
+          name: opts.name || '',
           ready: true,
           messages: [{
             sessionId: sid, type: 'result' as const,
@@ -322,6 +335,7 @@ export const aiStore = {
         const created = window.api.ai.create({
           sessionId: sid,
           cwd: createCwd,
+          ...(cliName ? { name: cliName } : {}),
           autoApprove: opts.autoApprove,
           permissionMode: opts.permissionMode,
           backend,
@@ -341,6 +355,7 @@ export const aiStore = {
           ...EMPTY_SESSION,
           backend,
           cwd: createCwd,
+          name: opts.name || s.name || '',
           messages,
           model,
           slashCommands: enrichSlashCommands(slashCommands),
@@ -363,6 +378,7 @@ export const aiStore = {
       aiStore.updateSession(sid, () => ({
         ...EMPTY_SESSION,
         backend,
+        name: opts.name || '',
         ready: true,
         messages: [{
           sessionId: sid, type: 'result' as const,
@@ -430,6 +446,7 @@ export const aiStore = {
     await window.api.ai.create({
       sessionId: sid,
       cwd: createCwd,
+      ...(cliSessionName(opts.name) ? { name: cliSessionName(opts.name) } : {}),
       autoApprove: opts.autoApprove,
       permissionMode: opts.permissionMode,
       backend: 'claude',
@@ -553,7 +570,7 @@ export const aiStore = {
     aiStore.updateSession(sessionId, prev => ({
       ...prev,
       busy: true,
-      name: !prev.name ? firstLine.slice(0, 60) : prev.name,
+      name: autoSessionName(prev.name, firstLine),
       messages: [...prev.messages, userMsg],
       pipedPrompt: '',
       interjectingAt: prev.busy ? Date.now() : undefined,
@@ -779,7 +796,7 @@ function initListeners() {
       const firstLine = isUserMsg
         ? (msg.content.split(/\r?\n/).map((l: string) => l.trim()).find(Boolean) || msg.content.trim())
         : ''
-      const newName = isUserMsg && !s0.name ? firstLine.slice(0, 60) : s0.name
+      const newName = isUserMsg ? autoSessionName(s0.name, firstLine) : s0.name
 
       let runningTools = s0.runningTools
       if (isMainResult) {

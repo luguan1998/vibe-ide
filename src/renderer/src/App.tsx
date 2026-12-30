@@ -292,7 +292,8 @@ declare global {
       removeBrowserOpenListener: (handler?: any) => void
       ai: {
         checkAvailable: (cliCommand?: string, backend?: 'claude' | 'pi') => Promise<{ available: boolean; installCmd?: string; error?: string }>
-        create: (options: { sessionId: string; cwd: string; autoApprove?: boolean; permissionMode?: string; backend: 'claude' | 'pi'; resumeSessionId?: string; cliCommand?: string; configDir?: string; model?: string; enableWorktree?: boolean; computerUse?: boolean; browserUse?: boolean; bot?: import('@shared/types').AiBotCreateOptions; lazy?: boolean }) => Promise<{ success: boolean; error?: string }>
+        create: (options: { sessionId: string; cwd: string; name?: string; autoApprove?: boolean; permissionMode?: string; backend: 'claude' | 'pi'; resumeSessionId?: string; cliCommand?: string; configDir?: string; model?: string; enableWorktree?: boolean; computerUse?: boolean; browserUse?: boolean; bot?: import('@shared/types').AiBotCreateOptions; lazy?: boolean }) => Promise<{ success: boolean; error?: string }>
+        renameSession: (sessionId: string, name: string, opts?: { claudeSessionId?: string; cwd?: string; configDir?: string }) => Promise<{ success: boolean }>
         send: (sessionId: string, message: string) => Promise<{ success: boolean; error?: string }>
         cancel: (sessionId: string) => Promise<boolean>
         forceStop: (sessionId: string) => Promise<{ success: boolean; error?: string }>
@@ -1548,11 +1549,23 @@ export default function App() {
   }, [waitDraftIdle])
 
 
-  // gui session 无 PTY：terminal.rename 失败时本地改名
+  // gui session 无 PTY：terminal.rename 失败时本地改名，并把名字同步到 Claude Code 转录（custom-title）
   const applyRename = useCallback(async (id: string, name: string) => {
+    const cur = sessionsRef.current.find(s => s.id === id)
+    if (cur && cur.name === name) return
     const r = await window.api.terminal.rename(id, name)
     if (r.success && r.session) setSessions(prev => prev.map(s => s.id === id ? { ...s, ...r.session! } : s))
-    else setSessions(prev => prev.map(s => s.id === id ? { ...s, name } : s))
+    else {
+      setSessions(prev => prev.map(s => s.id === id ? { ...s, name } : s))
+      if (cur?.kind === 'gui' && cur.aiBackend !== 'pi') {
+        const { configDir } = readAiCliConfig()
+        window.api.ai.renameSession(id, name, {
+          claudeSessionId: cur.resumeSessionId,
+          cwd: cur.resumeCwd || cur.cwd,
+          configDir,
+        }).catch(() => {})
+      }
+    }
   }, [])
 
   const handleAgentStatusChange = useCallback((sessionId: string, status: 'running' | 'idle') => {
@@ -3911,7 +3924,8 @@ export default function App() {
       const target = String(cwd || requester?.projectCwd || activeSessionCwd || '')
       if (!target) throw new Error('cwd is required when no active workspace exists')
       if (requestedBy && isCwdDisabledForBot(String(requestedBy), target)) throw new Error(`workspace is disabled: ${target}`)
-      const base = makeLocalSession(target, { name: name || undefined })
+      const givenName = typeof name === 'string' ? name.trim() : ''
+      const base = makeLocalSession(target, { name: givenName || undefined })
       const tab = makeAiSessionTab(base, 'gui')
       const withWorktree = {
         ...tab,
@@ -3919,6 +3933,7 @@ export default function App() {
         ...(requestedBy ? { botId: String(requestedBy) } : {}),
       }
       addSessionRecord(withWorktree, null, false)
+      if (givenName) manuallyRenamedRef.current.add(withWorktree.id)
       if (prompt) queuePendingSend(withWorktree.id, String(prompt))
       if (requestedBy) {
         registerWait({
@@ -4503,6 +4518,7 @@ export default function App() {
                         ref={(node) => { if (node) aiTabRefs.current[session.id] = node }}
                         activeSessionId={session.id}
                         workspacePath={session.cwd}
+                        sessionName={session.name}
                         isActive={isActive}
                         autoApprove={false}
                         permissionMode={aiPermissionModes[session.id] ?? 'bypassPermissions'}

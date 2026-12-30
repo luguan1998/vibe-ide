@@ -1,7 +1,7 @@
 import { ipcMain, app } from 'electron'
 import { spawn, ChildProcess, execSync } from 'child_process'
 import { randomUUID } from 'crypto'
-import { readFile, readdir, stat, rm, mkdir, writeFile, open } from 'fs/promises'
+import { readFile, readdir, stat, rm, mkdir, writeFile, open, appendFile } from 'fs/promises'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { join, isAbsolute, basename } from 'path'
 import { setGitMetaPaused } from './watcher'
@@ -28,6 +28,7 @@ export interface ManagedAiSession {
   process: ChildProcess
   sessionId: string
   cwd: string
+  name?: string
   lineBuffer: Buffer
   ready: boolean
   claudeSessionId?: string
@@ -179,7 +180,7 @@ export async function readUserTurnsCached(jsonlPath: string): Promise<UserTurn[]
 export const aiSessions = new Map<string, ManagedAiSession>()
 
 export type DormantAiSession = Pick<ManagedAiSession,
-  | 'sessionId' | 'cwd' | 'claudeSessionId' | 'contextWindow' | 'lastUsage' | 'speedStats'
+  | 'sessionId' | 'cwd' | 'name' | 'claudeSessionId' | 'contextWindow' | 'lastUsage' | 'speedStats'
   | 'permissionMode' | 'model' | 'configDir' | 'cliCommand'
   | 'enableWorktree' | 'worktreePath' | 'worktreeBranch' | 'preWorktreeSnapshot'
   | 'computerUse' | 'browserUse' | 'bot'>
@@ -311,11 +312,31 @@ export function botTranscriptPath(cwd: string, configDir: string | undefined, cl
   return join(projectDir, `${claudeSessionId}.jsonl`)
 }
 
+async function appendCustomTitleLine(jsonlPath: string, claudeSessionId: string, title: string): Promise<void> {
+  if (!existsSync(jsonlPath)) return
+  try {
+    const st = await stat(jsonlPath)
+    let prefix = ''
+    if (st.size > 0) {
+      const fh = await open(jsonlPath, 'r')
+      try {
+        const buf = Buffer.alloc(1)
+        await fh.read(buf, 0, 1, st.size - 1)
+        if (buf[0] !== 10) prefix = '\n'
+      } finally {
+        await fh.close()
+      }
+    }
+    await appendFile(jsonlPath, `${prefix}${JSON.stringify({ type: 'custom-title', customTitle: title, sessionId: claudeSessionId })}\n`, 'utf-8')
+  } catch { /* ignore */ }
+}
+
 // Build the standard Claude CLI arg list (stream-json + permission-prompt-tool stdio).
 // Explicit platform description is appended to --append-system-prompt as a safety net
 // in case env sanitization is incomplete.
 function buildClaudeArgs(opts: {
   cwd: string
+  name?: string
   permissionMode: AiPermissionMode
   resumeSessionId?: string
   model?: string
@@ -347,6 +368,9 @@ function buildClaudeArgs(opts: {
   }
   if (opts.resumeSessionId) {
     args.push('--resume', opts.resumeSessionId)
+  }
+  if (opts.name) {
+    args.push('--name', opts.name)
   }
   if (opts.model) {
     args.push('--model', opts.model)
@@ -500,6 +524,7 @@ async function removeWorktree(wtPath: string): Promise<void> {
 
 export function spawnClaude(opts: {
   cwd: string
+  name?: string
   permissionMode: AiPermissionMode
   resumeSessionId?: string
   cliCommand?: string
@@ -1192,10 +1217,42 @@ async function readSessionHeadLines(filePath: string, maxLines = META_LINES): Pr
   }
 }
 
+function customTitleFromLines(lines: string[]): string {
+  let title = ''
+  for (const line of lines) {
+    if (!line.includes('custom-title')) continue
+    try {
+      const o = JSON.parse(line)
+      if (o?.type === 'custom-title' && typeof o.customTitle === 'string' && o.customTitle.trim()) title = o.customTitle.trim()
+    } catch {}
+  }
+  return title
+}
+
+const CUSTOM_TITLE_TAIL_BYTES = 16 * 1024
+
+async function readTailCustomTitle(filePath: string): Promise<string> {
+  try {
+    const st = await stat(filePath)
+    if (!st.size) return ''
+    const size = Math.min(st.size, CUSTOM_TITLE_TAIL_BYTES)
+    const fh = await open(filePath, 'r')
+    try {
+      const buf = Buffer.alloc(size)
+      await fh.read(buf, 0, size, st.size - size)
+      const lines = buf.toString('utf-8').split('\n')
+      if (st.size > size) lines.shift()
+      return customTitleFromLines(lines)
+    } finally {
+      await fh.close()
+    }
+  } catch { return '' }
+}
+
 // Read metadata from a single session JSONL file (first few lines only).
 // Shared by listSessionsForCwd and the cross-project history/搜索 IPC in ai-history.ts.
 // `lines` may be passed in when the caller already read the file (search), avoiding a double read.
-export async function extractSessionMeta(filePath: string, sizeBytes: number, lines?: string[]): Promise<AiSessionMeta | null> {
+export async function extractSessionMeta(filePath: string, sizeBytes: number, lines?: string[], fullTranscript = false): Promise<AiSessionMeta | null> {
   try {
     if (!lines) lines = await readSessionHeadLines(filePath)
     const sessionId = basename(filePath).replace('.jsonl', '')
@@ -1204,7 +1261,11 @@ export async function extractSessionMeta(filePath: string, sizeBytes: number, li
     const turns = parseUserTurns(lines.slice(0, 40))
     if (turns.length === 0) return null
     const nameTurn = turns.find(t => !t.isInternal) ?? turns[0]
-    const name = nameTurn.content.slice(0, 60)
+    const headTitle = customTitleFromLines(lines)
+    const customTitle = fullTranscript
+      ? headTitle
+      : (lines.length >= 40 ? await readTailCustomTitle(filePath) : headTitle) || headTitle
+    const name = customTitle || nameTurn.content.slice(0, 60)
 
     const firstTurnLine = JSON.parse(lines[turns[0].lineIdx])
     const timestamp = firstTurnLine.timestamp ? new Date(firstTurnLine.timestamp).getTime() : 0
@@ -1870,6 +1931,7 @@ export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: stri
         const browserMcpConfigPath = startBmForSession(sessionId, current.browserUse)
         const result = spawnClaude({
           cwd: current.cwd,
+          name: current.name,
           permissionMode: current.permissionMode || 'bypassPermissions',
           model: current.model,
           cliCommand: current.cliCommand,
@@ -1889,6 +1951,7 @@ export function attachAiProcess(sessionId: string, proc: ChildProcess, cwd: stri
         attachAiProcess(sessionId, result, current.cwd, current.model, current.configDir, current.cliCommand, current.computerUse, current.browserUse, undefined, current.bot)
         const fresh = aiSessions.get(sessionId)
         if (fresh) {
+          fresh.name = current.name
           fresh.permissionMode = current.permissionMode || 'bypassPermissions'
           if (current.model) fresh.model = current.model
           if (current.contextWindow) fresh.contextWindow = current.contextWindow
@@ -1923,6 +1986,7 @@ function toDormant(session: ManagedAiSession): DormantAiSession {
   return {
     sessionId: session.sessionId,
     cwd: session.cwd,
+    name: session.name,
     claudeSessionId: session.claudeSessionId,
     contextWindow: session.contextWindow,
     lastUsage: session.lastUsage,
@@ -1991,6 +2055,7 @@ export function wakeDormantSession(sessionId: string): { ok: true } | { ok: fals
   const browserMcpConfigPath = startBmForSession(sessionId, dormant.browserUse)
   const result = spawnClaude({
     cwd: dormant.cwd,
+    name: dormant.name,
     permissionMode: dormant.permissionMode || 'bypassPermissions',
     model: dormant.model,
     cliCommand: dormant.cliCommand,
@@ -2011,6 +2076,7 @@ export function wakeDormantSession(sessionId: string): { ok: true } | { ok: fals
   attachAiProcess(sessionId, result, dormant.cwd, dormant.model, dormant.configDir, dormant.cliCommand, dormant.computerUse, dormant.browserUse, dormant.claudeSessionId, dormant.bot)
   const live = aiSessions.get(sessionId)
   if (live) {
+    live.name = dormant.name
     live.permissionMode = dormant.permissionMode || 'bypassPermissions'
     live.contextWindow = dormant.contextWindow
     live.model = dormant.model
@@ -2135,7 +2201,7 @@ export function registerAiHandlers(): void {
 
   // Spawn claude/openclaude/opencc subprocess
   ipcMain.handle(IPC_CHANNELS.AI_CREATE, async (_event, options: AiCreateOptions) => {
-    const { sessionId, cwd, autoApprove, permissionMode, resumeSessionId, cliCommand, configDir, enableWorktree, worktreePath, computerUse, bot, lazy } = options
+    const { sessionId, cwd, name, autoApprove, permissionMode, resumeSessionId, cliCommand, configDir, enableWorktree, worktreePath, computerUse, bot, lazy } = options
     const browserUse = options.browserUse || bot?.kind === 'browser'
 
     if (options.backend === 'pi') return createPiSession(options)
@@ -2177,6 +2243,7 @@ export function registerAiHandlers(): void {
       dormantSessions.set(sessionId, {
         sessionId,
         cwd,
+        name,
         claudeSessionId: effectiveResume,
         permissionMode: permMode,
         model: options.model,
@@ -2196,7 +2263,7 @@ export function registerAiHandlers(): void {
     const mcpConfigPath = startCuForSession(sessionId, computerUse)
     const browserMcpConfigPath = startBmForSession(sessionId, browserUse)
 
-    const result = spawnClaude({ cwd, permissionMode: permMode, resumeSessionId: effectiveResume, cliCommand, configDir, enableWorktree, computerUse, browserUse, mcpConfigPath, browserMcpConfigPath, bot: botSpawn })
+    const result = spawnClaude({ cwd, name, permissionMode: permMode, resumeSessionId: effectiveResume, cliCommand, configDir, enableWorktree, computerUse, browserUse, mcpConfigPath, browserMcpConfigPath, bot: botSpawn })
     if ('error' in result) {
       stopCuForSession(sessionId, computerUse)
       stopBmForSession(sessionId, browserUse)
@@ -2212,6 +2279,7 @@ export function registerAiHandlers(): void {
 
     const created = aiSessions.get(sessionId)
     if (created) {
+      created.name = name
       created.permissionMode = permMode
       if (enableWorktree && preSnapshot) {
         created.enableWorktree = true
@@ -2221,6 +2289,23 @@ export function registerAiHandlers(): void {
       if (worktreePath) created.worktreePath = worktreePath
     }
 
+    return { success: true }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.AI_RENAME_SESSION, async (_event, payload: { sessionId?: string; name?: string; claudeSessionId?: string; cwd?: string; configDir?: string }) => {
+    const sessionId = String(payload?.sessionId || '')
+    const name = String(payload?.name || '').trim()
+    if (!sessionId || !name) return { success: false }
+    const meta = getAiSessionMeta(sessionId)
+    const live = aiSessions.get(sessionId)
+    const dormant = dormantSessions.get(sessionId)
+    if (live) live.name = name
+    if (dormant) dormant.name = name
+    const claudeSessionId = meta?.claudeSessionId || payload.claudeSessionId
+    const cwd = meta?.cwd || payload.cwd
+    const configDir = meta?.configDir ?? payload.configDir
+    if (!claudeSessionId || !cwd) return { success: true }
+    await appendCustomTitleLine(botTranscriptPath(cwd, configDir, claudeSessionId), claudeSessionId, name)
     return { success: true }
   })
 
@@ -2469,7 +2554,7 @@ export function registerAiHandlers(): void {
 
     const mcpConfigPath = startCuForSession(sessionId, session.computerUse)
     const browserMcpConfigPath = startBmForSession(sessionId, session.browserUse)
-    const result = spawnClaude({ cwd, permissionMode, model: session.model, cliCommand: session.cliCommand, configDir: session.configDir, resumeSessionId: claudeSessionId, computerUse: session.computerUse, browserUse: session.browserUse, mcpConfigPath, browserMcpConfigPath, bot: session.bot })
+    const result = spawnClaude({ cwd, name: session.name, permissionMode, model: session.model, cliCommand: session.cliCommand, configDir: session.configDir, resumeSessionId: claudeSessionId, computerUse: session.computerUse, browserUse: session.browserUse, mcpConfigPath, browserMcpConfigPath, bot: session.bot })
     if ('error' in result) {
       stopCuForSession(sessionId, session.computerUse)
       stopBmForSession(sessionId, session.browserUse)
@@ -2485,6 +2570,7 @@ export function registerAiHandlers(): void {
 
     const newSession = aiSessions.get(sessionId)
     if (newSession) {
+      newSession.name = session.name
       newSession.permissionMode = permissionMode
       newSession.contextWindow = session.contextWindow
       if (session.model) newSession.model = session.model
