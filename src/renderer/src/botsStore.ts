@@ -71,6 +71,10 @@ function normalize(list: any): Bot[] {
   for (const raw of list) {
     if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string') continue
     if (raw.kind !== 'dispatch' && raw.kind !== 'appearance' && raw.kind !== 'codegraph' && raw.kind !== 'browser' && raw.kind !== 'trpg' && raw.kind !== 'alchemy' && raw.kind !== 'custom') continue
+    if (raw.kind === 'dispatch' && (
+      (typeof raw.projectCwd === 'string' && raw.projectCwd) ||
+      (typeof raw.soul === 'string' && raw.soul.startsWith('You are the Dispatch Coordinator bot of Vibe IDE'))
+    )) continue
     const kind: BotKind = raw.kind
     const soul = typeof raw.soul === 'string' ? raw.soul : defaultSoul(kind)
     out.push({

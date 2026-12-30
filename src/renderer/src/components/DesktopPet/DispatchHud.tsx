@@ -4,19 +4,7 @@ import type { PetDispatchEntry, PetDispatchState } from '@shared/types'
 import { PlainMarkdown } from '../AiTab/markdownShared'
 import { PanelDirIcon } from '../../panelIcons'
 
-const FOCUS_KEY = 'vibe-ide-pet-dispatch-focus'
-
-function loadFocus(): string[] {
-  try {
-    const raw = localStorage.getItem(FOCUS_KEY)
-    const arr = raw ? JSON.parse(raw) : []
-    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string') : []
-  } catch {
-    return []
-  }
-}
-
-export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange, onSend, inputRef, onLayoutChange }: {
+export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange, onSend, inputRef, onLayoutChange, onFocusChange }: {
   dispatch?: PetDispatchState
   align: 'center' | 'left' | 'right'
   below: boolean
@@ -26,29 +14,13 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
   onSend: () => void
   inputRef: RefObject<HTMLTextAreaElement>
   onLayoutChange?: () => void
+  onFocusChange?: (disabledCwds: string[]) => void
 }) {
-  const [focus, setFocus] = useState<string[]>(loadFocus)
   const [focusOpen, setFocusOpen] = useState(false)
   useEffect(() => {
     if (!open) setFocusOpen(false)
   }, [open])
-  useEffect(() => {
-    const handler = (e: StorageEvent) => {
-      if (e.key === FOCUS_KEY) setFocus(loadFocus())
-    }
-    window.addEventListener('storage', handler)
-    return () => window.removeEventListener('storage', handler)
-  }, [])
   useEffect(() => { onLayoutChange?.() })
-
-  const saveFocus = (next: string[]) => {
-    setFocus(next)
-    try {
-      if (next.length) localStorage.setItem(FOCUS_KEY, JSON.stringify(next))
-      else localStorage.removeItem(FOCUS_KEY)
-    } catch {}
-  }
-  const toggleFocus = (key: string) => saveFocus(focus.includes(key) ? focus.filter(k => k !== key) : [...focus, key])
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return
@@ -63,20 +35,29 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
   const allNeeds = d?.needs || []
   const allRunning = d?.running || []
   const cwds = d?.cwds || []
-  const matchFocus = (e: PetDispatchEntry) => focus.length === 0 || !e.cwdKey || focus.includes(e.cwdKey)
+  const disabled = new Set(d?.disabledCwds || [])
+  const matchFocus = (e: PetDispatchEntry) => !e.cwdKey || !disabled.has(e.cwdKey)
   const needs = allNeeds.filter(matchFocus)
   const running = allRunning.filter(matchFocus)
   const countOf = (key: string, list: PetDispatchEntry[]) => list.filter(e => e.cwdKey === key).length
-  const selectedNames = cwds.filter(c => focus.includes(c.key)).map(c => c.name)
-  const focusLabel = focus.length === 0
+  const enabledCwds = cwds.filter(c => !disabled.has(c.key))
+  const allEnabled = cwds.every(c => !disabled.has(c.key))
+  const focusLabel = allEnabled
     ? '全部项目'
-    : selectedNames.length === 1
-      ? selectedNames[0]
-      : selectedNames.length > 1
-        ? `${selectedNames[0]} 等 ${selectedNames.length} 个`
-        : `已专注 ${focus.length} 个`
+    : enabledCwds.length === 1
+      ? enabledCwds[0].name
+      : enabledCwds.length > 1
+        ? `${enabledCwds[0].name} 等 ${enabledCwds.length} 个`
+        : '未选择项目'
   const hasBody = needs.length > 0 || running.length > 0 || !!d?.lastReply || !!d?.lastInput || !!d?.lastEvent
-  const composerTarget = selectedNames.length === 1 ? selectedNames[0] : agentName
+  const composerTarget = !allEnabled && enabledCwds.length === 1 ? enabledCwds[0].name : agentName
+  const saveFocus = (next: string[]) => onFocusChange?.(next)
+  const toggleFocus = (key: string) => {
+    const next = new Set(disabled)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    saveFocus(Array.from(next))
+  }
 
   return (
     <div className={`desktop-pet__hud desktop-pet__hud--align-${align}${below ? ' desktop-pet__hud--below' : ''}`}>
@@ -93,14 +74,14 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
           {focusOpen && (
             <div className="desktop-pet__hud-menu">
               <button className="desktop-pet__hud-option" onClick={() => saveFocus([])}>
-                <span className={`desktop-pet__hud-check${focus.length === 0 ? ' desktop-pet__hud-check--on' : ''}`}>
-                  {focus.length === 0 && <Check size={11} />}
+                <span className={`desktop-pet__hud-check${allEnabled ? ' desktop-pet__hud-check--on' : ''}`}>
+                  {allEnabled && <Check size={11} />}
                 </span>
                 <span className="desktop-pet__hud-option-name">全部项目</span>
               </button>
               <div className="desktop-pet__hud-menu-sep" />
               {cwds.map((c, idx) => {
-                const active = focus.includes(c.key)
+                const active = !disabled.has(c.key)
                 const wait = countOf(c.key, allNeeds)
                 const run = countOf(c.key, allRunning)
                 const isLast = idx === cwds.length - 1

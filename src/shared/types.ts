@@ -495,6 +495,7 @@ export interface PetDispatchState {
   needs: PetDispatchEntry[]
   running: PetDispatchEntry[]
   cwds: PetDispatchCwd[]
+  disabledCwds: string[]
 }
 
 export interface PetWinState {
@@ -521,6 +522,7 @@ export type PetWinIntentType =
   | 'dispatchSend'
   | 'dispatchRespond'
   | 'dispatchOpen'
+  | 'dispatchFocus'
 
 export interface PetWinIntent {
   id: number
@@ -529,6 +531,7 @@ export interface PetWinIntent {
   sessionId?: string
   requestId?: string
   approved?: boolean
+  cwds?: string[]
 }
 
 export interface PetWinPoint {

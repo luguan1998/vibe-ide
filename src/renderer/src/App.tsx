@@ -975,7 +975,7 @@ export default function App() {
       const clean = (p || '').replace(/\\/g, '/').replace(/\/+$/, '')
       return clean.split('/').pop() || clean
     }
-    const cwdKeyOf = (p?: string) => (p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+    const cwdKeyOf = (p?: string) => (p || '').replace(/\\/g, '/').replace(/\/+$/, '')
     const sessionLabel = (s: SessionTab, st: { name?: string } | null) => {
       const name = (st?.name || s.name || '').trim()
       return name && !isDefaultSessionName(name) ? name : dirName(sessionGroupKey(s)) || name || s.id.slice(0, 6)
@@ -986,6 +986,10 @@ export default function App() {
       const needs: PetDispatchEntry[] = []
       const running: PetDispatchEntry[] = []
       const cwdMap = new Map<string, string>()
+      for (const key of effectiveGroupOrder) {
+        const k = cwdKeyOf(key)
+        if (k && !cwdMap.has(k)) cwdMap.set(k, dirName(key))
+      }
       const addCwd = (path?: string) => {
         if (!path) return undefined
         const key = cwdKeyOf(path)
@@ -1061,6 +1065,7 @@ export default function App() {
         needs,
         running,
         cwds: Array.from(cwdMap, ([key, name]) => ({ key, name })),
+        disabledCwds: agent?.disabledCwds || [],
       }
     }
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -1078,7 +1083,7 @@ export default function App() {
       timer = setTimeout(() => { timer = null; update() }, 120)
     })
     return () => { unsub(); if (timer) clearTimeout(timer) }
-  }, [sessions, bots, agentStatus, warnSessions])
+  }, [sessions, bots, agentStatus, warnSessions, effectiveGroupOrder])
 
   const ensurePersonalAgent = useCallback(async (): Promise<Bot | null> => {
     if (personalAgentInitRef.current) return personalAgentInitRef.current
@@ -1875,6 +1880,24 @@ export default function App() {
         }
       } else if (intent.type === 'dispatchOpen') {
         if (intent.sessionId) openTargetRef.current?.(intent.sessionId)
+      } else if (intent.type === 'dispatchFocus') {
+        const bot = botsStore.getSnapshot().find(b => b.kind === 'dispatch')
+        if (bot) {
+          const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
+          const prev = new Set(bot.disabledCwds || [])
+          const next = Array.from(new Set((intent.cwds || []).map(norm).filter(Boolean)))
+          if (next.length !== prev.size || next.some(k => !prev.has(k))) {
+            botsStore.update(bot.id, { disabledCwds: next.length ? next : undefined })
+            for (const cwd of next) {
+              if (prev.has(cwd)) continue
+              const ids = sessionsRef.current.filter(s => sessionGroupKey(s) === cwd).map(s => s.id)
+              for (const sid of ids) removeWaitsForSession(bot.id, sid)
+              for (const trig of bot.triggers || []) {
+                if (trig.kind === 'session' && trig.sessionId && ids.includes(trig.sessionId)) botsStore.removeTrigger(bot.id, trig.id)
+              }
+            }
+          }
+        }
       }
     })
     return () => window.api.petWin.removeIntentListener(h)

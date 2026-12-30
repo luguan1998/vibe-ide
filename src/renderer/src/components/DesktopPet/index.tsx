@@ -20,6 +20,7 @@ export interface PetWindowBridge {
   getInput(): Promise<string>
   openKeypadConfig(): void
   dispatchSend(text: string): void
+  dispatchFocus(disabledCwds: string[]): void
 }
 
 export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, sessions, aiConfigDir, dispatch, bridge }: {
@@ -491,6 +492,7 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
           onSend={sendAgent}
           inputRef={agentInputRef}
           onLayoutChange={reportLayout}
+          onFocusChange={(disabledCwds) => bridge.dispatchFocus(disabledCwds)}
         />
       )}
       {visible && activeSessionId && aiBubbleOpen && latestReply && (

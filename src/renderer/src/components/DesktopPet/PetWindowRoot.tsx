@@ -123,6 +123,9 @@ export function PetWindowRoot() {
     },
     dispatchSend(text) {
       window.api.petWin.sendIntent({ id: nextIntentId.current++, type: 'dispatchSend', text })
+    },
+    dispatchFocus(cwds) {
+      window.api.petWin.sendIntent({ id: nextIntentId.current++, type: 'dispatchFocus', cwds })
     }
   }), [])
 
