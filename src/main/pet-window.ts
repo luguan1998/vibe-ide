@@ -16,7 +16,10 @@ const EDGE_KEEP = 8
 const SPRITE_INSET = 8
 // 窗口 = 精灵 + 余量：水平两侧各 EXTRA_W/2 给左右弹气泡，垂直 EXTRA_H 全在精灵上方
 const EXTRA_W = 360
+const EXTRA_W_QUICK = 460
 const EXTRA_H = 320
+const EXTRA_H_HUD = 540
+const HUD_MIN_ABOVE = 300
 const DEFAULT_SPRITE_W = 96
 const DEFAULT_SPRITE_H = 104
 
@@ -25,6 +28,8 @@ let mainWindow: BrowserWindow | null = null
 let cachedState: PetWinState | null = null
 let hitRects: PetWinRect[] = []
 let spriteRect: PetWinRect | null = null
+let hudOpen = false
+let quickOpen = false
 let ignoring = true
 let lastInside = false
 let leaveAt = 0
@@ -65,8 +70,8 @@ function spriteSize() {
 function windowSize(wa: Electron.Rectangle) {
   const s = spriteSize()
   return {
-    w: Math.min(wa.width, s.w + EXTRA_W),
-    h: Math.min(wa.height, s.h + EXTRA_H)
+    w: Math.min(wa.width, s.w + (quickOpen ? EXTRA_W_QUICK : EXTRA_W)),
+    h: Math.min(wa.height, s.h + (hudOpen ? EXTRA_H_HUD : EXTRA_H))
   }
 }
 
@@ -86,10 +91,10 @@ function setIgnore(ignore: boolean) {
 }
 
 // 精灵在窗口内的固定落点：水平居中（左右余量对称，气泡贴边判定才有意义），底部对齐。
-// 每次从屏幕坐标重算，不复用上一帧结果 —— 贴边被 clamp 后偏移不会累积。
-function spriteLocalFor(w: number, h: number) {
+// HUD 展开时若上方空间不足则改为顶部对齐（HUD 朝下渲染）；每次从屏幕坐标重算，避免 clamp 偏移累积。
+function spriteLocalFor(w: number, h: number, alignTop = false) {
   const s = spriteSize()
-  return { x: Math.round((w - s.w) / 2), y: h - s.h - SPRITE_INSET }
+  return { x: Math.round((w - s.w) / 2), y: alignTop ? SPRITE_INSET : h - s.h - SPRITE_INSET }
 }
 
 function applyLayout() {
@@ -105,7 +110,8 @@ function applyLayout() {
     applyLayout()
     return
   }
-  const a = spriteLocalFor(w, h)
+  const alignTop = hudOpen && (spriteScreen.y - wa.y < HUD_MIN_ABOVE)
+  const a = spriteLocalFor(w, h, alignTop)
   const ox = Math.round(clamp(spriteScreen.x - a.x, wa.x, wa.x + wa.width - w))
   const oy = Math.round(clamp(spriteScreen.y - a.y, wa.y, wa.y + wa.height - h))
   const next = { x: spriteScreen.x - ox, y: spriteScreen.y - oy }
@@ -312,6 +318,8 @@ function createPetWindow(): BrowserWindow {
     spriteScreen = null
     spriteRect = null
     hitRects = []
+    hudOpen = false
+    quickOpen = false
     setAiPetWindow(null)
   })
 
@@ -366,7 +374,7 @@ export function registerPetWindowHandlers(getMainWindow: () => BrowserWindow | n
   ipcMain.on(IPC_CHANNELS.PETWIN_INTENT, (_event, intent) => {
     const win = getMainWindow() ?? mainWindow
     if (!win || win.isDestroyed()) return
-    if (intent?.type === 'openKeypadConfig') {
+    if (intent?.type === 'openKeypadConfig' || intent?.type === 'dispatchOpen') {
       if (win.isMinimized()) win.restore()
       win.show()
       win.focus()
@@ -380,6 +388,11 @@ export function registerPetWindowHandlers(getMainWindow: () => BrowserWindow | n
 
   ipcMain.on(IPC_CHANNELS.PETWIN_HITS, (_event, layout: PetWinLayout) => {
     hitRects = Array.isArray(layout?.hits) ? layout.hits : []
+    const nextHud = layout?.hud === true
+    const nextQuick = layout?.quick === true
+    const sizeChanged = nextHud !== hudOpen || nextQuick !== quickOpen
+    hudOpen = nextHud
+    quickOpen = nextQuick
     const sp = layout?.sprite
     if (sp && sp.w > 0 && sp.h > 0) {
       spriteRect = sp
@@ -387,6 +400,8 @@ export function registerPetWindowHandlers(getMainWindow: () => BrowserWindow | n
         const b = petWindow.getBounds()
         spriteScreen = { x: b.x + sp.x, y: b.y + sp.y }
       }
+      applyLayout()
+    } else if (sizeChanged) {
       applyLayout()
     }
     tick()

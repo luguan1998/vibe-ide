@@ -1,33 +1,34 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { PetManifest, PetListResult, PetWinRect } from '@shared/types'
+import type { PetDispatchState, PetManifest, PetListResult, PetWinRect } from '@shared/types'
 import { PetSprite } from './PetSprite'
 import { injectPetKeyframes } from './keyframes'
 import { resolveStateName, type PetLogicalState, TRANSIENT_LOGICAL_STATES } from './stateMap'
 export type { PetLogicalState }
-import { loadKeypadItems } from '../keypadItems'
-import { Edit, Send, MessageSquareQuote, Plug, X, BookOpenText, Pin } from 'lucide-react'
+import { loadKeypadItems, type KeypadItem } from '../keypadItems'
 import { ADD_ANNOTATION_EVENT, BTW_REPLY_EVENT, PET_OUTSIDE_CLICK_EVENT } from '../vibeEvents'
-import type { PetBubbleItem, PetBubbleSection } from './bubbleRegistry'
 import { getPetScale, getPetVisible, onPetPrefsChanged, getPetFrameRate, getPetLogicalFramesOverride, getPetLogicalStateOverride, getPetListenAi } from './petSettings'
 import { AiReplyBubble } from './AiReplyBubble'
+import { DispatchHud } from './DispatchHud'
+import { QuickPanel } from './QuickPanel'
 import { addInterjectRecord, loadInterjectRecords, removeInterjectRecord, setInterjectReply, type InterjectRecord } from './interjectHistory'
 
-const CONTEXT_SIDE_MARGIN = 90
-const POPUP_W = 220
+const QUICK_W = 440
 const AI_REPLY_W = 320
 
 export interface PetWindowBridge {
   sendLine(text: string): void
   getInput(): Promise<string>
   openKeypadConfig(): void
+  dispatchSend(text: string): void
 }
 
-export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, sessions, aiConfigDir, bridge }: {
+export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, sessions, aiConfigDir, dispatch, bridge }: {
   logicalState: PetLogicalState
   activeSessionId: string | null
   activeSessionCwd: string | null
   sessions: { id: string; cwd: string; kind?: string }[]
   aiConfigDir?: string
+  dispatch?: PetDispatchState
   bridge: PetWindowBridge
 }) {
   const [manifest, setManifest] = useState<PetManifest | null>(null)
@@ -36,15 +37,11 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
   const [visible, setVisible] = useState(() => getPetVisible())
   const [popupOpen, setPopupOpen] = useState(false)
   const [popupAbove, setPopupAbove] = useState(true)
-  const [contextDir, setContextDir] = useState<'above' | 'below' | 'left' | 'right'>('above')
-  const [contextVAlign, setContextVAlign] = useState<'center' | 'top' | 'bottom'>('center')
   const [bubbleAlign, setBubbleAlign] = useState<'default' | 'left' | 'right'>('default')
-  const [contextOpen, setContextOpen] = useState(false)
-  const [contextBtw, setContextBtw] = useState(false)
-  const [contextPinned, setContextPinned] = useState(false)
-  const [contextFocused, setContextFocused] = useState(false)
-  const [draftCmd, setDraftCmd] = useState('')
-  const [draftRefs, setDraftRefs] = useState<string[]>([])
+  const [btwDraft, setBtwDraft] = useState('')
+  const [interjectDraft, setInterjectDraft] = useState('')
+  const [interjectRefs, setInterjectRefs] = useState<string[]>([])
+  const [agentDraft, setAgentDraft] = useState('')
   const activeKind = sessions.find(s => s.id === activeSessionId)?.kind
   const [keypadItems, setKeypadItems] = useState<ReturnType<typeof loadKeypadItems>>([])
   const [, setConfigTick] = useState(0)
@@ -52,13 +49,15 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
   const [transientState, setTransientState] = useState<PetLogicalState | null>(null)
   const [listenAi, setListenAi] = useState(() => getPetListenAi())
   const [aiBubbleOpen, setAiBubbleOpen] = useState(false)
+  const [hudOpen, setHudOpen] = useState(false)
   const [latestReply, setLatestReply] = useState<{ messageId: string; text: string } | null>(null)
   const [interjectRecords, setInterjectRecords] = useState<InterjectRecord[]>(() => activeSessionId ? loadInterjectRecords(activeSessionId) : [])
   const [dragDir, setDragDir] = useState<'left' | 'right' | null>(null)
 
   const wrapperRef = useRef<HTMLDivElement>(null)
-  const contextInputRef = useRef<HTMLTextAreaElement>(null)
-  const inlineInputRef = useRef<HTMLTextAreaElement>(null)
+  const agentInputRef = useRef<HTMLTextAreaElement>(null)
+  const btwInputRef = useRef<HTMLTextAreaElement>(null)
+  const interjectInputRef = useRef<HTMLTextAreaElement>(null)
   const dragRef = useRef<{ pointerId: number; rect: DOMRect } | null>(null)
   const singleClickTimerRef = useRef<ReturnType<typeof setTimeout>>()
   const transientTimerRef = useRef<ReturnType<typeof setTimeout>>()
@@ -108,12 +107,11 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
     bridge.sendLine(text)
   }, [bridge])
 
-  // 中间栏 AI 输入框的草稿（跨窗口异步取，取回来时用户已输入则不覆盖）
-  const fillDraftFromCenter = useCallback(() => {
+  // 中间栏 AI 输入框的草稿（跨窗口异步取，取回来时目标输入框已有内容则不覆盖）
+  const fillDraftFromCenter = useCallback((apply: (text: string) => void) => {
     bridge.getInput().then((v) => {
       const text = (v || '').trim()
-      if (!text) return
-      setDraftCmd(prev => prev.trim() ? prev : text)
+      if (text) apply(text)
     }).catch(() => {})
   }, [bridge])
 
@@ -152,13 +150,6 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
     return () => window.api.ai.removeReplyListener(handler)
   }, [listenAi])
 
-  const placeContextSide = useCallback((rect: DOMRect) => {
-    const roomRight = window.innerWidth - rect.right
-    const roomLeft = rect.left
-    setContextDir(roomRight >= roomLeft ? 'right' : 'left')
-    const cy = rect.top + rect.height / 2
-    setContextVAlign(cy > window.innerHeight - CONTEXT_SIDE_MARGIN ? 'bottom' : cy < CONTEXT_SIDE_MARGIN ? 'top' : 'center')
-  }, [])
 
   // 气泡贴边判定：容器自身 clamp 到窗口内两侧时贴边，居中时回 default
   const alignFor = useCallback((cardW: number) => {
@@ -178,8 +169,8 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
       clearTimeout(singleClickTimerRef.current)
       singleClickTimerRef.current = undefined
       setPopupOpen(false)
-      setContextOpen(false)
       setAiBubbleOpen(false)
+      setHudOpen(false)
       triggerTransient('doubleTap')
       return
     }
@@ -188,10 +179,8 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
       setKeypadItems(loadKeypadItems())
       setPopupAbove(rect.top > window.innerHeight - rect.bottom)
       setAiBubbleOpen(false)
-      const next = !popupOpen
-      setPopupOpen(next)
-      setContextOpen(next && activeKind === 'gui')
-      if (next && activeKind === 'gui') setContextBtw(true)
+      setHudOpen(false)
+      setPopupOpen(!popupOpen)
     }, 300)
   }, [triggerTransient, popupOpen, activeKind])
 
@@ -237,6 +226,7 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
       setDragDir(state.dir)
       if (state.moved) {
         setPopupOpen(false)
+        setHudOpen(false)
         setAiBubbleOpen(false)
       }
     })
@@ -245,21 +235,25 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
 
   // 可点击矩形 + 精灵矩形上报给主进程（透明窗口靠它决定穿透与窗口尺寸）。next frame 上报，
   // 等 textarea 自增高、气泡内容渲染完，避免命中区比实际气泡小
-  useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      const root = wrapperRef.current
-      if (!root) return
-      const rects: PetWinRect[] = []
-      root.querySelectorAll('.desktop-pet__hitarea, .desktop-pet__bubbles, .desktop-pet__context, .desktop-pet__ai-reply, .vibe-ui').forEach((el) => {
-        const r = el.getBoundingClientRect()
-        if (r.width > 0 && r.height > 0) rects.push({ x: r.x, y: r.y, w: r.width, h: r.height })
-      })
-      const sr = (root.querySelector('.desktop-pet__hitarea') as HTMLElement | null)?.getBoundingClientRect()
-      window.api.petWin.reportLayout({
-        hits: rects,
-        sprite: sr && sr.width > 0 && sr.height > 0 ? { x: sr.x, y: sr.y, w: sr.width, h: sr.height } : null
-      })
+  const reportLayout = useCallback(() => {
+    const root = wrapperRef.current
+    if (!root) return
+    const rects: PetWinRect[] = []
+    root.querySelectorAll('.desktop-pet__hitarea, .desktop-pet__quick, .desktop-pet__ai-reply, .desktop-pet__hud, .vibe-ui').forEach((el) => {
+      const r = el.getBoundingClientRect()
+      if (r.width > 0 && r.height > 0) rects.push({ x: r.x, y: r.y, w: r.width, h: r.height })
     })
+    const sr = (root.querySelector('.desktop-pet__hitarea') as HTMLElement | null)?.getBoundingClientRect()
+    window.api.petWin.reportLayout({
+      hits: rects,
+      sprite: sr && sr.width > 0 && sr.height > 0 ? { x: sr.x, y: sr.y, w: sr.width, h: sr.height } : null,
+      hud: hudOpen,
+      quick: popupOpen
+    })
+  }, [hudOpen, popupOpen])
+
+  useEffect(() => {
+    const id = requestAnimationFrame(reportLayout)
     return () => cancelAnimationFrame(id)
   })
 
@@ -270,39 +264,22 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
 
   const onContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
-    if (contextOpen && !contextBtw) {
-      // 输入框已打开：再次右键只聚焦，不打断编辑
-      contextInputRef.current?.focus({ preventScroll: true })
+    if (hudOpen) {
+      agentInputRef.current?.focus({ preventScroll: true })
       return
     }
     setPopupOpen(false)
-    setContextBtw(false)
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    // AI 回复气泡固定在宠物上方时，右键输入改左右弹避免重叠；否则按上下自适应
-    if (aiBubbleOpen && latestReply) {
-      setContextDir(rect.left + rect.width / 2 < window.innerWidth / 2 ? 'right' : 'left')
-    } else {
-      setContextDir(rect.top > window.innerHeight - rect.bottom ? 'above' : 'below')
-    }
-    setBubbleAlign('default')
-    fillDraftFromCenter()
-    setContextOpen(true)
-  }, [aiBubbleOpen, latestReply, contextOpen, contextBtw, fillDraftFromCenter])
+    setAiBubbleOpen(false)
+    fillDraftFromCenter(text => setAgentDraft(prev => prev.trim() ? prev : text))
+    setHudOpen(true)
+  }, [hudOpen, fillDraftFromCenter])
 
-  // AI 回复气泡与输入框同时打开时，输入框改左右弹（右键时可能 AI 气泡还没弹出）
+  // 浮层共用一套贴边判定（左键双栏面板 340，右栏 HUD 340，AI 回复 320）
   useEffect(() => {
-    if (!aiBubbleOpen || !contextOpen) return
-    const el = wrapperRef.current
-    if (!el) return
-    placeContextSide(el.getBoundingClientRect())
-  }, [aiBubbleOpen, contextOpen, placeContextSide])
-
-  // 三个气泡共用一套贴边判定（速发键/输入框 220，AI 回复 320）。左右弹时已按半区判过，不必再算
-  useEffect(() => {
-    if (popupOpen) setBubbleAlign(alignFor(POPUP_W))
-    else if (contextOpen) setBubbleAlign(contextDir === 'left' || contextDir === 'right' ? 'default' : alignFor(POPUP_W))
+    if (hudOpen) setBubbleAlign(alignFor(340))
+    else if (popupOpen) setBubbleAlign(alignFor(QUICK_W))
     else if (aiBubbleOpen && latestReply) setBubbleAlign(alignFor(AI_REPLY_W))
-  }, [popupOpen, contextOpen, contextDir, aiBubbleOpen, latestReply, alignFor])
+  }, [hudOpen, popupOpen, aiBubbleOpen, latestReply, alignFor, pos])
 
   const recordBtw = useCallback((text: string) => {
     if (activeKind !== 'gui' || !activeSessionId) return
@@ -311,23 +288,37 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
     if (added.id) pendingBtwRecordRef.current = { sessionId: activeSessionId, id: added.id }
   }, [activeKind, activeSessionId])
 
-  const handleSend = useCallback(() => {
-    const text = draftCmd.trim()
-    const refsPart = draftRefs.join('; ')
-    const merged = refsPart ? (text ? refsPart + '\n' + text : refsPart) : text
-    if (merged) {
-      const rawBtw = /^\s*\/btw\b/i.test(text)
-      const isBtw = contextBtw || rawBtw
-      const body = isBtw && !rawBtw ? `/btw ${merged}` : merged
-      bridge.sendLine(body)
-      if (isBtw) recordBtw(text)
-      triggerTransient('sendMessage')
-    }
-    setDraftCmd('')
-    setDraftRefs([])
-    setContextOpen(false)
+  const sendBtwInput = useCallback(() => {
+    const text = btwDraft.replace(/^\s*\/btw\b\s*/i, '').trim()
+    if (!text) return
+    bridge.sendLine(`/btw ${text}`)
+    recordBtw(text)
+    triggerTransient('sendMessage')
+    setBtwDraft('')
     setPopupOpen(false)
-  }, [draftCmd, draftRefs, contextBtw, recordBtw, triggerTransient, bridge])
+  }, [btwDraft, recordBtw, triggerTransient, bridge])
+
+  const sendInterject = useCallback(() => {
+    const text = interjectDraft.trim()
+    const refsPart = interjectRefs.join('; ')
+    const merged = refsPart ? (text ? refsPart + '\n' + text : refsPart) : text
+    if (!merged) return
+    const rawBtw = /^\s*\/btw\b/i.test(text)
+    bridge.sendLine(merged)
+    if (rawBtw) recordBtw(text)
+    triggerTransient('sendMessage')
+    setInterjectDraft('')
+    setInterjectRefs([])
+    setPopupOpen(false)
+  }, [interjectDraft, interjectRefs, recordBtw, triggerTransient, bridge])
+
+  const sendAgent = useCallback(() => {
+    const text = agentDraft.trim()
+    if (!text) return
+    bridge.dispatchSend(text)
+    triggerTransient('sendMessage')
+    setAgentDraft('')
+  }, [agentDraft, triggerTransient, bridge])
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -351,68 +342,47 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
     return () => window.removeEventListener(BTW_REPLY_EVENT, handler)
   }, [activeSessionId])
 
-  // 手动查看最新一条 AI 回复（不依赖监听开关；监听未开时取完快照即清理游标）
-  const handleReadReply = useCallback(() => {
-    if (!activeSessionId || !activeSessionCwd) return
-    setContextOpen(false)
-    void window.api.ai.initReplyCursor(activeSessionId, activeSessionCwd, aiConfigDir).then((cr) => {
-      if (cr?.text) {
-        lastShownReplyIdRef.current = cr.messageId
-        setLatestReply({ messageId: cr.messageId, text: cr.text })
-        setAiBubbleOpen(true)
-      }
-      if (!listenAi) window.api.ai.stopReplyCursor(activeSessionId)
-    }).catch(() => {})
-  }, [activeSessionId, activeSessionCwd, listenAi, aiConfigDir])
-
-  const onContextKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return
-    e.preventDefault()
-    handleSend()
-  }, [handleSend])
-
   useEffect(() => {
-    if (!contextOpen) return
+    if (!hudOpen && !popupOpen) return
     const id = requestAnimationFrame(() => {
-      const el = contextBtw ? inlineInputRef.current : contextInputRef.current
+      const el = hudOpen ? agentInputRef.current : interjectInputRef.current
       if (!el) return
       el.focus({ preventScroll: true })
       el.selectionStart = el.selectionEnd = el.value.length
     })
     return () => cancelAnimationFrame(id)
-  }, [contextOpen, contextBtw])
+  }, [hudOpen, popupOpen])
 
   const closeBubbles = useCallback(() => {
     setPopupOpen(false)
-    if (!contextPinned) setContextOpen(false)
+    setHudOpen(false)
     setAiBubbleOpen(false)
-  }, [contextPinned])
+  }, [])
 
   // 独立窗口内的点击全部落在 wrapper 内（其余区域点击穿透），窗口外点击靠主窗口转发 + 失焦收起
   useEffect(() => {
-    if (!popupOpen && !contextOpen && !aiBubbleOpen) return
+    if (!popupOpen && !aiBubbleOpen && !hudOpen) return
     window.addEventListener('blur', closeBubbles)
     window.addEventListener(PET_OUTSIDE_CLICK_EVENT, closeBubbles)
     return () => {
       window.removeEventListener('blur', closeBubbles)
       window.removeEventListener(PET_OUTSIDE_CLICK_EVENT, closeBubbles)
     }
-  }, [popupOpen, contextOpen, aiBubbleOpen, closeBubbles])
+  }, [popupOpen, aiBubbleOpen, hudOpen, closeBubbles])
 
   useLayoutEffect(() => {
-    if (!contextOpen && !aiBubbleOpen) return
+    if (!popupOpen && !aiBubbleOpen && !hudOpen) return
     const handler = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
       e.stopImmediatePropagation()
-      if (contextOpen) {
-        setContextOpen(false)
-        if (contextBtw) setPopupOpen(false)
-      } else setAiBubbleOpen(false)
+      setPopupOpen(false)
+      setAiBubbleOpen(false)
+      setHudOpen(false)
     }
     window.addEventListener('keydown', handler, true)
     return () => window.removeEventListener('keydown', handler, true)
-  }, [contextOpen, contextBtw, aiBubbleOpen])
+  }, [popupOpen, aiBubbleOpen, hudOpen])
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -420,31 +390,47 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
       const ref = (d.start != null && d.end != null)
         ? (d.start === d.end ? `@${d.rel}:${d.start}` : `@${d.rel}:${d.start}-${d.end}`)
         : `@${d.rel}`
-      setDraftRefs(prev => prev.includes(ref) ? prev : [...prev, ref])
-      fillDraftFromCenter()
-      setPopupOpen(false)
-      setContextBtw(false)
-      setContextOpen(true)
-      requestAnimationFrame(() => {
-        const el = contextInputRef.current
-        if (!el) return
-        el.focus({ preventScroll: true })
-        el.selectionStart = el.selectionEnd = el.value.length
-      })
+      setInterjectRefs(prev => prev.includes(ref) ? prev : [...prev, ref])
+      fillDraftFromCenter(text => setInterjectDraft(prev => prev.trim() ? prev : text))
+      setKeypadItems(loadKeypadItems())
+      const rect = wrapperRef.current?.getBoundingClientRect()
+      if (rect) setPopupAbove(rect.top > window.innerHeight - rect.bottom)
+      setHudOpen(false)
+      setAiBubbleOpen(false)
+      setPopupOpen(true)
     }
     window.addEventListener(ADD_ANNOTATION_EVENT, handler)
     return () => window.removeEventListener(ADD_ANNOTATION_EVENT, handler)
   }, [fillDraftFromCenter])
 
   useEffect(() => {
-    const el = contextBtw ? inlineInputRef.current : contextInputRef.current
-    if (!el) return
-    el.style.height = 'auto'
-    const maxH = contextBtw ? 120 : window.innerHeight * 0.4
-    const h = el.scrollHeight
-    el.style.height = Math.min(h, maxH) + 'px'
-    el.style.overflowY = h > maxH ? '' : 'hidden'
-  }, [draftCmd, contextOpen, contextBtw])
+    const els = [
+      hudOpen ? agentInputRef.current : null,
+      popupOpen && activeKind === 'gui' ? btwInputRef.current : null,
+      popupOpen ? interjectInputRef.current : null,
+    ].filter((el): el is HTMLTextAreaElement => !!el)
+    for (const el of new Set(els)) {
+      el.style.height = 'auto'
+      const maxH = el === agentInputRef.current ? Math.min(140, window.innerHeight * 0.4) : 120
+      const h = el.scrollHeight
+      el.style.height = Math.min(h, maxH) + 'px'
+      el.style.overflowY = h > maxH ? '' : 'hidden'
+    }
+  }, [agentDraft, btwDraft, interjectDraft, hudOpen, popupOpen, activeKind])
+
+  const handleKeyItem = useCallback((k: KeypadItem) => {
+    const btw = k.mode === 'btw' && activeKind === 'gui'
+    sendLine(btw ? `/btw ${k.text}` : k.text)
+    if (btw) recordBtw(k.text)
+    setPopupOpen(false)
+  }, [activeKind, sendLine, recordBtw])
+
+  const previewReply = useCallback((record: InterjectRecord) => {
+    if (!record.reply) return
+    setLatestReply({ messageId: `history-${record.id}`, text: record.reply })
+    setAiBubbleOpen(true)
+    setPopupOpen(false)
+  }, [])
 
   if (!manifest) return null
 
@@ -457,36 +443,7 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
   const wrapperStyle: React.CSSProperties = pos
     ? { left: pos.left, top: pos.top }
     : { left: 8, bottom: 8 }
-
-  // 组装气泡 section：速发键 → 拓展注册表（宠物选择/删除/打开文件夹已移至设置→外观）
-  const keypadSection: PetBubbleSection = {
-    id: 'keypad',
-    items: keypadItems.map((k, i) => ({
-      id: k.code,
-      label: k.text,
-      badge: (
-        <span className="desktop-pet__bubble-key">
-          <span className="desktop-pet__bubble-key-num">{i + 1}</span>
-          <span className="desktop-pet__bubble-key-action">
-            {k.mode === 'btw' ? <MessageSquareQuote size={10} /> : <Send size={10} className="-scale-x-100" />}
-          </span>
-        </span>
-      ),
-      onAction: () => {
-        const btw = k.mode === 'btw' && activeKind === 'gui'
-        sendLine(btw ? `/btw ${k.text}` : k.text)
-        if (btw) recordBtw(k.text)
-      },
-    }))
-  }
-  const sections: PetBubbleSection[] = [keypadSection]
-
-  const onItemClick = (it: PetBubbleItem) => {
-    if (it.disabled) return
-    it.onAction()
-    setPopupOpen(false)
-    setContextOpen(false)
-  }
+  const hudBelow = !!pos && pos.top < window.innerHeight / 2
 
   return (
     <div className="desktop-pet__wrapper" ref={wrapperRef} style={wrapperStyle}>
@@ -501,128 +458,43 @@ export function DesktopPet({ logicalState, activeSessionId, activeSessionCwd, se
         </div>
       )}
       {popupOpen && (
-        <div className={`desktop-pet__bubbles${popupAbove ? ' desktop-pet__bubbles--above' : ' desktop-pet__bubbles--below'}${bubbleAlign !== 'default' ? ` desktop-pet__bubbles--align-${bubbleAlign}` : ''}`}>
-          {sections.map(sec => (
-            <div className="desktop-pet__bubble-section" key={sec.id}>
-              {sec.items.map(it => (
-                <button
-                  key={it.id}
-                  className={`desktop-pet__bubble${it.danger ? ' desktop-pet__bubble--danger' : ''}`}
-                  disabled={it.disabled}
-                  title={it.label}
-                  onClick={() => onItemClick(it)}
-                >
-                  {it.badge}
-                  <span className="desktop-pet__bubble-text">{it.label}</span>
-                </button>
-              ))}
-            </div>
-          ))}
-          {interjectRecords.length > 0 && (
-            <div key="history" className="desktop-pet__bubble-section desktop-pet__bubble-section--history">
-              {interjectRecords.map(r => (
-                <div key={r.id} className="desktop-pet__history-item">
-                  <div
-                    className={`desktop-pet__bubble desktop-pet__bubble--history${r.reply ? ' desktop-pet__bubble--history-clickable' : ''}`}
-                    title={r.text}
-                    onClick={r.reply ? () => {
-                      if ((window.getSelection()?.toString() || '').trim()) return
-                      setLatestReply({ messageId: `history-${r.id}`, text: r.reply! })
-                      setAiBubbleOpen(true)
-                      setPopupOpen(false)
-                    } : undefined}
-                  >
-                    <span className="desktop-pet__bubble-text">{r.text}</span>
-                    <button
-                      className="desktop-pet__bubble-remove"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        if (activeSessionId) setInterjectRecords(removeInterjectRecord(activeSessionId, r.id))
-                      }}
-                      title="删除记录"
-                    >
-                      <X size={10} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-          <div key="footer" className={`desktop-pet__interject-row${contextOpen && contextBtw ? ' desktop-pet__interject-row--with-input' : ''}`}>
-            {contextOpen && contextBtw && (
-              <textarea
-                ref={inlineInputRef}
-                className="desktop-pet__interject-input"
-                rows={1}
-                value={draftCmd}
-                onChange={(e) => setDraftCmd(e.target.value)}
-                onKeyDown={onContextKeyDown}
-                placeholder="旁路提问，Enter 发送"
-              />
-            )}
-            <button
-              className="desktop-pet__context-gear"
-              onClick={() => { setPopupOpen(false); setContextOpen(false); bridge.openKeypadConfig() }}
-              title="配置速发键"
-            >
-              <Edit size={14} />
-            </button>
-          </div>
-        </div>
+        <QuickPanel
+          items={keypadItems}
+          activeKind={activeKind}
+          records={interjectRecords}
+          btwDraft={btwDraft}
+          onBtwDraftChange={setBtwDraft}
+          onSendBtw={sendBtwInput}
+          btwInputRef={btwInputRef}
+          interjectDraft={interjectDraft}
+          onInterjectDraftChange={setInterjectDraft}
+          onSendInterject={sendInterject}
+          interjectInputRef={interjectInputRef}
+          interjectRefs={interjectRefs}
+          onRemoveRef={(ref) => setInterjectRefs(prev => prev.filter(r => r !== ref))}
+          onKeyItem={handleKeyItem}
+          onPreviewReply={previewReply}
+          onRemoveRecord={(id) => { if (activeSessionId) setInterjectRecords(removeInterjectRecord(activeSessionId, id)) }}
+          onOpenConfig={() => { setPopupOpen(false); bridge.openKeypadConfig() }}
+          above={popupAbove}
+          align={bubbleAlign}
+        />
+      )}
+      {visible && (
+        <DispatchHud
+          dispatch={dispatch}
+          align={bubbleAlign === 'default' ? 'center' : bubbleAlign}
+          below={hudBelow}
+          open={hudOpen}
+          draft={agentDraft}
+          onDraftChange={setAgentDraft}
+          onSend={sendAgent}
+          inputRef={agentInputRef}
+          onLayoutChange={reportLayout}
+        />
       )}
       {visible && activeSessionId && aiBubbleOpen && latestReply && (
         <AiReplyBubble text={latestReply.text} align={bubbleAlign === 'default' ? 'center' : bubbleAlign} />
-      )}
-      {contextOpen && !contextBtw && (
-        <div className={`desktop-pet__context desktop-pet__context--${contextDir}${bubbleAlign !== 'default' ? ` desktop-pet__context--align-${bubbleAlign}` : ''}${(contextDir === 'left' || contextDir === 'right') && contextVAlign !== 'center' ? ` desktop-pet__context--v-${contextVAlign}` : ''}`}>
-          {contextPinned && contextFocused && (
-            <div className="desktop-pet__context-hint">按 Enter 发送</div>
-          )}
-          {draftRefs.length > 0 && (
-            <div className="flex flex-wrap gap-1 pb-1">
-              {draftRefs.map(ref => (
-                <span
-                  key={ref}
-                  title={ref}
-                  className="inline-flex items-center gap-1 h-[22px] pl-2 pr-0.5 rounded-full border border-ide-accent/40 bg-ide-sidebar shadow-sm text-[11px] text-ide-text max-w-full"
-                >
-                  <Plug size={11} strokeWidth={2} className="shrink-0 text-ide-accent/80" />
-                  <span className="truncate">{ref.replace(/^@/, '')}</span>
-                  <button
-                    className="shrink-0 w-4 h-4 grid place-items-center rounded-full text-ide-text-muted hover:text-ide-text hover:bg-ide-hover"
-                    onClick={() => setDraftRefs(prev => prev.filter(r => r !== ref))}
-                    title="移除"
-                  >
-                    <X size={9} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          <textarea
-            ref={contextInputRef}
-            className="desktop-pet__context-input"
-            rows={2}
-            value={draftCmd}
-            onChange={(e) => setDraftCmd(e.target.value)}
-            onKeyDown={onContextKeyDown}
-            placeholder="插话 Enter 发送"
-            onFocus={() => setContextFocused(true)}
-            onBlur={() => setContextFocused(false)}
-          />
-          <div className="flex items-center gap-1 self-end">
-            <button
-              className={`desktop-pet__context-gear${contextPinned ? ' desktop-pet__context-gear--active' : ''}`}
-              onClick={() => setContextPinned(v => !v)}
-              title={contextPinned ? '取消固定' : '固定输入框'}
-            >
-              <Pin size={14} fill={contextPinned ? 'currentColor' : 'none'} />
-            </button>
-            <button className="desktop-pet__context-gear" onClick={handleReadReply} title="显示最新回复">
-              <BookOpenText size={14} />
-            </button>
-          </div>
-        </div>
       )}
     </div>
   )

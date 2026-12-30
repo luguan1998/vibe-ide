@@ -120,6 +120,9 @@ export function PetWindowRoot() {
     },
     openKeypadConfig() {
       window.api.petWin.sendIntent({ id: nextIntentId.current++, type: 'openKeypadConfig' })
+    },
+    dispatchSend(text) {
+      window.api.petWin.sendIntent({ id: nextIntentId.current++, type: 'dispatchSend', text })
     }
   }), [])
 
@@ -132,6 +135,7 @@ export function PetWindowRoot() {
         activeSessionCwd={state.activeSessionCwd}
         sessions={state.sessions}
         aiConfigDir={state.aiConfigDir}
+        dispatch={state.dispatch}
         bridge={bridge}
       />
       <VoiceInputOverlay />

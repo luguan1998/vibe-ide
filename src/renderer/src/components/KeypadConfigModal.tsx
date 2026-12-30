@@ -3,6 +3,11 @@ import { X, Send, MessageSquareQuote, RotateCcw } from 'lucide-react'
 import { loadKeypadItems, saveKeypadItems, getDefaultKeypadItems, type KeypadItem } from './keypadItems'
 import { ModalOverlay } from './ModalOverlay'
 
+const COLUMNS = [
+  { mode: 'btw' as const, label: '旁路', icon: <MessageSquareQuote size={14} />, other: '移到插话', moveIcon: <Send size={14} className="-scale-x-100" /> },
+  { mode: 'interject' as const, label: '插话', icon: <Send size={14} className="-scale-x-100" />, other: '移到旁路', moveIcon: <MessageSquareQuote size={14} /> },
+]
+
 export function KeypadConfigModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [draft, setDraft] = useState<KeypadItem[]>(() => loadKeypadItems())
   const listRef = useRef<HTMLDivElement>(null)
@@ -20,66 +25,99 @@ export function KeypadConfigModal({ open, onClose }: { open: boolean; onClose: (
       listRef.current?.querySelectorAll('textarea').forEach(el => autoGrow(el as HTMLTextAreaElement))
     })
   }, [open, draft])
+  useEffect(() => {
+    if (!open) return
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handler, true)
+    return () => window.removeEventListener('keydown', handler, true)
+  }, [open, onClose])
   if (!open) return null
   const change = (code: string, text: string) => setDraft(prev => prev.map(k => k.code === code ? { ...k, text } : k))
   const toggleMode = (code: string) => setDraft(prev => prev.map(k => k.code === code ? { ...k, mode: k.mode === 'btw' ? 'interject' : 'btw' } : k))
   return (
     <ModalOverlay onClose={onClose}>
       <div
-        className="bg-ide-sidebar border border-dashed border-ide-border rounded-[8px_12px_6px_10px] p-4 w-max min-w-56 max-w-[90vw] max-h-[80%] overflow-y-auto"
+        className="bg-ide-sidebar border border-ide-border rounded-xl shadow-2xl w-[min(640px,92vw)] max-h-[82vh] flex flex-col overflow-hidden animate-fade-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-bold text-ide-text-muted tracking-wider">配置速发键</span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setDraft(getDefaultKeypadItems())}
-              title="恢复默认提示词"
-              className="text-ide-text-muted hover:text-ide-text transition-colors"
-            >
-              <RotateCcw size={14} />
-            </button>
-            <button onClick={onClose} className="text-ide-text-muted hover:text-ide-text transition-colors">
-              <X size={14} />
-            </button>
-          </div>
-        </div>
-        <div className="flex items-center gap-4 mb-2 text-[10px] text-ide-text-muted/70">
-          <span className="flex items-center gap-1"><Send size={11} className="-scale-x-100" /> 插话发送</span>
-          <span className="flex items-center gap-1"><MessageSquareQuote size={11} /> 旁路发送</span>
-        </div>
-        <div className="flex flex-col gap-2" ref={listRef}>
-          {draft.map(k => (
-            <div key={k.code} className="flex items-center gap-2">
-              <textarea
-                value={k.text}
-                onChange={(e) => { change(k.code, e.target.value); autoGrow(e.currentTarget) }}
-                rows={1}
-                className="min-w-56 text-xs leading-4 [field-sizing:content] bg-ide-bg border border-dashed border-ide-border rounded-[4px_8px_5px_7px] px-2 py-1 text-ide-text focus:outline-none focus:border-ide-accent resize-none overflow-hidden"
-              />
-              <button
-                onClick={() => toggleMode(k.code)}
-                className="shrink-0 w-5 h-5 rounded flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
-                title={k.mode === 'btw' ? '旁路发送：不打断当前任务，答案仅在宠物气泡显示，不占上下文' : '插话发送：直接发送给当前会话'}
-              >
-                {k.mode === 'btw' ? (
-                  <MessageSquareQuote size={14} />
-                ) : (
-                  <Send size={14} className="-scale-x-100" />
-                )}
-              </button>
-            </div>
-          ))}
-        </div>
-        <div className="flex gap-2 mt-4">
+        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-ide-border/60 shrink-0">
+          <span className="text-sm font-semibold text-ide-text">配置速发键</span>
+          <div className="flex-1" />
           <button
-            onClick={() => { saveKeypadItems(draft); onClose() }}
-            className="flex-1 h-8 rounded-[6px_10px_5px_9px] border border-dashed border-ide-accent/40 bg-ide-accent/10 hover:bg-ide-accent/20 text-ide-accent text-xs font-medium transition-colors"
-          >保存</button>
+            onClick={() => setDraft(getDefaultKeypadItems())}
+            title="恢复默认提示词"
+            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+          >
+            <RotateCcw size={13} />
+            <span>恢复默认</span>
+          </button>
           <button
             onClick={onClose}
-            className="flex-1 h-8 rounded-[6px_10px_5px_9px] border border-dashed border-ide-border bg-ide-bg/30 hover:bg-ide-hover text-ide-text-muted text-xs font-medium transition-colors"
-          >取消</button>
+            title="关闭"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto p-5" ref={listRef}>
+          <div className="grid grid-cols-2 gap-5">
+            {COLUMNS.map(col => {
+              const colItems = draft.filter(k => k.mode === col.mode)
+              return (
+                <div key={col.mode} className="flex flex-col gap-2.5 min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-ide-text-muted">
+                    {col.icon}
+                    <span>{col.label}</span>
+                    <span className="ml-0.5 text-[11px] font-normal text-ide-text-muted/60">{colItems.length}</span>
+                  </div>
+                  {colItems.map(k => (
+                    <div key={k.code} className="flex items-start gap-2">
+                      <textarea
+                        value={k.text}
+                        onChange={(e) => { change(k.code, e.target.value); autoGrow(e.currentTarget) }}
+                        rows={1}
+                        className="flex-1 min-w-0 resize-none bg-ide-bg border border-ide-border rounded-lg px-3 py-2 text-[13px] leading-5 text-ide-text placeholder:text-ide-text-muted/50 focus:outline-none focus:border-ide-accent transition-colors overflow-hidden"
+                      />
+                      <button
+                        onClick={() => toggleMode(k.code)}
+                        className="shrink-0 w-8 h-8 mt-0.5 rounded-lg flex items-center justify-center text-ide-text-muted bg-ide-bg border border-ide-border hover:text-ide-accent hover:border-ide-accent/50 hover:bg-ide-accent/10 transition-colors"
+                        title={col.other}
+                      >
+                        {col.moveIcon}
+                      </button>
+                    </div>
+                  ))}
+                  {colItems.length === 0 && (
+                    <div className="rounded-lg border border-dashed border-ide-border/70 py-6 text-center text-xs text-ide-text-muted/60">
+                      暂无速发键
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-ide-border/60 shrink-0">
+          <button
+            onClick={onClose}
+            className="h-8 px-4 rounded-lg text-[13px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+          >
+            取消
+          </button>
+          <button
+            onClick={() => { saveKeypadItems(draft); onClose() }}
+            className="h-8 px-4 rounded-lg text-[13px] font-medium bg-ide-accent text-white hover:bg-ide-accent-hover transition-colors"
+          >
+            保存
+          </button>
         </div>
       </div>
     </ModalOverlay>

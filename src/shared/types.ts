@@ -453,6 +453,8 @@ export interface PetWinRect { x: number; y: number; w: number; h: number }
 export interface PetWinLayout {
   hits: PetWinRect[]
   sprite: PetWinRect | null
+  hud?: boolean
+  quick?: boolean
 }
 
 export interface PetWinPrefs {
@@ -464,6 +466,37 @@ export interface PetWinPrefs {
   logicalFrames: Record<string, number>
 }
 
+export interface PetDispatchEntry {
+  id: string
+  kind: 'session' | 'bot'
+  name: string
+  cwd?: string
+  cwdKey?: string
+  status: 'waiting' | 'done' | 'running'
+  tool?: string
+  detail?: string
+  requestId?: string
+  canRespond?: boolean
+}
+
+export interface PetDispatchCwd {
+  key: string
+  name: string
+}
+
+export interface PetDispatchState {
+  agentId: string | null
+  agentName: string
+  agentBusy: boolean
+  agentPending: boolean
+  lastReply: string
+  lastInput?: string
+  lastEvent?: { label: string; detail?: string }
+  needs: PetDispatchEntry[]
+  running: PetDispatchEntry[]
+  cwds: PetDispatchCwd[]
+}
+
 export interface PetWinState {
   logicalState: PetLogicalState
   activeSessionId: string | null
@@ -472,6 +505,7 @@ export interface PetWinState {
   aiConfigDir?: string
   themeId: string
   prefs: PetWinPrefs
+  dispatch?: PetDispatchState
 }
 
 export type PetWinEvent =
@@ -480,12 +514,21 @@ export type PetWinEvent =
   | { type: 'outsideClick' }
   | { type: 'refreshCss' }
 
-export type PetWinIntentType = 'sendLine' | 'getInput' | 'openKeypadConfig'
+export type PetWinIntentType =
+  | 'sendLine'
+  | 'getInput'
+  | 'openKeypadConfig'
+  | 'dispatchSend'
+  | 'dispatchRespond'
+  | 'dispatchOpen'
 
 export interface PetWinIntent {
   id: number
   type: PetWinIntentType
   text?: string
+  sessionId?: string
+  requestId?: string
+  approved?: boolean
 }
 
 export interface PetWinPoint {

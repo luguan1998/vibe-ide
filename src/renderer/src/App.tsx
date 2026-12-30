@@ -29,7 +29,7 @@ import type { RevertTurnRef } from './components/AiTab/messages'
 import ConversationGraph from './components/AiTab/ConversationGraph'
 import { aiStore, readAiCliConfig, queuePendingSend } from './aiStore'
 import { botsStore, useBots, isCwdDisabledForBot, sameCwdPath } from './botsStore'
-import { PROJECT_DISPATCH_SOUL } from './bots/defaults'
+import { PROJECT_DISPATCH_SOUL, DISPATCH_SOUL } from './bots/defaults'
 import { draftStore } from './draftStore'
 import { useSelectedGraphArtifact } from './bots/graphArtifactStore'
 import { registerWait, removeWaitsForSession, createTriggerFromSpec } from './botAutomation'
@@ -43,7 +43,7 @@ import { BotCreateModal, type BotDraft } from './components/Bots/BotCreateModal'
 import { CodeGraphSearch } from './components/CodeGraphSearch'
 import { CodeGraphExploreResult } from './components/CodeGraphExploreResult'
 import { ADD_ANNOTATION_EVENT, QUICK_OPEN_EVENT, toRelPath } from './components/vibeEvents'
-import { TerminalSession, AuxTerminalTab, RenameTerminalResult, AiPermissionMode, RecentFileEntry, PrProviderView, PrProviderInput, PrRemoteInfo, CreatePrPayload, PrResult, PrTestInput, PrTestResult, PrListResult, PrConflictResult, AiGraphNode, LSP_SERVERS, LSP_LANG_TO_SERVER, type PetLogicalState, type PetWinState, type BotSessionRestoreInfo } from '@shared/types'
+import { TerminalSession, AuxTerminalTab, RenameTerminalResult, AiPermissionMode, RecentFileEntry, PrProviderView, PrProviderInput, PrRemoteInfo, CreatePrPayload, PrResult, PrTestInput, PrTestResult, PrListResult, PrConflictResult, AiGraphNode, LSP_SERVERS, LSP_LANG_TO_SERVER, type PetLogicalState, type PetWinState, type PetDispatchState, type PetDispatchEntry, type BotSessionRestoreInfo } from '@shared/types'
 import { useTheme } from './themes'
 import { THEMES } from './themes/definitions'
 import { getShortcuts, eventMatchesBinding, eventIsModifierPress, parseKeybinding, SHORTCUTS_CHANGED_EVENT } from './shortcuts'
@@ -787,6 +787,8 @@ export default function App() {
   // pipe 前需确保目标 session 已加载出真实 PTY（定时任务命中未点开过的会话时用）
   const ensureSessionLoadedRef = useRef<((id: string) => Promise<void>) | null>(null)
   const switchSessionRef = useRef<((id: string) => Promise<void>) | null>(null)
+  const openTargetRef = useRef<((id: string) => void) | null>(null)
+  const personalAgentInitRef = useRef<Promise<Bot | null> | null>(null)
   const terminalBusyRef = useRef<Record<string, boolean>>({})
   const aiBusyRef = useRef<Record<string, boolean>>({})
   const [warnSessions, setWarnSessions] = useState<Record<string, boolean>>({})
@@ -954,6 +956,189 @@ export default function App() {
     if (prev.busy && !busy) setCompletedUnfocused(true)
   }, [sessionBusy, petSessionId, appFocused, petFocused, completedUnfocused])
 
+  // resume 恢复的历史消息不带 sourceKind/sourceLabel，按事件注入模板反推简略事件标签
+  const parseSessionEventPrompt = (text: string): { label: string; detail: string } | null => {
+    const first = text.split(/\r?\n/)[0] || ''
+    let m = /^Session (.+?) finished its turn\b/.exec(first)
+    if (m) return { label: 'Session finished', detail: m[1].trim() }
+    m = /^Session (.+?) is waiting for permission to use\b/.exec(first)
+    if (m) return { label: 'Waiting for permission', detail: m[1].trim() }
+    m = /^Session (.+?) is waiting for the user answer\b/.exec(first)
+    if (m) return { label: 'Waiting for an answer', detail: m[1].trim() }
+    m = /^Session (.+?) exited with code\b/.exec(first)
+    if (m) return { label: 'Process exited', detail: m[1].trim() }
+    return null
+  }
+  // 独立宠物窗口：调度 HUD 快照（personal agent + 会话待办/进行中池）
+  const [petDispatch, setPetDispatch] = useState<PetDispatchState | null>(null)
+  useEffect(() => {
+    const dirName = (p?: string) => {
+      const clean = (p || '').replace(/\\/g, '/').replace(/\/+$/, '')
+      return clean.split('/').pop() || clean
+    }
+    const cwdKeyOf = (p?: string) => (p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+    const sessionLabel = (s: SessionTab, st: { name?: string } | null) => {
+      const name = (st?.name || s.name || '').trim()
+      return name && !isDefaultSessionName(name) ? name : dirName(sessionGroupKey(s)) || name || s.id.slice(0, 6)
+    }
+    const build = (): PetDispatchState => {
+      const liveBots = botsRef.current
+      const agent = liveBots.find(b => b.kind === 'dispatch' && !b.projectCwd && !b.projectPaused) ?? null
+      const agentState = agent ? aiStore.getSessionState(agent.id) : null
+      const needs: PetDispatchEntry[] = []
+      const running: PetDispatchEntry[] = []
+      const cwdMap = new Map<string, string>()
+      const addCwd = (path?: string) => {
+        if (!path) return undefined
+        const key = cwdKeyOf(path)
+        if (key && !cwdMap.has(key)) cwdMap.set(key, dirName(path))
+        return key
+      }
+      for (const s of sessionsRef.current) {
+        if (isSshSession(s)) continue
+        const groupPath = sessionGroupKey(s)
+        const cwdKey = addCwd(groupPath)
+        const st = s.kind === 'gui' ? aiStore.getSessionState(s.id) : null
+        const pending = st?.pendingPermission
+        if (pending) {
+          needs.push({
+            id: s.id, kind: 'session', name: sessionLabel(s, st), cwd: dirName(groupPath), cwdKey,
+            status: 'waiting', tool: pending.tool,
+            detail: (pending.command || pending.description || '').slice(0, 160),
+            requestId: pending.requestId,
+            canRespond: pending.tool !== 'AskUserQuestion' && pending.tool !== 'ExitPlanMode',
+          })
+          continue
+        }
+        if (agentStatus[s.id] === 'warn' || warnSessionsRef.current[s.id]) {
+          needs.push({ id: s.id, kind: 'session', name: sessionLabel(s, st), cwd: dirName(groupPath), cwdKey, status: 'done' })
+          continue
+        }
+        if (agentStatus[s.id] === 'running' || st?.busy) {
+          const rt = st ? Object.values(st.runningTools || {})[0] : null
+          running.push({ id: s.id, kind: 'session', name: sessionLabel(s, st), cwd: dirName(groupPath), cwdKey, status: 'running', tool: rt?.tool })
+        }
+      }
+      for (const b of liveBots) {
+        const st = aiStore.getSessionState(b.id)
+        const pending = st.pendingPermission
+        const cwdKey = b.projectCwd ? addCwd(b.projectCwd) : undefined
+        if (pending) {
+          needs.push({
+            id: b.id, kind: 'bot', name: b.name, cwd: b.projectCwd ? dirName(b.projectCwd) : undefined, cwdKey,
+            status: 'waiting', tool: pending.tool,
+            detail: (pending.command || pending.description || '').slice(0, 160),
+            requestId: pending.requestId,
+            canRespond: pending.tool !== 'AskUserQuestion' && pending.tool !== 'ExitPlanMode',
+          })
+        } else if (b.projectCwd && !b.projectPaused && st.busy) {
+          const rt = Object.values(st.runningTools || {})[0]
+          running.push({ id: b.id, kind: 'bot', name: b.name, cwd: dirName(b.projectCwd), cwdKey, status: 'running', tool: rt?.tool })
+        }
+      }
+      let lastReply = ''
+      let lastInput = ''
+      let lastEvent: { label: string; detail?: string } | undefined
+      if (agentState) {
+        const msgs = agentState.messages
+        let lastUserIdx = -1
+        for (let i = msgs.length - 1; i >= 0; i--) {
+          const m = msgs[i]
+          if (m.type === 'user' && typeof m.content === 'string' && m.content.trim()) {
+            const text = m.content.trim()
+            if (text.startsWith('[session-events]')) continue
+            lastUserIdx = i
+            const isEventKind = m.sourceKind === 'session' || m.sourceKind === 'wait' || m.sourceKind === 'batch'
+            const inferred = isEventKind ? null : parseSessionEventPrompt(text)
+            if (isEventKind || inferred) {
+              const detail = m.sourceKind === 'batch'
+                ? `${m.sourceDetail || ''} events`.trim()
+                : (m.sourceDetail || inferred?.detail)
+              lastEvent = { label: m.sourceLabel || inferred?.label || 'Automation', detail: detail || undefined }
+            } else {
+              lastInput = text.slice(0, 400)
+            }
+            break
+          }
+        }
+        for (let i = msgs.length - 1; i > lastUserIdx; i--) {
+          const m = msgs[i]
+          if (m.type === 'assistant' && typeof m.content === 'string' && m.content.trim()) {
+            lastReply = m.content.trim().slice(0, 900)
+            break
+          }
+        }
+      }
+      return {
+        agentId: agent?.id ?? null,
+        agentName: agent?.name || 'Personal Agent',
+        agentBusy: !!agentState?.busy,
+        agentPending: !!agentState?.pendingPermission,
+        lastReply,
+        lastInput: lastInput || undefined,
+        lastEvent,
+        needs,
+        running,
+        cwds: Array.from(cwdMap, ([key, name]) => ({ key, name })),
+      }
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let lastSig = ''
+    const update = () => {
+      const next = build()
+      const sig = JSON.stringify(next)
+      if (sig === lastSig) return
+      lastSig = sig
+      setPetDispatch(next)
+    }
+    update()
+    const unsub = aiStore.subscribe(() => {
+      if (timer) return
+      timer = setTimeout(() => { timer = null; update() }, 120)
+    })
+    return () => { unsub(); if (timer) clearTimeout(timer) }
+  }, [sessions, bots, agentStatus, warnSessions])
+
+  const ensurePersonalAgent = useCallback(async (): Promise<Bot | null> => {
+    if (personalAgentInitRef.current) return personalAgentInitRef.current
+    const run = (async (): Promise<Bot | null> => {
+      let bot = botsStore.getSnapshot().find(b => b.kind === 'dispatch' && !b.projectCwd && !b.projectPaused) ?? null
+      if (!bot) {
+        const home = await window.api.appHome().catch(() => '')
+        bot = botsStore.create({ name: 'Personal Agent', kind: 'dispatch', cwd: home, soul: DISPATCH_SOUL })
+      }
+      const st = aiStore.getSessionState(bot.id)
+      if (!st.ready) {
+        const cwd = bot.cwd || await window.api.appHome().catch(() => '')
+        if (cwd && !bot.cwd) botsStore.setCwdIfEmpty(bot.id, cwd)
+        const { cliCommand, configDir } = readAiCliConfig()
+        aiStore.ensureCreated(bot.id, {
+          cwd,
+          autoApprove: true,
+          permissionMode: 'bypassPermissions',
+          backend: 'claude',
+          ...(bot.resumeSessionId ? { resumeSessionId: bot.resumeSessionId } : {}),
+          cliCommand,
+          configDir,
+          bot: { id: bot.id, kind: bot.kind, soul: bot.soul, guidanceFiles: bot.guidanceFiles },
+        })
+      }
+      return bot
+    })()
+    personalAgentInitRef.current = run
+    try {
+      return await run
+    } finally {
+      if (personalAgentInitRef.current === run) personalAgentInitRef.current = null
+    }
+  }, [])
+
+  const sendPersonalAgent = useCallback(async (text: string) => {
+    const bot = await ensurePersonalAgent()
+    if (!bot) return
+    await aiStore.deliverUserMessage(bot.id, text, { kind: 'bot', label: bot.name || 'Personal Agent' })
+  }, [ensurePersonalAgent])
+
   // 独立宠物窗口：状态快照（app 是唯一真相源，宠物窗口只渲染）
   const [petPrefsTick, setPetPrefsTick] = useState(0)
   useEffect(() => onPetPrefsChanged(() => setPetPrefsTick(v => v + 1)), [])
@@ -971,10 +1156,11 @@ export default function App() {
         : sessions.map(s => ({ id: s.id, cwd: s.cwd, kind: s.kind })),
       aiConfigDir: readAiCliConfig().configDir,
       themeId: currentThemeId,
-      prefs: getPetPrefs()
+      prefs: getPetPrefs(),
+      dispatch: petDispatch ?? undefined,
     }
     window.api.petWin.pushState(state)
-  }, [petLogicalState, petSessionId, petSessionCwd, petTargetBot, sessions, currentThemeId, petPrefsTick])
+  }, [petLogicalState, petSessionId, petSessionCwd, petTargetBot, sessions, currentThemeId, petPrefsTick, petDispatch])
 
   const [aiPermissionModes, setAiPermissionModes] = useState<Record<string, AiPermissionMode>>({})
   // GitTab 手动导航打开的工作树浏览态（仅内存）；会话自身的 worktree 身份从 SessionTab 字段派生，
@@ -1688,7 +1874,7 @@ export default function App() {
   const petSessionIdRef = useRef(petSessionId)
   petSessionIdRef.current = petSessionId
 
-  // 宠物窗口意图 → 主窗口执行（终端写入 / AI 发送 / 读取中间栏草稿）
+  // 宠物窗口意图 → 主窗口执行（终端写入 / AI 发送 / 读取中间栏草稿 / 调度 HUD）
   useEffect(() => {
     const h = window.api.petWin.onIntent((intent) => {
       if (intent.type === 'sendLine') {
@@ -1697,9 +1883,21 @@ export default function App() {
       }
       if (intent.type === 'getInput') window.api.petWin.replyIntent(intent.id, (window as any).__vibeGetInput?.() ?? '')
       else if (intent.type === 'openKeypadConfig') setKeypadConfigOpen(true)
+      else if (intent.type === 'dispatchSend') {
+        const text = (intent.text || '').trim()
+        if (text) void sendPersonalAgent(text)
+      } else if (intent.type === 'dispatchRespond') {
+        const sid = intent.sessionId || ''
+        const pending = aiStore.getSessionState(sid).pendingPermission
+        if (pending && pending.requestId === intent.requestId) {
+          aiStore.handlePermissionResponse(sid, pending.requestId, !!intent.approved, pending.tool, pending.toolInput)
+        }
+      } else if (intent.type === 'dispatchOpen') {
+        if (intent.sessionId) openTargetRef.current?.(intent.sessionId)
+      }
     })
     return () => window.api.petWin.removeIntentListener(h)
-  }, [sendDraftLine])
+  }, [sendDraftLine, sendPersonalAgent])
 
   const handleProgramStatusChange = useCallback((sessionId: string, status: ProgramStatus | null) => {
     // 全屏 TUI 走 alternate screen，启发式的 running→idle 边沿被旁路，done 只能由协议自己点亮未读
@@ -3109,6 +3307,16 @@ export default function App() {
       setCenterView('terminal')
     }
   }, [])
+
+  openTargetRef.current = (id: string) => {
+    const bot = botsStore.getBot(id)
+    if (bot) {
+      if (bot.projectCwd) handleOpenCoordinator(id)
+      else handleOpenBot(id)
+    } else {
+      void handleSwitchSession(id)
+    }
+  }
 
   // session hover 弹窗点某轮：切到该会话 → 回对话视图 → 滚到该轮（等 React 提交后再量 rect）
   const handleRevealUserTurn = useCallback((sessionId: string, turnIdx: number) => {
