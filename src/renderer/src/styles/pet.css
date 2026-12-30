@@ -750,8 +750,8 @@ html.pet-window #root::after {
   background: rgb(var(--ide-accent) / 0.12);
   border: 1px solid rgb(var(--ide-accent) / 0.28);
   color: rgb(var(--ide-text));
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.5;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
