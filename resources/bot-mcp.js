@@ -61,7 +61,7 @@ const TRIGGER_TOOLS = [
     description: 'Create an automation trigger for this bot. When it fires, `prompt` is sent to the bot as a user message, so write it as a complete, self-contained instruction in the user\'s language.\n'
       + 'If required details are missing or ambiguous (time/frequency, what to do, which session or weekday, event name), do not guess — ask the user a short clarifying question in their language first, then create after confirmation.\n'
       + 'For relative times ("in 10 minutes", "tomorrow", "next Monday"), call trigger_list first and compute runAt from its `now`; never guess the date.\n'
-      + 'kind: schedule (preset minutes/hours + interval, or daily/weekdays + time "HH:MM" and weekdays 0=Sun..6=Sat) | once (runAt local ISO, e.g. "2026-12-20T09:00") | session (sessionId = id or name; optional events; once default true) | external (event or "*"). Avoid duplicates; confirm the result in 1-2 lines.',
+      + 'Avoid duplicate triggers; confirm the result in 1-2 lines.',
     inputSchema: S({
       kind: { type: 'string', enum: ['schedule', 'once', 'session', 'external'] },
       prompt: { type: 'string', description: 'message sent to this bot when it fires' },
