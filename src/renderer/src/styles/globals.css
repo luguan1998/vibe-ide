@@ -852,29 +852,6 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
   font-weight: 600;
   color: rgb(var(--ide-text));
 }
-.session-group--coordinator .session-group__path,
-.session-group--coordinator .session-group__header:hover .session-group__path,
-.session-panel__empty-groups .session-group--coordinator .session-group__path,
-.session-panel__empty-groups .session-group--coordinator .session-group__header:hover .session-group__path {
-  color: rgb(var(--ide-accent));
-}
-.cwd-coordinator-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background: rgb(var(--ide-accent));
-  animation: coordinatorBeacon 2.4s ease-in-out infinite;
-}
-@keyframes coordinatorBeacon {
-  0%, 100% {
-    opacity: .5;
-    box-shadow: 0 0 0 rgb(var(--ide-accent) / 0);
-  }
-  50% {
-    opacity: 1;
-    box-shadow: 0 0 6px 1px rgb(var(--ide-accent) / .8);
-  }
-}
 .session-group .session-item {
   display: flex;
   align-items: center;
@@ -1171,11 +1148,6 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
   box-shadow: inset 0 0 0 1px rgb(var(--ide-border) / 0.9), 0 12px 30px rgb(0 0 0 / 0.22), 0 0 40px rgb(var(--ide-accent) / 0.12);
   animation: botFloat 3.6s ease-in-out infinite;
 }
-.bot-empty__avatar--plain {
-  padding: 8px;
-  background: none;
-  box-shadow: none;
-}
 @keyframes botFloat {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-6px); }
@@ -1241,8 +1213,7 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
   .bot-empty__avatar,
   .bot-empty-fade,
   .bot-slot__avatar--running,
-  .bot-status-dot,
-  .cwd-coordinator-dot {
+  .bot-status-dot {
     animation: none;
   }
 }

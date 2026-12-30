@@ -2216,10 +2216,7 @@ export function registerAiHandlers(): void {
       const memoryDir = botMemoryDir(bot.id)
       await mkdir(memoryDir, { recursive: true }).catch(() => {})
       const playbookBlock = bot.kind === 'browser' ? renderBrowserPlaybookIndex(await loadBrowserPlaybooks(bot.id)) : ''
-      const guidanceBlock = bot.guidanceFiles?.length
-        ? `Project guidance files (read them before planning or reviewing work in this project):\n${bot.guidanceFiles.map(f => `- ${f}`).join('\n')}`
-        : ''
-      const baseSoul = [bot.soul, guidanceBlock, botMemoryInstruction(memoryDir, botHistoryFile(bot.id)), playbookBlock].filter(Boolean).join('\n\n')
+      const baseSoul = [bot.soul, botMemoryInstruction(memoryDir, botHistoryFile(bot.id)), playbookBlock].filter(Boolean).join('\n\n')
       const memory = await readFile(botMemoryFile(bot.id), 'utf-8').catch(() => '')
       const blocks = [baseSoul, renderMemoryBlock(memory)]
       try { await writeFile(soulPath, blocks.join('\n\n'), 'utf8') } catch (e) { console.warn(`[ai:${sessionId}] bot soul write failed:`, e) }

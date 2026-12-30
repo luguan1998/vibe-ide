@@ -814,31 +814,8 @@ export function useBotAutomation(bot: Bot) {
 
 export type BotAutomationState = ReturnType<typeof useBotAutomation>
 
-export function BotAutomationHeader({ bot, auto, embedded }: { bot: Bot; auto: BotAutomationState; embedded?: boolean }) {
+export function BotAutomationHeader({ bot, auto }: { bot: Bot; auto: BotAutomationState }) {
   const { t } = useI18n()
-  if (embedded) {
-    return (
-      <div className="flex items-center h-9 pl-3 pr-1.5 gap-2 text-xs text-ide-text-muted">
-        <span className="shrink-0 w-4 h-4 flex items-center justify-center"><Clock3 size={14} /></span>
-        <span className="flex-1 min-w-0 text-left">{t('Automation')}</span>
-        {auto.activeCount > 0 && <span className="section-head__count">{auto.activeCount}</span>}
-        <button
-          onClick={() => botsStore.setAutomationPaused(bot.id, !auto.paused)}
-          title={auto.paused ? t('Resume all') : t('Pause all')}
-          className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${auto.paused ? 'text-ide-success bg-ide-success/10 hover:bg-ide-success/15' : 'text-ide-text-muted hover:text-ide-text hover:bg-ide-hover'}`}
-        >
-          {auto.paused ? <Play size={14} /> : <Pause size={14} />}
-        </button>
-        <button
-          onClick={() => auto.setEditing({})}
-          title={t('New trigger')}
-          className="shrink-0 h-7 px-2 rounded-md flex items-center gap-1 text-[13px] text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
-        >
-          <Plus size={13} />{t('New trigger')}
-        </button>
-      </div>
-    )
-  }
   return (
     <div className="bot-panel-head shrink-0 flex items-center gap-2 px-3 py-2">
       <span className="bot-head-icon">
@@ -866,36 +843,28 @@ export function BotAutomationHeader({ bot, auto, embedded }: { bot: Bot; auto: B
   )
 }
 
-export function BotAutomationBody({ bot, auto, embedded }: { bot: Bot; auto: BotAutomationState; embedded?: boolean }) {
+export function BotAutomationBody({ bot, auto }: { bot: Bot; auto: BotAutomationState }) {
   const { t } = useI18n()
   const { waits, triggers, paused, hasDream, now } = auto
   const canAddDream = !hasDream && bot.kind !== 'trpg'
   return (
-    <div className={embedded ? 'shrink-0 max-h-[26vh] overflow-y-auto px-1 pb-2 space-y-1.5' : 'flex-1 min-h-0 overflow-y-auto p-2 space-y-3'}>
-      {canAddDream && (embedded ? (
-        <button
-          onClick={() => botsStore.addTrigger(bot.id, dailyDreamTrigger())}
-          className="w-full flex items-center gap-2 h-8 pl-1.5 pr-2 rounded-lg text-[13px] text-left hover:bg-ide-hover/50 transition-colors"
-        >
-          <span className="shrink-0 w-4 h-4 flex items-center justify-center text-ide-text-muted"><Sparkles size={13} /></span>
-          <span className="text-ide-text">{t('Add daily dream')}</span>
-        </button>
-      ) : (
+    <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-3">
+      {canAddDream && (
         <button
           onClick={() => botsStore.addTrigger(bot.id, dailyDreamTrigger())}
           className="w-full flex items-center justify-center gap-1.5 h-7 rounded-lg border border-ide-accent/30 bg-ide-accent/5 text-[11px] text-ide-accent hover:bg-ide-accent/10 transition-colors"
         >
           <Sparkles size={12} />{t('Add daily dream')}
         </button>
-      ))}
+      )}
       {paused && (
-        <div className={`rounded-xl border border-ide-warning/30 bg-ide-warning/5 px-3 py-2 text-[11px] text-ide-warning${embedded ? ' mx-1' : ''}`}>
+        <div className="rounded-xl border border-ide-warning/30 bg-ide-warning/5 px-3 py-2 text-[11px] text-ide-warning">
           {t('Automation is paused for this bot. New events are queued until you resume.')}
         </div>
       )}
 
       {waits.length > 0 && (
-        <div className={embedded ? 'px-1' : undefined}>
+        <div>
           <SectionHeader title={t('Watching')} count={waits.length} />
           <div className="space-y-1.5">
             {waits.map(w => (
@@ -906,7 +875,7 @@ export function BotAutomationBody({ bot, auto, embedded }: { bot: Bot; auto: Bot
       )}
 
       {triggers.length > 0 && (
-        <div className={embedded ? 'px-1' : undefined}>
+        <div>
           <SectionHeader title={t('Triggers')} count={triggers.length} />
           <div className="space-y-1.5">
             {triggers.map(x => (
@@ -923,7 +892,7 @@ export function BotAutomationBody({ bot, auto, embedded }: { bot: Bot; auto: Bot
         </div>
       )}
 
-      {!embedded && waits.length === 0 && triggers.length === 0 && (
+      {waits.length === 0 && triggers.length === 0 && (
         <div className="mx-1 mt-2 rounded-2xl border border-dashed border-ide-border/70 bg-ide-bg/20 px-4 py-9 flex flex-col items-center text-center gap-2.5">
           <span className="bot-panel-empty__emblem">
             <Sparkles size={20} />
@@ -944,12 +913,11 @@ export function BotAutomationBody({ bot, auto, embedded }: { bot: Bot; auto: Bot
   )
 }
 
-export function BotAutomationFooter({ bot, auto, onOpenFile, onRestart, embedded }: {
+export function BotAutomationFooter({ bot, auto, onOpenFile, onRestart }: {
   bot: Bot
   auto: BotAutomationState
   onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'auto' | 'edit' | 'diff' | 'text') => void
   onRestart?: () => void
-  embedded?: boolean
 }) {
   const { t } = useI18n()
   const { contextPercent, recommendRefresh } = auto

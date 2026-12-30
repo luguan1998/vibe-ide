@@ -44,7 +44,7 @@ interface AiTabProps {
   autoApprove: boolean
   permissionMode: AiPermissionMode
   variant?: 'session' | 'bot'
-  bot?: { id: string; kind: BotKind; soul: string; name?: string; tagline?: string; guidanceFiles?: string[] }
+  bot?: { id: string; kind: BotKind; soul: string; name?: string }
   botHeader?: React.ReactNode
   botAvatar?: string
   cwdSelector?: React.ReactNode
@@ -2052,7 +2052,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
         <div className={`ai-tab__empty flex-1 flex flex-col items-center justify-center min-h-0 px-2 ${variant === 'bot' ? 'bot-empty-fade gap-2.5' : 'animate-fade-in gap-3'}`}>
             <div className={`ai-tab__empty-icon text-ide-accent ${variant === 'bot' ? '' : 'animate-zap-glow'}`}>
               {variant === 'bot' ? (
-                <div className={`bot-empty__avatar${botAvatar?.startsWith('pixel:') ? ' bot-empty__avatar--plain' : ''}`}>
+                <div className="bot-empty__avatar">
                   <BotAvatar avatar={botAvatar} className="w-full h-full rounded-[14px] object-cover" emojiClassName="text-6xl select-none" />
                 </div>
               ) : isPi ? (
@@ -2076,7 +2076,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
             {variant === 'bot' ? (
             <>
               {bot?.name && <div className="bot-empty__name">{bot.name}</div>}
-              {bot && <div className="bot-empty__tagline">{bot.tagline ?? t(BOT_KIND_TAGLINES[bot.kind])}</div>}
+              {bot && <div className="bot-empty__tagline">{t(BOT_KIND_TAGLINES[bot.kind])}</div>}
               {cwdSelector && <div className="flex items-center justify-center">{cwdSelector}</div>}
             </>
             ) : (

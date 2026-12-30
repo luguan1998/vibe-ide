@@ -17,7 +17,7 @@ function loadTodos(storageKey: string): TodoNote[] {
   }
 }
 
-export function BotTodoSection({ storageKey, variant }: { storageKey: string; variant: 'panel' | 'fill' }) {
+export function BotTodoSection({ storageKey }: { storageKey: string }) {
   const { t } = useI18n()
   const [todos, setTodos] = useState<TodoNote[]>(() => loadTodos(storageKey))
   const [todoFocusId, setTodoFocusId] = useState<string | null>(null)
@@ -49,16 +49,16 @@ export function BotTodoSection({ storageKey, variant }: { storageKey: string; va
   }
 
   const header = (
-    <div className={`flex items-center px-3 pr-1.5 gap-2 text-xs text-ide-text-muted ${variant === 'fill' ? 'h-9' : 'h-8'}`}>
-      <span className="shrink-0 w-4 h-4 flex items-center justify-center"><ListTodo size={variant === 'fill' ? 14 : 12} /></span>
+    <div className="flex items-center px-3 pr-1.5 gap-2 text-xs text-ide-text-muted h-8">
+      <span className="shrink-0 w-4 h-4 flex items-center justify-center"><ListTodo size={12} /></span>
       <span className="flex-1 text-left">{t('Todo')}</span>
       <button
         type="button"
         onClick={addTodo}
         title={t('Add todo')}
-        className={`shrink-0 rounded-md flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors ${variant === 'fill' ? 'w-7 h-7' : 'w-6 h-6'}`}
+        className="shrink-0 w-6 h-6 rounded-md flex items-center justify-center text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
       >
-        <Plus size={variant === 'fill' ? 14 : 13} />
+        <Plus size={13} />
       </button>
     </div>
   )
@@ -84,15 +84,6 @@ export function BotTodoSection({ storageKey, variant }: { storageKey: string; va
       </button>
     </div>
   ))
-
-  if (variant === 'fill') {
-    return (
-      <>
-        <div className="shrink-0">{header}</div>
-        <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-2 space-y-1.5">{list}</div>
-      </>
-    )
-  }
 
   return (
     <div className="shrink-0 border-b border-ide-border/50">

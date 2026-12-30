@@ -232,7 +232,7 @@ function setTriggerResult(botId: string, triggerId: string | undefined, status: 
 
 async function ensureBotReady(botId: string): Promise<boolean> {
   const bot = botsStore.getBot(botId)
-  if (!bot || bot.projectPaused) return false
+  if (!bot) return false
   if (aiStore.getSessionState(botId).ready) return true
   if (waking.has(botId)) return false
   waking.add(botId)
@@ -267,7 +267,6 @@ function drain(botId: string): void {
   if (!list?.length) return
   const bot = botsStore.getBot(botId)
   if (!bot) return
-  if (bot.projectPaused) { queues.delete(botId); return }
   const eligible = bot.automationPaused ? list.filter(i => i.manual) : list
   if (!eligible.length) return
   const state = aiStore.getSessionState(botId)
@@ -333,7 +332,7 @@ function fireTrigger(bot: Bot, trigger: BotTrigger): void {
 function handleBotEvent(ev: BotActivityEvent): void {
   for (const [botId, list] of waitsByBot) {
     const bot = botsStore.getBot(botId)
-    if (!bot || bot.projectPaused) continue
+    if (!bot) continue
     const matches = list.filter(w => w.enabled && w.sessionId === ev.sessionId && w.events.includes(ev.kind))
     for (const wait of matches) {
       const vars = eventVars(ev, wait.sessionName)
@@ -351,7 +350,6 @@ function handleBotEvent(ev: BotActivityEvent): void {
   }
 
   for (const bot of botsStore.getSnapshot()) {
-    if (bot.projectPaused) continue
     for (const trigger of bot.triggers || []) {
       if (trigger.kind !== 'session' || !trigger.enabled || trigger.sessionId !== ev.sessionId) continue
       if (!(trigger.events || []).includes(ev.kind)) continue
@@ -385,7 +383,6 @@ function handleExternalEvent(ev: BotExternalEvent): void {
   if (!ev?.event) return
   const payload = typeof ev.payload === 'string' ? ev.payload : JSON.stringify(ev.payload, null, 2)
   for (const bot of botsStore.getSnapshot()) {
-    if (bot.projectPaused) continue
     for (const trigger of bot.triggers || []) {
       if (trigger.kind !== 'external' || !trigger.enabled) continue
       const want = (trigger.event || '').trim()
@@ -411,7 +408,7 @@ function handleExternalEvent(ev: BotExternalEvent): void {
 
 function syncTicker(): void {
   const needed = botsStore.getSnapshot().some(bot =>
-    !bot.projectPaused && (bot.triggers || []).some(t => t.enabled && (t.kind === 'schedule' || t.kind === 'once')))
+    (bot.triggers || []).some(t => t.enabled && (t.kind === 'schedule' || t.kind === 'once')))
   if (needed === tickerActive) return
   tickerActive = needed
   if (needed) {
@@ -426,7 +423,7 @@ function syncTicker(): void {
 function syncWebhook(): void {
   if (webhookRequested) return
   const needed = botsStore.getSnapshot().some(bot =>
-    !bot.projectPaused && (bot.triggers || []).some(t => t.kind === 'external' && t.enabled))
+    (bot.triggers || []).some(t => t.kind === 'external' && t.enabled))
   if (!needed) return
   webhookRequested = true
   window.api.bot.mailboxInfo()
@@ -437,7 +434,7 @@ function syncWebhook(): void {
 function tick(): void {
   const now = Date.now()
   for (const bot of botsStore.getSnapshot()) {
-    if (bot.automationPaused || bot.projectPaused) continue
+    if (bot.automationPaused) continue
     for (const trigger of bot.triggers || []) {
       if (!trigger.enabled) continue
       if (trigger.kind === 'schedule') {

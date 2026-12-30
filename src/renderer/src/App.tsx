@@ -28,8 +28,8 @@ import AiTab, { AiTabHandle } from './components/AiTab'
 import type { RevertTurnRef } from './components/AiTab/messages'
 import ConversationGraph from './components/AiTab/ConversationGraph'
 import { aiStore, readAiCliConfig, queuePendingSend } from './aiStore'
-import { botsStore, useBots, isCwdDisabledForBot, sameCwdPath } from './botsStore'
-import { PROJECT_DISPATCH_SOUL, DISPATCH_SOUL } from './bots/defaults'
+import { botsStore, useBots, isCwdDisabledForBot } from './botsStore'
+import { DISPATCH_SOUL } from './bots/defaults'
 import { draftStore } from './draftStore'
 import { useSelectedGraphArtifact } from './bots/graphArtifactStore'
 import { registerWait, removeWaitsForSession, createTriggerFromSpec } from './botAutomation'
@@ -38,7 +38,6 @@ import type { Bot } from './bots/types'
 import { BotsSection } from './components/Bots/BotsSection'
 import { BotChat } from './components/Bots/BotChat'
 import { BotPanel } from './components/Bots/BotPanel'
-import { CoordinatorPanel } from './components/Bots/CoordinatorPanel'
 import { BotCreateModal, type BotDraft } from './components/Bots/BotCreateModal'
 import { CodeGraphSearch } from './components/CodeGraphSearch'
 import { CodeGraphExploreResult } from './components/CodeGraphExploreResult'
@@ -982,8 +981,7 @@ export default function App() {
       return name && !isDefaultSessionName(name) ? name : dirName(sessionGroupKey(s)) || name || s.id.slice(0, 6)
     }
     const build = (): PetDispatchState => {
-      const liveBots = botsRef.current
-      const agent = liveBots.find(b => b.kind === 'dispatch' && !b.projectCwd && !b.projectPaused) ?? null
+      const agent = botsRef.current.find(b => b.kind === 'dispatch') ?? null
       const agentState = agent ? aiStore.getSessionState(agent.id) : null
       const needs: PetDispatchEntry[] = []
       const running: PetDispatchEntry[] = []
@@ -1017,23 +1015,6 @@ export default function App() {
         if (agentStatus[s.id] === 'running' || st?.busy) {
           const rt = st ? Object.values(st.runningTools || {})[0] : null
           running.push({ id: s.id, kind: 'session', name: sessionLabel(s, st), cwd: dirName(groupPath), cwdKey, status: 'running', tool: rt?.tool })
-        }
-      }
-      for (const b of liveBots) {
-        const st = aiStore.getSessionState(b.id)
-        const pending = st.pendingPermission
-        const cwdKey = b.projectCwd ? addCwd(b.projectCwd) : undefined
-        if (pending) {
-          needs.push({
-            id: b.id, kind: 'bot', name: b.name, cwd: b.projectCwd ? dirName(b.projectCwd) : undefined, cwdKey,
-            status: 'waiting', tool: pending.tool,
-            detail: (pending.command || pending.description || '').slice(0, 160),
-            requestId: pending.requestId,
-            canRespond: pending.tool !== 'AskUserQuestion' && pending.tool !== 'ExitPlanMode',
-          })
-        } else if (b.projectCwd && !b.projectPaused && st.busy) {
-          const rt = Object.values(st.runningTools || {})[0]
-          running.push({ id: b.id, kind: 'bot', name: b.name, cwd: dirName(b.projectCwd), cwdKey, status: 'running', tool: rt?.tool })
         }
       }
       let lastReply = ''
@@ -1102,7 +1083,7 @@ export default function App() {
   const ensurePersonalAgent = useCallback(async (): Promise<Bot | null> => {
     if (personalAgentInitRef.current) return personalAgentInitRef.current
     const run = (async (): Promise<Bot | null> => {
-      let bot = botsStore.getSnapshot().find(b => b.kind === 'dispatch' && !b.projectCwd && !b.projectPaused) ?? null
+      let bot = botsStore.getSnapshot().find(b => b.kind === 'dispatch') ?? null
       if (!bot) {
         const home = await window.api.appHome().catch(() => '')
         bot = botsStore.create({ name: 'Personal Agent', kind: 'dispatch', cwd: home, soul: DISPATCH_SOUL })
@@ -1120,7 +1101,7 @@ export default function App() {
           ...(bot.resumeSessionId ? { resumeSessionId: bot.resumeSessionId } : {}),
           cliCommand,
           configDir,
-          bot: { id: bot.id, kind: bot.kind, soul: bot.soul, guidanceFiles: bot.guidanceFiles },
+          bot: { id: bot.id, kind: bot.kind, soul: bot.soul },
         })
       }
       return bot
@@ -2491,7 +2472,7 @@ export default function App() {
         e.preventDefault()
         e.stopImmediatePropagation()
         ;(document.activeElement as HTMLElement)?.blur()
-        const botList = botsRef.current.filter(b => !b.projectCwd)
+        const botList = botsRef.current
         const order = [
           ...botList.map(b => ({ kind: 'bot' as const, id: b.id })),
           ...visualOrder.map(s => ({ kind: 'session' as const, id: s.id })),
@@ -3269,50 +3250,10 @@ export default function App() {
     }
   }, [])
 
-  const coordinatorName = (cwd: string) => baseName(cwd.replace(/[\\/]+$/, '')) || cwd
-
-  const handleOpenCoordinator = useCallback((botId: string) => {
-    const bot = botsStore.getBot(botId)
-    if (bot?.projectCwd) {
-      const name = coordinatorName(bot.projectCwd)
-      if (bot.name !== name) botsStore.update(bot.id, { name })
-    }
-    handleOpenBot(botId)
-  }, [handleOpenBot])
-
-  const handleStartCoordinator = useCallback((cwd: string) => {
-    const existing = botsStore.getSnapshot().find(b => b.projectCwd && sameCwdPath(b.projectCwd, cwd))
-    if (existing) {
-      if (existing.projectPaused) botsStore.update(existing.id, { projectPaused: undefined })
-      if (existing.soul !== PROJECT_DISPATCH_SOUL) botsStore.update(existing.id, { soul: PROJECT_DISPATCH_SOUL })
-      handleOpenCoordinator(existing.id)
-      return
-    }
-    const created = botsStore.create({
-      name: coordinatorName(cwd),
-      kind: 'dispatch',
-      cwd,
-      projectCwd: cwd,
-      soul: PROJECT_DISPATCH_SOUL,
-    })
-    handleOpenCoordinator(created.id)
-  }, [handleOpenCoordinator])
-
-  const handleStopCoordinator = useCallback((bot: Bot) => {
-    window.api.ai.destroy(bot.id)
-    aiStore.clearSession(bot.id)
-    botsStore.update(bot.id, { projectPaused: true })
-    if (activeBotRef.current?.id === bot.id) {
-      setActiveBotId(null)
-      setCenterView('terminal')
-    }
-  }, [])
-
   openTargetRef.current = (id: string) => {
     const bot = botsStore.getBot(id)
     if (bot) {
-      if (bot.projectCwd) handleOpenCoordinator(id)
-      else handleOpenBot(id)
+      handleOpenBot(id)
     } else {
       void handleSwitchSession(id)
     }
@@ -3462,8 +3403,6 @@ export default function App() {
   const handleCloseGroupSessions = useCallback(async (cwd: string) => {
     const ids = sessionsRef.current.filter(s => sessionGroupKey(s) === cwd).map(s => s.id)
     if (ids.length === 0) return
-    const coord = botsStore.getSnapshot().find(b => b.projectCwd && !b.projectPaused && sameCwdPath(b.projectCwd, cwd))
-    if (coord) handleStopCoordinator(coord)
     for (const id of ids) {
       await closeSessionCore(id)
     }
@@ -3473,7 +3412,7 @@ export default function App() {
       const rest = sessionsRef.current.filter(s => !ids.includes(s.id))
       return rest.length > 0 ? rest[0].id : null
     })
-  }, [closeSessionCore, handleStopCoordinator])
+  }, [closeSessionCore])
 
   const confirmBusyClose = useCallback(async () => {
     if (!busyCloseAsk) return
@@ -3565,17 +3504,13 @@ export default function App() {
   }, [closeSessionCore, effectiveGroupOrder, sessionActivityAt])
 
   const handleTidyOthers = useCallback((emptyCwds: string[]) => {
-    for (const cwd of emptyCwds) {
-      const coord = botsStore.getSnapshot().find(b => b.projectCwd && !b.projectPaused && sameCwdPath(b.projectCwd, cwd))
-      if (coord) handleStopCoordinator(coord)
-      cwdStore.removeGroup(cwd)
-    }
+    for (const cwd of emptyCwds) cwdStore.removeGroup(cwd)
     setSessions(prev => {
       const ssh = prev.filter(isSshSession).sort((a, b) => sessionActivityAt(b) - sessionActivityAt(a))
       let i = 0
       return prev.map(s => (isSshSession(s) ? ssh[i++] : s))
     })
-  }, [sessionActivityAt, handleStopCoordinator])
+  }, [sessionActivityAt])
 
   // Set session row-icon emoji (undefined = type icon), stored on SessionTab
   const handleSetSessionEmoji = useCallback((id: string, emoji?: string) => {
@@ -4033,7 +3968,6 @@ export default function App() {
     },
     snapshot: ({ botId }: any = {}) => {
       const id = String(botId || '')
-      const scoped = !!botsStore.getBot(id)?.projectCwd
       const allowed = (cwd: string) => !isCwdDisabledForBot(id, cwd)
       const visibleSessions = botId ? stableSessions.filter(s => allowed(sessionGroupKey(s))) : stableSessions
       const workspaces = botId ? effectiveGroupOrder.filter(cwd => allowed(cwd)) : effectiveGroupOrder
@@ -4043,7 +3977,7 @@ export default function App() {
         name: cwd.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || cwd,
       })
       const seenRecent = new Set<string>()
-      const recentDirs = scoped ? [] : cwdStore.getRecentDirs()
+      const recentDirs = cwdStore.getRecentDirs()
         .map(d => d.replace(/\\/g, '/').replace(/\/+$/, ''))
         .filter(d => {
           if (!d || (botId && !allowed(d)) || workspaceSet.has(d) || seenRecent.has(d)) return false
@@ -4128,8 +4062,7 @@ export default function App() {
       return { ok: true }
     },
     createSession: async ({ cwd, name, prompt, worktree, requestedBy }: any) => {
-      const requester = requestedBy ? botsStore.getBot(String(requestedBy)) : undefined
-      const target = String(cwd || requester?.projectCwd || activeSessionCwd || '')
+      const target = String(cwd || activeSessionCwd || '')
       if (!target) throw new Error('cwd is required when no active workspace exists')
       if (requestedBy && isCwdDisabledForBot(String(requestedBy), target)) throw new Error(`workspace is disabled: ${target}`)
       const givenName = typeof name === 'string' ? name.trim() : ''
@@ -4155,9 +4088,9 @@ export default function App() {
       return { sessionId: withWorktree.id }
     },
     resumeHistory: async ({ historySessionId, cwd, name, prompt, requestedBy }: any) => {
-      const botId = requestedBy ? String(requestedBy) : undefined
-      const target = String(cwd || botsStore.getBot(botId)?.projectCwd || '')
+      const target = String(cwd || '')
       if (!target) throw new Error('cwd is required')
+      const botId = requestedBy ? String(requestedBy) : undefined
       if (botId && isCwdDisabledForBot(botId, target)) throw new Error(`workspace is disabled: ${target}`)
       const id = await handleResumeClaudeHistory(String(historySessionId), target, String(name || ''), 'gui', botId)
       if (!id) throw new Error('resume failed')
@@ -4178,9 +4111,8 @@ export default function App() {
       return { closed: sessionId }
     },
     listHistory: ({ cwd, configDir, botId }: any) => {
-      const target = cwd || (botId ? botsStore.getBot(String(botId))?.projectCwd : '') || cwd
-      if (botId && target && isCwdDisabledForBot(String(botId), String(target))) throw new Error(`workspace is disabled: ${target}`)
-      return window.api.ai.listAllSessions(configDir, target)
+      if (botId && cwd && isCwdDisabledForBot(String(botId), String(cwd))) throw new Error(`workspace is disabled: ${cwd}`)
+      return window.api.ai.listAllSessions(configDir, cwd)
     },
     openFile: ({ path, line }: any) => {
       openFileView(String(path), { mode: 'edit', lineNumber: line })
@@ -4614,12 +4546,9 @@ export default function App() {
             onNewTermCommand={handleNewTermCommand}
             onNewSessionHere={handleNewSessionHere}
             onCloseGroupSessions={handleCloseGroupSessions}
-            onOpenCoordinator={handleOpenCoordinator}
-            onStartCoordinator={handleStartCoordinator}
-            onStopCoordinator={handleStopCoordinator}
             botsSection={(
               <BotsSection
-                bots={bots.filter(b => !b.projectCwd)}
+                bots={bots}
                 activeBotId={activeBotId}
                 onSelectBot={handleOpenBot}
                 onRequestNew={() => setBotModal({ bot: null })}
@@ -4833,14 +4762,6 @@ export default function App() {
           onFocus={handleRightFocus}
           onBlur={handleRightBlur}>
           {activeBot ? (
-            activeBot.projectCwd ? (
-              <CoordinatorPanel
-                bot={activeBot}
-                sessions={stableSessions.filter(s => !isSshSession(s) && sameCwdPath(sessionGroupKey(s), activeBot.projectCwd || ''))}
-                onOpenFile={handleOpenFileFromAiTab}
-                onRestart={() => restartBotChat(activeBot.id)}
-              />
-            ) : (
             <BotPanel
               bot={activeBot}
               sessions={stableSessions}
@@ -4851,7 +4772,6 @@ export default function App() {
               onEdit={() => setBotModal({ bot: activeBot })}
               onRestart={() => restartBotChat(activeBot.id)}
             />
-            )
           ) : (
           <RightPanel
             workspacePath={activeSessionCwd}

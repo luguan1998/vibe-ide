@@ -54,9 +54,6 @@ export interface Bot {
   avatar?: string
   soul: string
   cwd: string
-  projectCwd?: string
-  projectPaused?: boolean
-  guidanceFiles?: string[]
   model?: string
   resumeSessionId?: string
   createdAt: number

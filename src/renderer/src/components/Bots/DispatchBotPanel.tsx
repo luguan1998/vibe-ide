@@ -352,7 +352,7 @@ export function DispatchBotPanel({ bot, sessions, agentStatus, onOpenSession }: 
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <BotTodoSection storageKey={`vibe-ide-dispatch-todos-${bot.id}`} variant="panel" />
+      <BotTodoSection storageKey={`vibe-ide-dispatch-todos-${bot.id}`} />
 
       <div className="flex-1 min-h-0 overflow-y-auto p-2 pt-1 space-y-3">
         {views.length === 0 && (
