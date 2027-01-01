@@ -1811,12 +1811,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
                 <>
                   <Archive size={14} className={hasSessions ? 'group-hover/cwd-icon:hidden' : ''} style={{ color: groupMascotColor }} />
                   {hasSessions && (
-                    <PixelMascot
-                      seed={group.cwd}
-                      name={cwdMascots[group.cwd]}
-                      color={mascotColorValue(cwdMascotColors[group.cwd])}
-                      className="hidden group-hover/cwd-icon:block size-3.5"
-                    />
+                    <ChevronRight size={13} className="hidden group-hover/cwd-icon:block" />
                   )}
                 </>
               ) : (
@@ -1829,7 +1824,7 @@ const SessionPanel = React.memo(React.forwardRef<SessionPanelHandle, SessionPane
                     className={`size-3.5${hasSessions ? ' group-hover/cwd-icon:hidden' : ''}`}
                   />
                   {hasSessions && (
-                    <Archive size={14} className="hidden group-hover/cwd-icon:block" style={{ color: groupMascotColor }} />
+                    <ChevronDown size={13} className="hidden group-hover/cwd-icon:block" />
                   )}
                 </>
               )}
