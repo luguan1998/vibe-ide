@@ -9,8 +9,7 @@ import type { SessionTab } from '../../sessionRestore'
 import { isDefaultSessionName, isSshSession, sessionGroupKey } from '../../sessionRestore'
 import { orderGroups, useEmptyGroups, useGroupOrder } from '../../cwdStore'
 import { aiStore } from '../../aiStore'
-import { botsStore } from '../../botsStore'
-import { removeWaitsForSession } from '../../botAutomation'
+import { setBotDisabledCwds } from '../../botAutomation'
 import { useI18n } from '../../i18n'
 import { Toggle } from './Toggle'
 import { BotTodoSection } from './BotTodoSection'
@@ -338,16 +337,8 @@ export function DispatchBotPanel({ bot, sessions, agentStatus, onOpenSession }: 
     const next = new Set(disabled)
     if (enabled) next.delete(cwd)
     else next.add(cwd)
-    botsStore.update(bot.id, { disabledCwds: next.size ? Array.from(next) : undefined })
-    if (!enabled) {
-      const ids = new Set(groups.find(g => g.key === cwd)?.sessions.map(s => s.id) || [])
-      for (const sid of ids) removeWaitsForSession(bot.id, sid)
-      for (const trig of bot.triggers || []) {
-        if (trig.kind === 'session' && trig.sessionId && ids.has(trig.sessionId)) {
-          botsStore.removeTrigger(bot.id, trig.id)
-        }
-      }
-    }
+    if (groups.length > 0 && groups.every(g => next.has(g.key))) next.clear()
+    setBotDisabledCwds(bot.id, Array.from(next), sessions.filter(s => !isSshSession(s)).map(s => ({ id: s.id, cwdKey: sessionGroupKey(s) })))
   }
 
   return (

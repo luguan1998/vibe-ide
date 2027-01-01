@@ -28,11 +28,12 @@ import AiTab, { AiTabHandle } from './components/AiTab'
 import type { RevertTurnRef } from './components/AiTab/messages'
 import ConversationGraph from './components/AiTab/ConversationGraph'
 import { aiStore, readAiCliConfig, queuePendingSend } from './aiStore'
-import { botsStore, useBots, isCwdDisabledForBot } from './botsStore'
+import { botsStore, useBots, isCwdDisabledForBot, normalizeCwdKey } from './botsStore'
+import { pixelMascot, mascotColorValue, loadCwdMascots, loadCwdMascotColors, CWD_MASCOTS_CHANGED_EVENT } from './pixelMascots'
 import { DISPATCH_SOUL } from './bots/defaults'
 import { draftStore } from './draftStore'
 import { useSelectedGraphArtifact } from './bots/graphArtifactStore'
-import { registerWait, removeWaitsForSession, createTriggerFromSpec } from './botAutomation'
+import { registerWait, removeWaitsForSession, createTriggerFromSpec, setBotDisabledCwds } from './botAutomation'
 import { localTimeInfo } from '@shared/localTime'
 import type { Bot } from './bots/types'
 import { BotsSection } from './components/Bots/BotsSection'
@@ -787,7 +788,8 @@ export default function App() {
   const ensureSessionLoadedRef = useRef<((id: string) => Promise<void>) | null>(null)
   const switchSessionRef = useRef<((id: string) => Promise<void>) | null>(null)
   const openTargetRef = useRef<((id: string) => void) | null>(null)
-  const personalAgentInitRef = useRef<Promise<Bot | null> | null>(null)
+  const dispatchBotCreateRef = useRef<Promise<Bot | null> | null>(null)
+  const dispatchBotInitRef = useRef<Promise<Bot | null> | null>(null)
   const terminalBusyRef = useRef<Record<string, boolean>>({})
   const aiBusyRef = useRef<Record<string, boolean>>({})
   const [warnSessions, setWarnSessions] = useState<Record<string, boolean>>({})
@@ -968,14 +970,28 @@ export default function App() {
     if (m) return { label: 'Process exited', detail: m[1].trim() }
     return null
   }
-  // 独立宠物窗口：调度 HUD 快照（personal agent + 会话待办/进行中池）
+  // 独立宠物窗口：调度 HUD 快照（宠物 = 调度 BOT 的简单显示，数据全部来自该 BOT）
+  const [cwdMascots, setCwdMascots] = useState(() => loadCwdMascots())
+  const [cwdMascotColors, setCwdMascotColors] = useState(() => loadCwdMascotColors())
+  useEffect(() => {
+    const reload = () => {
+      setCwdMascots(loadCwdMascots())
+      setCwdMascotColors(loadCwdMascotColors())
+    }
+    window.addEventListener(CWD_MASCOTS_CHANGED_EVENT, reload)
+    return () => window.removeEventListener(CWD_MASCOTS_CHANGED_EVENT, reload)
+  }, [])
   const [petDispatch, setPetDispatch] = useState<PetDispatchState | null>(null)
   useEffect(() => {
     const dirName = (p?: string) => {
       const clean = (p || '').replace(/\\/g, '/').replace(/\/+$/, '')
       return clean.split('/').pop() || clean
     }
-    const cwdKeyOf = (p?: string) => (p || '').replace(/\\/g, '/').replace(/\/+$/, '')
+    const cwdKeyOf = (p?: string) => normalizeCwdKey(p || '')
+    const mascotInfo = (key: string) => {
+      const mascot = pixelMascot(key, cwdMascots[key])
+      return { mascot: cwdMascots[key], color: mascotColorValue(cwdMascotColors[key]) ?? mascot.color }
+    }
     const sessionLabel = (s: SessionTab, st: { name?: string } | null) => {
       const name = (st?.name || s.name || '').trim()
       return name && !isDefaultSessionName(name) ? name : dirName(sessionGroupKey(s)) || name || s.id.slice(0, 6)
@@ -1056,7 +1072,7 @@ export default function App() {
       }
       return {
         agentId: agent?.id ?? null,
-        agentName: agent?.name || 'Personal Agent',
+        agentName: agent?.name || '宠物',
         agentBusy: !!agentState?.busy,
         agentPending: !!agentState?.pendingPermission,
         lastReply,
@@ -1064,7 +1080,7 @@ export default function App() {
         lastEvent,
         needs,
         running,
-        cwds: Array.from(cwdMap, ([key, name]) => ({ key, name })),
+        cwds: Array.from(cwdMap, ([key, name]) => ({ key, name, ...mascotInfo(key) })),
         disabledCwds: agent?.disabledCwds || [],
       }
     }
@@ -1083,16 +1099,29 @@ export default function App() {
       timer = setTimeout(() => { timer = null; update() }, 120)
     })
     return () => { unsub(); if (timer) clearTimeout(timer) }
-  }, [sessions, bots, agentStatus, warnSessions, effectiveGroupOrder])
+  }, [sessions, bots, agentStatus, warnSessions, effectiveGroupOrder, cwdMascots, cwdMascotColors])
 
-  const ensurePersonalAgent = useCallback(async (): Promise<Bot | null> => {
-    if (personalAgentInitRef.current) return personalAgentInitRef.current
+  const ensureDispatchBotRecord = useCallback((): Promise<Bot | null> => {
+    const existing = botsStore.getSnapshot().find(b => b.kind === 'dispatch')
+    if (existing) return Promise.resolve(existing)
+    if (dispatchBotCreateRef.current) return dispatchBotCreateRef.current
     const run = (async (): Promise<Bot | null> => {
-      let bot = botsStore.getSnapshot().find(b => b.kind === 'dispatch') ?? null
-      if (!bot) {
-        const home = await window.api.appHome().catch(() => '')
-        bot = botsStore.create({ name: 'Personal Agent', kind: 'dispatch', cwd: home, soul: DISPATCH_SOUL })
-      }
+      const home = await window.api.appHome().catch(() => '')
+      return botsStore.getSnapshot().find(b => b.kind === 'dispatch')
+        ?? botsStore.create({ name: '宠物', kind: 'dispatch', cwd: home, soul: DISPATCH_SOUL })
+    })()
+    dispatchBotCreateRef.current = run
+    run.finally(() => { if (dispatchBotCreateRef.current === run) dispatchBotCreateRef.current = null })
+    return run
+  }, [])
+
+  useEffect(() => { void ensureDispatchBotRecord() }, [ensureDispatchBotRecord])
+
+  const ensureDispatchBot = useCallback(async (): Promise<Bot | null> => {
+    if (dispatchBotInitRef.current) return dispatchBotInitRef.current
+    const run = (async (): Promise<Bot | null> => {
+      const bot = await ensureDispatchBotRecord()
+      if (!bot) return null
       const st = aiStore.getSessionState(bot.id)
       if (!st.ready) {
         const cwd = bot.cwd || await window.api.appHome().catch(() => '')
@@ -1111,19 +1140,19 @@ export default function App() {
       }
       return bot
     })()
-    personalAgentInitRef.current = run
+    dispatchBotInitRef.current = run
     try {
       return await run
     } finally {
-      if (personalAgentInitRef.current === run) personalAgentInitRef.current = null
+      if (dispatchBotInitRef.current === run) dispatchBotInitRef.current = null
     }
-  }, [])
+  }, [ensureDispatchBotRecord])
 
-  const sendPersonalAgent = useCallback(async (text: string) => {
-    const bot = await ensurePersonalAgent()
+  const sendDispatchBot = useCallback(async (text: string) => {
+    const bot = await ensureDispatchBot()
     if (!bot) return
-    await aiStore.deliverUserMessage(bot.id, text, { kind: 'bot', label: bot.name || 'Personal Agent' })
-  }, [ensurePersonalAgent])
+    await aiStore.deliverUserMessage(bot.id, text, { kind: 'bot', label: bot.name || '宠物' })
+  }, [ensureDispatchBot])
 
   // 独立宠物窗口：状态快照（app 是唯一真相源，宠物窗口只渲染）
   const [petPrefsTick, setPetPrefsTick] = useState(0)
@@ -1871,7 +1900,7 @@ export default function App() {
       else if (intent.type === 'openKeypadConfig') setKeypadConfigOpen(true)
       else if (intent.type === 'dispatchSend') {
         const text = (intent.text || '').trim()
-        if (text) void sendPersonalAgent(text)
+        if (text) void sendDispatchBot(text)
       } else if (intent.type === 'dispatchRespond') {
         const sid = intent.sessionId || ''
         const pending = aiStore.getSessionState(sid).pendingPermission
@@ -1881,27 +1910,14 @@ export default function App() {
       } else if (intent.type === 'dispatchOpen') {
         if (intent.sessionId) openTargetRef.current?.(intent.sessionId)
       } else if (intent.type === 'dispatchFocus') {
-        const bot = botsStore.getSnapshot().find(b => b.kind === 'dispatch')
-        if (bot) {
-          const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '')
-          const prev = new Set(bot.disabledCwds || [])
-          const next = Array.from(new Set((intent.cwds || []).map(norm).filter(Boolean)))
-          if (next.length !== prev.size || next.some(k => !prev.has(k))) {
-            botsStore.update(bot.id, { disabledCwds: next.length ? next : undefined })
-            for (const cwd of next) {
-              if (prev.has(cwd)) continue
-              const ids = sessionsRef.current.filter(s => sessionGroupKey(s) === cwd).map(s => s.id)
-              for (const sid of ids) removeWaitsForSession(bot.id, sid)
-              for (const trig of bot.triggers || []) {
-                if (trig.kind === 'session' && trig.sessionId && ids.includes(trig.sessionId)) botsStore.removeTrigger(bot.id, trig.id)
-              }
-            }
-          }
-        }
+        void ensureDispatchBotRecord().then((bot) => {
+          if (!bot) return
+          setBotDisabledCwds(bot.id, intent.cwds || [], sessionsRef.current.filter(s => !isSshSession(s)).map(s => ({ id: s.id, cwdKey: sessionGroupKey(s) })))
+        })
       }
     })
     return () => window.api.petWin.removeIntentListener(h)
-  }, [sendDraftLine, sendPersonalAgent])
+  }, [sendDraftLine, sendDispatchBot, ensureDispatchBotRecord])
 
   const handleProgramStatusChange = useCallback((sessionId: string, status: ProgramStatus | null) => {
     // 全屏 TUI 走 alternate screen，启发式的 running→idle 边沿被旁路，done 只能由协议自己点亮未读

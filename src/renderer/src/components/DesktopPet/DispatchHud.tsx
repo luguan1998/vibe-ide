@@ -1,8 +1,9 @@
-import { useEffect, useState, type KeyboardEvent, type RefObject } from 'react'
-import { AlertTriangle, Bell, Check, ChevronDown, ChevronUp, Loader2, XCircle } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { AlertTriangle, Bell, Check, Loader2, XCircle } from 'lucide-react'
 import type { PetDispatchEntry, PetDispatchState } from '@shared/types'
 import { PlainMarkdown } from '../AiTab/markdownShared'
 import { PanelDirIcon } from '../../panelIcons'
+import { PixelMascot } from '../PixelMascot'
 
 export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange, onSend, inputRef, onLayoutChange, onFocusChange }: {
   dispatch?: PetDispatchState
@@ -17,9 +18,21 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
   onFocusChange?: (disabledCwds: string[]) => void
 }) {
   const [focusOpen, setFocusOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const cwdBtnRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!open) setFocusOpen(false)
   }, [open])
+  useEffect(() => {
+    if (!focusOpen) return
+    const handler = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (menuRef.current?.contains(target) || cwdBtnRef.current?.contains(target)) return
+      setFocusOpen(false)
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [focusOpen])
   useEffect(() => { onLayoutChange?.() })
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -31,7 +44,7 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
   if (!open) return null
 
   const d = dispatch
-  const agentName = d?.agentName || 'Personal Agent'
+  const agentName = d?.agentName || '宠物'
   const allNeeds = d?.needs || []
   const allRunning = d?.running || []
   const cwds = d?.cwds || []
@@ -50,72 +63,18 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
         ? `${enabledCwds[0].name} 等 ${enabledCwds.length} 个`
         : '未选择项目'
   const hasBody = needs.length > 0 || running.length > 0 || !!d?.lastReply || !!d?.lastInput || !!d?.lastEvent
-  const composerTarget = !allEnabled && enabledCwds.length === 1 ? enabledCwds[0].name : agentName
+  const focusCwd = !allEnabled ? enabledCwds[0] ?? null : null
   const saveFocus = (next: string[]) => onFocusChange?.(next)
   const toggleFocus = (key: string) => {
     const next = new Set(disabled)
     if (next.has(key)) next.delete(key)
     else next.add(key)
+    if (cwds.length > 0 && cwds.every(c => next.has(c.key))) next.clear()
     saveFocus(Array.from(next))
   }
 
   return (
     <div className={`desktop-pet__hud desktop-pet__hud--align-${align}${below ? ' desktop-pet__hud--below' : ''}`}>
-      {cwds.length > 0 && (
-        <div className="desktop-pet__hud-filter">
-          <button
-            className="desktop-pet__hud-select"
-            onClick={() => setFocusOpen(v => !v)}
-          >
-            <PanelDirIcon className="desktop-pet__hud-select-ico" />
-            <span className="desktop-pet__hud-select-label">{focusLabel}</span>
-            <ChevronDown size={14} className={`desktop-pet__hud-select-arrow${focusOpen ? ' desktop-pet__hud-select-arrow--open' : ''}`} />
-          </button>
-          {focusOpen && (
-            <div className="desktop-pet__hud-menu">
-              <button className="desktop-pet__hud-option" onClick={() => saveFocus([])}>
-                <span className={`desktop-pet__hud-check${allEnabled ? ' desktop-pet__hud-check--on' : ''}`}>
-                  {allEnabled && <Check size={11} />}
-                </span>
-                <span className="desktop-pet__hud-option-name">全部项目</span>
-              </button>
-              <div className="desktop-pet__hud-menu-sep" />
-              {cwds.map((c, idx) => {
-                const active = !disabled.has(c.key)
-                const wait = countOf(c.key, allNeeds)
-                const run = countOf(c.key, allRunning)
-                const isLast = idx === cwds.length - 1
-                return (
-                  <div key={c.key} className="desktop-pet__hud-option-row">
-                    <button
-                      className="desktop-pet__hud-option"
-                      title={c.key}
-                      onClick={() => toggleFocus(c.key)}
-                    >
-                      <span className={`desktop-pet__hud-check${active ? ' desktop-pet__hud-check--on' : ''}`}>
-                        {active && <Check size={11} />}
-                      </span>
-                      <span className="desktop-pet__hud-option-name">{c.name}</span>
-                      {wait > 0 && <span className="desktop-pet__hud-option-count desktop-pet__hud-option-count--warn">{wait}</span>}
-                      {run > 0 && <span className="desktop-pet__hud-option-count">{run}</span>}
-                    </button>
-                    {isLast && (
-                      <button
-                        className="desktop-pet__hud-collapse"
-                        title="收起"
-                        onClick={() => setFocusOpen(false)}
-                      >
-                        <ChevronUp size={14} />
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
       {hasBody && (
       <div className="desktop-pet__hud-body">
         {needs.length > 0 && (
@@ -200,7 +159,54 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
       </div>
       )}
 
+      {cwds.length > 0 && focusOpen && (
+        <div ref={menuRef} className="desktop-pet__hud-menu desktop-pet__hud-menu--composer">
+          <button className="desktop-pet__hud-option" onClick={() => saveFocus([])}>
+            <span className={`desktop-pet__hud-check${allEnabled ? ' desktop-pet__hud-check--on' : ''}`}>
+              {allEnabled && <Check size={11} />}
+            </span>
+            <span className="desktop-pet__hud-option-name">全部项目</span>
+          </button>
+          <div className="desktop-pet__hud-menu-sep" />
+          {cwds.map(c => {
+            const active = !disabled.has(c.key)
+            const wait = countOf(c.key, allNeeds)
+            const run = countOf(c.key, allRunning)
+            return (
+              <div key={c.key} className="desktop-pet__hud-option-row">
+                <button
+                  className="desktop-pet__hud-option"
+                  title={c.key}
+                  onClick={() => toggleFocus(c.key)}
+                >
+                  <span className={`desktop-pet__hud-check${active ? ' desktop-pet__hud-check--on' : ''}`}>
+                    {active && <Check size={11} />}
+                  </span>
+                  <span className="desktop-pet__hud-option-name">{c.name}</span>
+                  {wait > 0 && <span className="desktop-pet__hud-option-count desktop-pet__hud-option-count--warn">{wait}</span>}
+                  {run > 0 && <span className="desktop-pet__hud-option-count">{run}</span>}
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
       <div className="desktop-pet__hud-composer">
+        {cwds.length > 0 && (
+          <button
+            ref={cwdBtnRef}
+            className={`desktop-pet__hud-cwd-btn${focusOpen ? ' desktop-pet__hud-cwd-btn--open' : ''}${allEnabled ? '' : ' desktop-pet__hud-cwd-btn--active'}`}
+            title={focusLabel}
+            onClick={() => setFocusOpen(v => !v)}
+          >
+            {focusCwd ? (
+              <PixelMascot seed={focusCwd.key} name={focusCwd.mascot} color={focusCwd.color} className="desktop-pet__hud-cwd-btn-ico" />
+            ) : (
+              <PanelDirIcon className="desktop-pet__hud-cwd-btn-ico" />
+            )}
+          </button>
+        )}
         <textarea
           ref={inputRef}
           className="desktop-pet__hud-input"
@@ -208,7 +214,7 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
           value={draft}
           onChange={e => onDraftChange(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder={`吩咐 ${composerTarget}…`}
+          placeholder={`吩咐 ${agentName}…`}
         />
       </div>
     </div>

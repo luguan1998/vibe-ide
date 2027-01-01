@@ -10,6 +10,7 @@ import { draftStore } from '../../draftStore'
 import { useI18n } from '../../i18n'
 import { BotAvatar } from '../../bots/BotAvatar'
 import { BOT_KIND_ICONS, BOT_KIND_LABELS } from '../../bots/kindMeta'
+import { DISPATCH_COMMANDS } from '../../bots/defaults'
 import { graphArtifactStore } from '../../bots/graphArtifactStore'
 import { requestBrowserPlaybookSummary } from '../../bots/playbookPrompt'
 import { FolderIcon } from '../FileIcons'
@@ -18,12 +19,6 @@ import AiTab, { type AiTabHandle } from '../AiTab'
 function folderName(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() || p
 }
-
-const DISPATCH_COMMANDS: { label: string; prompt: string }[] = [
-  { label: 'Summarize', prompt: 'Summarize progress across all sessions in 3 lines.' },
-  { label: 'Who is stuck', prompt: 'Which sessions are stuck or waiting on me? List them with the reason.' },
-  { label: 'Close idle', prompt: 'Close sessions that have been idle for a long time; explain each one first.' },
-]
 
 function CwdSelect({ cwd, extra, onPick }: { cwd: string; extra?: string | null; onPick: (dir: string) => void }) {
   const { t } = useI18n()

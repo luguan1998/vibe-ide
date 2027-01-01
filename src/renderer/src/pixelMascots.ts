@@ -526,3 +526,41 @@ export function randomPixelMascotName(seed: string, name?: string | null): strin
   const candidates = PIXEL_MASCOTS.filter((mascot) => mascot.name !== current.name)
   return candidates[Math.floor(Math.random() * candidates.length)].name
 }
+
+const CWD_MASCOTS_KEY = 'vibe-ide-cwd-mascots'
+const CWD_MASCOT_COLORS_KEY = 'vibe-ide-cwd-mascot-colors'
+export const CWD_MASCOTS_CHANGED_EVENT = 'vibe-ide-cwd-mascots-changed'
+
+function readCwdRecord(key: string): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return {}
+    const obj = JSON.parse(raw)
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {}
+    const out: Record<string, string> = {}
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === 'string' && v) out[k] = v
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+export function loadCwdMascots(): Record<string, string> {
+  return readCwdRecord(CWD_MASCOTS_KEY)
+}
+
+export function loadCwdMascotColors(): Record<string, string> {
+  return readCwdRecord(CWD_MASCOT_COLORS_KEY)
+}
+
+export function saveCwdMascots(mascots: Record<string, string>): void {
+  try { localStorage.setItem(CWD_MASCOTS_KEY, JSON.stringify(mascots)) } catch {}
+  window.dispatchEvent(new Event(CWD_MASCOTS_CHANGED_EVENT))
+}
+
+export function saveCwdMascotColors(colors: Record<string, string>): void {
+  try { localStorage.setItem(CWD_MASCOT_COLORS_KEY, JSON.stringify(colors)) } catch {}
+  window.dispatchEvent(new Event(CWD_MASCOTS_CHANGED_EVENT))
+}

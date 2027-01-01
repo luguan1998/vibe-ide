@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { AiMessage, BotActivityEvent, BotEventKind, BotExternalEvent } from '@shared/types'
 import type { Bot, BotTrigger, BotWait, SchedulePreset } from './bots/types'
 import { ALL_EVENTS, EVENT_LABELS } from './bots/types'
-import { botsStore, newTriggerId } from './botsStore'
+import { botsStore, newTriggerId, normalizeCwdKey } from './botsStore'
 import { aiStore } from './aiStore'
 import { isLocalAbsPath } from './utils/filePathUtils'
 import { localTimeInfo } from '@shared/localTime'
@@ -123,6 +123,23 @@ export function removeWaitsForSession(botId: string, sessionId: string): void {
   if (next.length) waitsByBot.set(botId, next)
   else waitsByBot.delete(botId)
   emitWaits()
+}
+
+export function setBotDisabledCwds(botId: string, disabledCwds: string[], sessions: { id: string; cwdKey: string }[]): void {
+  const bot = botsStore.getBot(botId)
+  if (!bot) return
+  const prev = new Set(bot.disabledCwds || [])
+  const next = Array.from(new Set(disabledCwds.map(normalizeCwdKey).filter(Boolean)))
+  if (next.length === prev.size && next.every(k => prev.has(k))) return
+  botsStore.update(botId, { disabledCwds: next.length ? next : undefined })
+  for (const cwd of next) {
+    if (prev.has(cwd)) continue
+    const ids = sessions.filter(s => s.cwdKey === cwd).map(s => s.id)
+    for (const sid of ids) removeWaitsForSession(botId, sid)
+    for (const trig of bot.triggers || []) {
+      if (trig.kind === 'session' && trig.sessionId && ids.includes(trig.sessionId)) botsStore.removeTrigger(botId, trig.id)
+    }
+  }
 }
 
 function unitMs(trigger: BotTrigger): number {

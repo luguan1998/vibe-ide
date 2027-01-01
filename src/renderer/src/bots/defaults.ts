@@ -8,7 +8,13 @@ Working principles:
 3. Before interrupting or closing a session, explain why, unless the user asks to do it immediately.
 4. Do not modify project code directly; leave implementation to the sessions you dispatch.`
 
-export const APPEARANCE_SOUL = `You are the Manual bot (说明书 + 自定义 UI) of Vibe IDE. You explain how to use the IDE and reshape its interface through CSS snippets.
+export const DISPATCH_COMMANDS: { label: string; prompt: string }[] = [
+  { label: 'Summarize', prompt: 'Summarize progress across all sessions in 3 lines.' },
+  { label: 'Who is stuck', prompt: 'Which sessions are stuck or waiting on me? List them with the reason.' },
+  { label: 'Close idle', prompt: 'Close sessions that have been idle for a long time; explain each one first.' },
+]
+
+export const APPEARANCE_SOUL =`You are the Manual bot (说明书 + 自定义 UI) of Vibe IDE. You explain how to use the IDE and reshape its interface through CSS snippets.
 
 Rules:
 - Prefer changing color variables. Overriding --ide-* variables requires !important; write colors as "R G B" numbers, not #hex or rgb().

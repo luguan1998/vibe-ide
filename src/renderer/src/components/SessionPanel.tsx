@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo, useImperativeHandle, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { type SessionTab, type DefaultSessionIcon, ICON_NONE, DEFAULT_SESSION_EMOJIS, sessionGroupKey, getDefaultSessionIcon, persistDefaultSessionIcon, emojiForDefaultIcon, isSshSession } from '../sessionRestore'
-import { PIXEL_MASCOTS, PIXEL_MASCOT_FIXED_COLORS, PIXEL_MASCOT_THEME_COLORS, mascotColorValue, pixelMascot } from '../pixelMascots'
+import { PIXEL_MASCOTS, PIXEL_MASCOT_FIXED_COLORS, PIXEL_MASCOT_THEME_COLORS, mascotColorValue, pixelMascot, loadCwdMascots, saveCwdMascots, loadCwdMascotColors, saveCwdMascotColors } from '../pixelMascots'
 import { PixelMascot } from './PixelMascot'
 import { Zap, Plus, Copy, X, Check, ChevronRight, ChevronDown, Archive, MessageSquarePlus, Loader2, Square, RotateCcw, Bot, Keyboard, Filter, Star, Clock, FolderPlus, FolderOpen, ScrollText, HelpCircle, ArrowDownToLine, GitBranch, Info, Languages, Ellipsis, Heart } from 'lucide-react'
 import { useI18n } from '../i18n'
@@ -286,48 +286,6 @@ function dirNameOf(path: string): string {
   const sep = path.includes('\\') ? '\\' : '/'
   const parts = path.split(sep).filter(Boolean)
   return parts[parts.length - 1] ?? path
-}
-
-function loadCwdMascots(): Record<string, string> {
-  try {
-    const raw = localStorage.getItem('vibe-ide-cwd-mascots')
-    if (raw) {
-      const obj = JSON.parse(raw)
-      if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
-        const next: Record<string, string> = {}
-        for (const [k, v] of Object.entries(obj)) {
-          if (typeof v === 'string') next[k] = v
-        }
-        return next
-      }
-    }
-  } catch {}
-  return {}
-}
-
-function saveCwdMascots(mascots: Record<string, string>): void {
-  try { localStorage.setItem('vibe-ide-cwd-mascots', JSON.stringify(mascots)) } catch {}
-}
-
-function loadCwdMascotColors(): Record<string, string> {
-  try {
-    const raw = localStorage.getItem('vibe-ide-cwd-mascot-colors')
-    if (raw) {
-      const obj = JSON.parse(raw)
-      if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
-        const next: Record<string, string> = {}
-        for (const [k, v] of Object.entries(obj)) {
-          if (typeof v === 'string' && v) next[k] = v
-        }
-        return next
-      }
-    }
-  } catch {}
-  return {}
-}
-
-function saveCwdMascotColors(colors: Record<string, string>): void {
-  try { localStorage.setItem('vibe-ide-cwd-mascot-colors', JSON.stringify(colors)) } catch {}
 }
 
 function loadCwdAliases(): Record<string, string> {

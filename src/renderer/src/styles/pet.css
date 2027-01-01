@@ -402,47 +402,7 @@ html.pet-window #root::after {
 .desktop-pet__hud--align-left { left: 0; transform: none; }
 .desktop-pet__hud--align-right { left: auto; right: 0; transform: none; }
 
-.desktop-pet__hud-filter {
-  flex: none;
-  position: relative;
-  padding: 8px 12px 4px;
-}
-.desktop-pet__hud-select {
-  width: 100%;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 10px;
-  border-radius: 9px;
-  background: rgb(var(--ide-bg));
-  border: 1px solid rgb(var(--ide-border));
-  color: rgb(var(--ide-text));
-  font-family: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 120ms, background 120ms;
-}
-.desktop-pet__hud-select:hover {
-  border-color: rgb(var(--ide-accent) / 0.5);
-}
-.desktop-pet__hud-select-ico { flex: none; width: 14px; height: 14px; opacity: 0.85; }
-.desktop-pet__hud-select-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.desktop-pet__hud-select-arrow {
-  flex: none;
-  color: rgb(var(--ide-text-muted));
-  transition: transform 150ms;
-}
-.desktop-pet__hud-select-arrow--open { transform: rotate(180deg); }
 .desktop-pet__hud-menu {
-  margin-top: 5px;
   max-height: 176px;
   overflow-y: auto;
   padding: 4px;
@@ -453,6 +413,10 @@ html.pet-window #root::after {
   flex-direction: column;
   gap: 1px;
 }
+.desktop-pet__hud-menu--composer {
+  flex: none;
+  margin: 6px 10px 0;
+}
 .desktop-pet__hud-option-row {
   display: flex;
   align-items: center;
@@ -461,22 +425,6 @@ html.pet-window #root::after {
 .desktop-pet__hud-option-row .desktop-pet__hud-option {
   flex: 1;
   min-width: 0;
-}
-.desktop-pet__hud-collapse {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: rgb(var(--ide-text-muted));
-  cursor: pointer;
-  transition: background 120ms, color 120ms;
-}
-.desktop-pet__hud-collapse:hover {
-  background: rgb(var(--ide-accent) / 0.12);
-  color: rgb(var(--ide-accent));
 }
 .desktop-pet__hud-option {
   display: flex;
@@ -780,7 +728,7 @@ html.pet-window #root::after {
 .desktop-pet__hud-composer {
   flex: none;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 6px;
   margin: 6px 10px 10px;
   padding: 8px 10px;
@@ -790,8 +738,32 @@ html.pet-window #root::after {
   transition: border-color 120ms;
 }
 .desktop-pet__hud-composer:focus-within { border-color: rgb(var(--ide-accent) / 0.6); }
+.desktop-pet__hud-cwd-btn {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--ide-text-muted));
+  cursor: pointer;
+  transition: background 120ms, color 120ms;
+}
+.desktop-pet__hud-cwd-btn:hover,
+.desktop-pet__hud-cwd-btn--open {
+  background: rgb(var(--ide-hover));
+  color: rgb(var(--ide-text));
+}
+.desktop-pet__hud-cwd-btn--active {
+  color: rgb(var(--ide-accent));
+  background: rgb(var(--ide-accent) / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(var(--ide-accent) / 0.5);
+}
+.desktop-pet__hud-cwd-btn-ico { width: 16px; height: 16px; }
 .desktop-pet__hud-input {
   display: block;
+  flex: 1;
   width: 100%;
   min-width: 0;
   resize: none;

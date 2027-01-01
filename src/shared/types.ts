@@ -482,6 +482,8 @@ export interface PetDispatchEntry {
 export interface PetDispatchCwd {
   key: string
   name: string
+  mascot?: string
+  color?: string
 }
 
 export interface PetDispatchState {

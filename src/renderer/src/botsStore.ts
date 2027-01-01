@@ -77,9 +77,10 @@ function normalize(list: any): Bot[] {
     )) continue
     const kind: BotKind = raw.kind
     const soul = typeof raw.soul === 'string' ? raw.soul : defaultSoul(kind)
+    const name = kind === 'dispatch' && raw.name === 'Personal Agent' ? '宠物' : raw.name
     out.push({
       id: raw.id,
-      name: raw.name,
+      name,
       kind,
       avatar: typeof raw.avatar === 'string' && isImageAvatar(raw.avatar) ? raw.avatar : defaultAvatar(kind),
       soul,
@@ -156,7 +157,10 @@ export const botsStore = {
     return bot
   },
   update(id: string, patch: Partial<Omit<Bot, 'id' | 'createdAt'>>): void {
-    emit(bots.map(b => (b.id === id ? { ...b, ...patch, id: b.id, createdAt: b.createdAt } : b)))
+    const next: Partial<Omit<Bot, 'id' | 'createdAt'>> = patch.disabledCwds === undefined
+      ? patch
+      : { ...patch, disabledCwds: patch.disabledCwds.length ? Array.from(new Set(patch.disabledCwds.map(normalizeCwdKey).filter(Boolean))) : undefined }
+    emit(bots.map(b => (b.id === id ? { ...b, ...next, id: b.id, createdAt: b.createdAt } : b)))
   },
   remove(id: string): void {
     emit(bots.filter(b => b.id !== id))
