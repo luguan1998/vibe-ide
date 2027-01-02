@@ -12,7 +12,6 @@ import { findPiSessionFile } from './pi/history'
 import { readTranscriptDigest } from './transcript-digest'
 import { readTerminalTail, writeTerminalSession } from './pty'
 import { callRenderer } from './bot-control'
-import { getBotEvents } from './bot-events'
 import { appendTrpgChronicle, applyTrpgDelta, getTrpgSnapshot, initTrpgWorld, rollTrpgDice, tickTrpgWorld } from './bot-trpg'
 import { getAlchemySnapshot, initAlchemyLab, measureAlchemy, stopAlchemyLab } from './bot-alchemy'
 import { localTimeInfo } from '../shared/localTime'
@@ -463,8 +462,6 @@ async function handleCall(botSessionId: string, botId: string, kind: BotKind, na
       }
       return text(`stopped watching ${ids.join(', ')}`)
     }
-    case 'get_events':
-      return text({ now: localTimeInfo(), events: getBotEvents(Number(args?.since) || undefined) })
     default:
       return fail(`unknown tool: ${name}`)
   }

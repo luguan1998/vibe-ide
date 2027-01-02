@@ -179,20 +179,20 @@ function formatTemplate(template: string, vars: Record<string, string | number |
 function defaultEventPrompt(kind: BotEventKind, vars: Record<string, string | number | undefined>): string {
   if (kind === 'turn_end') {
     return vars.result
-      ? `Session ${vars.session} finished its turn.\nResult:\n${vars.result}\nReport the result in 1-3 lines.`
-      : `Session ${vars.session} finished its turn. Review what happened and report the result in 1-3 lines.`
+      ? `Session ${vars.session} finished its turn.\nResult:\n${vars.result}`
+      : `Session ${vars.session} finished its turn.`
   }
   if (kind === 'permission_waiting') {
     return vars.command
-      ? `Session ${vars.session} is waiting for permission to use ${vars.tool}: ${vars.command}. Tell the user what is needed.`
-      : `Session ${vars.session} is waiting for permission to use ${vars.tool}. Tell the user what is needed.`
+      ? `Session ${vars.session} is waiting for permission to use ${vars.tool}: ${vars.command}.`
+      : `Session ${vars.session} is waiting for permission to use ${vars.tool}.`
   }
   if (kind === 'ask_user') {
     return vars.question
-      ? `Session ${vars.session} is waiting for the user answer: ${vars.question}. Summarize the question for the user.`
-      : `Session ${vars.session} is waiting for the user answer. Summarize the question for the user.`
+      ? `Session ${vars.session} is waiting for the user answer: ${vars.question}.`
+      : `Session ${vars.session} is waiting for the user answer.`
   }
-  return `Session ${vars.session} exited with code ${vars.code}. Report the outcome.`
+  return `Session ${vars.session} exited with code ${vars.code}.`
 }
 
 function eventVars(ev: BotActivityEvent, sessionName: string): Record<string, string | number | undefined> {

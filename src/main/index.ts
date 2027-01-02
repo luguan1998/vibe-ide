@@ -15,7 +15,6 @@ import { registerTreeHandlers } from './ai-tree'
 import { registerWorktreeHandlers } from './ai-worktree'
 import { registerHistoryHandlers } from './ai-history'
 import { registerBotControl } from './bot-control'
-import { registerBotEvents } from './bot-events'
 import { registerBotMailbox, stopBotMailbox } from './bot-mailbox'
 import { writeBotConfig, removeBotConfig, registerBotReplyHandler } from './bot-tools'
 import { ensureBotMemoryFile, getBotHistoryRecordFile, listBotHistoryDays, getBotHistoryDay, searchBotMemory, pruneBotHistory } from './bot-memory'
@@ -265,7 +264,6 @@ app.whenReady().then(() => {
   setBotConfigProvider({ write: writeBotConfig, remove: removeBotConfig })
   registerAiHandlers()
   registerBotControl()
-  registerBotEvents()
   registerBotMailbox()
   registerBotReplyHandler()
   registerPlanExecuteHandlers()

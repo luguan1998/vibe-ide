@@ -614,7 +614,6 @@ const api = {
     controlReply: (reply: import('../shared/types').BotControlReply) => {
       ipcRenderer.send(IPC_CHANNELS.BOT_CONTROL_REPLY, reply)
     },
-    listEvents: (since?: number) => ipcRenderer.invoke(IPC_CHANNELS.BOT_EVENTS, since) as Promise<import('../shared/types').BotActivityEvent[]>,
     onEvent: (callback: (event: import('../shared/types').BotActivityEvent) => void) => {
       const handler = (_event: any, ev: any) => callback(ev)
       ipcRenderer.on(IPC_CHANNELS.BOT_EVENT, handler)

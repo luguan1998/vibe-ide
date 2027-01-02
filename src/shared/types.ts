@@ -223,7 +223,6 @@ export const IPC_CHANNELS = {
 
   BOT_CONTROL: 'bot:control',             // push: main → renderer control request
   BOT_CONTROL_REPLY: 'bot:controlReply',  // push: renderer → main control result
-  BOT_EVENTS: 'bot:events',               // invoke: buffered session activity events
   BOT_EVENT: 'bot:event',                 // push: live session activity event
   BOT_EXTERNAL_EVENT: 'bot:externalEvent', // push: local webhook event
   BOT_MAILBOX_INFO: 'bot:mailboxInfo',     // invoke: webhook endpoint info

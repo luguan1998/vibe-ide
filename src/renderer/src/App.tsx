@@ -241,7 +241,6 @@ declare global {
         onControl: (callback: (req: import('@shared/types').BotControlRequest) => void) => any
         removeControlListener: (handler?: any) => void
         controlReply: (reply: import('@shared/types').BotControlReply) => void
-        listEvents: (since?: number) => Promise<import('@shared/types').BotActivityEvent[]>
         onEvent: (callback: (event: import('@shared/types').BotActivityEvent) => void) => any
         removeEventListener: (handler?: any) => void
         mailboxInfo: () => Promise<import('@shared/types').BotMailboxInfo | null>
