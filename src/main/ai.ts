@@ -164,17 +164,25 @@ export function parseUserTurns(lines: string[]): UserTurn[] {
 // 回合末（AI_LIST_USER_TURNS）与历史加载都走这里，一次回合里
 // 同一份 3MB 级转录原本会被整读多次，现在只有文件真变了才重读一次。
 const turnsCache = new Map<string, { size: number; mtimeMs: number; turns: UserTurn[] }>()
+// 同一文件并发查询合并：缓存要等读+解析结束才落，期间涌入的调用若各自整读会叠出几百份 6MB 字符串
+const turnsInflight = new Map<string, Promise<UserTurn[]>>()
 
-export async function readUserTurnsCached(jsonlPath: string): Promise<UserTurn[]> {
-  const st = await stat(jsonlPath).catch(() => null)
-  if (!st) return []
-  const hit = turnsCache.get(jsonlPath)
-  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.turns
-  const content = await readFile(jsonlPath, 'utf-8').catch(() => null)
-  if (content === null) return hit?.turns ?? []
-  const turns = parseUserTurns(content.split('\n').filter(Boolean))
-  turnsCache.set(jsonlPath, { size: st.size, mtimeMs: st.mtimeMs, turns })
-  return turns
+export function readUserTurnsCached(jsonlPath: string): Promise<UserTurn[]> {
+  const pending = turnsInflight.get(jsonlPath)
+  if (pending) return pending
+  const task = (async () => {
+    const st = await stat(jsonlPath).catch(() => null)
+    if (!st) return []
+    const hit = turnsCache.get(jsonlPath)
+    if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.turns
+    const content = await readFile(jsonlPath, 'utf-8').catch(() => null)
+    if (content === null) return hit?.turns ?? []
+    const turns = parseUserTurns(content.split('\n').filter(Boolean))
+    turnsCache.set(jsonlPath, { size: st.size, mtimeMs: st.mtimeMs, turns })
+    return turns
+  })().finally(() => turnsInflight.delete(jsonlPath))
+  turnsInflight.set(jsonlPath, task)
+  return task
 }
 
 export const aiSessions = new Map<string, ManagedAiSession>()
@@ -648,8 +656,9 @@ function calcContextPercent(usage: any, contextWindow?: number): number | undefi
 function handleNdjsonMessage(sessionId: string, msg: any, cwd: string): void {
   switch (msg.type) {
     case 'system': {
-      if (msg.subtype === 'status') break
-      if (msg.subtype === 'control_request_progress') break
+      // 只有 init 是会话就绪事件；thinking_tokens（每个思考 delta 一条）/hook_*/stop_hook_summary
+      // 等高频事件误当 init 发 AI_READY，会让渲染层每个 token 调 listUserTurns 整读转录 → 主进程 OOM
+      if (msg.subtype !== 'init') break
       const s = aiSessions.get(sessionId)
       if (s) {
         s.ready = true
