@@ -1293,15 +1293,19 @@ export interface PiModelConfigPayload {
   thinkingLevel?: string
 }
 
+export interface AiLiveState {
+  streaming: boolean
+  streamBuffer: string
+  thinkingBuffer: string
+  thinkingStartedAt: number | null
+  fast: boolean
+}
+
 export interface AiSessionState {
   backend: AiBackend
   ready: boolean
   busy: boolean
   messages: AiMessage[]
-  streaming: boolean
-  streamBuffer: string
-  thinkingBuffer: string
-  thinkingStartedAt: number | null
   pendingPermission: AiPermissionRequest | null
   slashCommands: AiSlashCommand[]
   model: string

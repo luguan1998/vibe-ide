@@ -1014,6 +1014,7 @@ body.panel-dragging { user-select: none; cursor: col-resize; }
 @media (prefers-reduced-motion: reduce) {
   .md-block-enter, .ai-tab__think-seg { animation: none; }
 }
+.ai-tab__markdown--fast .md-block-enter { animation: none; }
 
 @keyframes ai-cursor-blink {
   50% { opacity: 0; }

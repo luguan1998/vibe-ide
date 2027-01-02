@@ -63,7 +63,7 @@ export const ChatMarkdown = React.memo(function ChatMarkdown({ text, className =
 
 // 流式渲染：切点落在最后一个「整行 ``` 起点」处，之后按 raw 展示，防止每个 token
 // 导致 CodeBlock remount + 重新 colorize（闪烁）。切点前的内容照常走块级 markdown。
-function splitStreamSegments(clean: string): { blocks: string[]; rawPart: string } {
+function splitStreamSegments(clean: string, fast: boolean): { blocks: string[]; rawPart: string } {
   const fenceRe = /```/g
   let count = 0
   let lastFenceIdx = -1
@@ -82,7 +82,7 @@ function splitStreamSegments(clean: string): { blocks: string[]; rawPart: string
   const isCodeOpen = count % 2 !== 0
   const cut = isCodeOpen ? lastFenceIdx : clean.length
   const safePart = clean.slice(0, cut)
-  const rawPart = clean.slice(cut)
+  let rawPart = clean.slice(cut)
 
   const blocks: string[] = []
   let cur = ''
@@ -98,6 +98,17 @@ function splitStreamSegments(clean: string): { blocks: string[]; rawPart: string
     }
   }
   if (cur.trim()) blocks.push(cur)
+  // 高速流式（400 tok/s）：尾部未定稿块尚未被空行收尾，每 flush 重新解析纯属浪费，直接按原文展示；
+  // 空行收尾/代码围栏闭合后才进 markdown 解析并进缓存。人工眼在 400 tok/s 下看不出原样与渲染的差别。
+  if (fast && !isCodeOpen && blocks.length > 0 && !/\n\s*\n\s*$/.test(clean)) {
+    const last = blocks[blocks.length - 1]
+    const fences = (last.match(/^\s*```/gm) || []).length
+    if (fences === 0) {
+      blocks.pop()
+      const tail = last.replace(/\n$/, '')
+      rawPart = rawPart ? `${tail}\n${rawPart}` : tail
+    }
+  }
   return { blocks: blocks.map((b) => b.replace(/\n$/, '')), rawPart }
 }
 
@@ -106,15 +117,17 @@ function splitStreamSegments(clean: string): { blocks: string[]; rawPart: string
 // 切点吸附到词边界（前瞻 ≤12 字符，CJK 无空格则按字切）压掉半词闪烁。
 // 揭示只作用于流式期；提交时 result 清 buffer，整条消息已由 ChatMarkdown 全量接管，
 // 稳态滞后 = 输入速率×τ ≈ 20 字，交接处的 pop 不可感知。
-function useTypewriterReveal(target: string): string {
+// fast（高速模型）下直接落字：揭示追不上 400 tok/s，只会每帧多跑一次整树渲染。
+function useTypewriterReveal(target: string, enabled: boolean): string {
   const [, setTick] = useState(0)
   const stRef = useRef({ target: '', shown: 0, raf: 0, last: 0 })
   const st = stRef.current
   st.target = target
-  if (st.shown > target.length) st.shown = target.length
+  if (!enabled) st.shown = target.length
+  else if (st.shown > target.length) st.shown = target.length
   useEffect(() => {
     const s = stRef.current
-    if (s.raf || s.shown >= s.target.length) return
+    if (!enabled || s.raf || s.shown >= s.target.length) return
     s.last = performance.now()
     const tick = (now: number) => {
       const dt = Math.min(now - s.last, 250)
@@ -139,25 +152,25 @@ function useTypewriterReveal(target: string): string {
     s.raf = requestAnimationFrame(tick)
     return () => { cancelAnimationFrame(s.raf); s.raf = 0 }
   })
-  return target.slice(0, st.shown)
+  return enabled ? target.slice(0, st.shown) : target
 }
 
 // 块级增量渲染（参照 cc GUI IncrementalMarkdownParser 思路，无依赖轻量版）：
 // 前缀块文本不变 → 复用缓存的 ReactNode（ReactMarkdown 不再执行，DOM 冻结）；
 // 只有尾部活跃块 + 未闭合围栏 raw 每次 flush 重渲染。
-export function StreamingMarkdown({ text, className = '', workspacePath, onOpenFile }: {
-  text: string; className?: string
+export function StreamingMarkdown({ text, fast = false, className = '', workspacePath, onOpenFile }: {
+  text: string; fast?: boolean; className?: string
   workspacePath: string | null
   onOpenFile?: (fullPath: string, lineNumber?: number) => void
 }) {
   const codeOverrides = useStableCodeOverrides()
   const components = useMemo(() => ({ ...codeOverrides, del: DelPassthrough }), [codeOverrides])
   const cacheRef = useRef<{ text: string[]; nodes: ReactNode[] }>({ text: [], nodes: [] })
-  const revealed = useTypewriterReveal(text)
+  const revealed = useTypewriterReveal(text, !fast)
 
   const rendered = useMemo(() => {
     const clean = cleanMessageContent(revealed)
-    const { blocks, rawPart } = splitStreamSegments(clean)
+    const { blocks, rawPart } = splitStreamSegments(clean, fast)
 
     const cache = cacheRef.current
     const maxPrefix = Math.min(cache.text.length, blocks.length)
@@ -178,12 +191,12 @@ export function StreamingMarkdown({ text, className = '', workspacePath, onOpenF
     if (rawPart) nodes.push(<pre key="raw" className="ai-tab__markdown-raw whitespace-pre-wrap text-ide-text">{rawPart}</pre>)
     cacheRef.current = { text: [...blocks], nodes: [...nodes] }
     return nodes
-  }, [revealed, components])
+  }, [revealed, components, fast])
 
   const { onFilePathClick, pickerNode } = useFilePathClick(workspacePath, onOpenFile)
 
   return (
-    <div className={`ai-tab__markdown ai-tab__markdown--streaming md-preview ${className}`} onClick={onFilePathClick}>
+    <div className={`ai-tab__markdown ai-tab__markdown--streaming md-preview${fast ? ' ai-tab__markdown--fast' : ''} ${className}`} onClick={onFilePathClick}>
       {rendered}
       {pickerNode}
     </div>

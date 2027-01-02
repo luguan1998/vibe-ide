@@ -888,6 +888,7 @@ const ZH_MAP: Record<string, string> = {
   'Summarize a finished browser task into a reusable playbook; next time the same site is opened the bot starts instantly.': '完成浏览器任务后点「总结本次操作」，让 Bot 把可复用的攻略沉淀到这里；下次打开同一站点会自动提示它。',
   'No matching playbooks': '没有匹配的攻略',
   '{n} steps': '{n} 步',
+  'Show earlier steps': '展开更早步骤',
   'Task name': '任务名',
   'e.g. Submit an expense report': '例如：提交报销单',
   'Site or URL pattern': '站点 / URL 模式',

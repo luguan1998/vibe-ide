@@ -15,7 +15,7 @@ import { resolveAbsPath } from '../../utils/filePathUtils'
 import { ChatMarkdown } from './markdown'
 import { UserMessageContent } from './userContent'
 import { CONTENT_MAX_W, PANEL_MAX_W, MSG_GAP } from './layout'
-import { useAiSession } from '../../aiStore'
+import { useAiLive, useAiLiveThinkingActive } from '../../aiStore'
 import { isRealUserInput, mapRealUserTurns, type RevertTurnRef } from './revertTurns'
 import { ClaudeLogoIcon } from '../ClaudeLogoIcon'
 import { PiLogoIcon } from '../PiLogoIcon'
@@ -981,17 +981,27 @@ const AiMessageBubble = React.memo(function AiMessageBubble({ message, workspace
   return <>{inner}</>
 })
 
+function LiveThinking({ sessionId }: { sessionId: string | null }) {
+  const live = useAiLive(sessionId)
+  if (!live.thinkingBuffer) return null
+  return (
+    <div className={`ai-tab__busy w-full ${CONTENT_MAX_W} mx-auto ${MSG_GAP}`}>
+      <ThinkingBlock text={live.thinkingBuffer} openByDefault autoScroll smoothStream={!live.fast} />
+    </div>
+  )
+}
+
 function LiveProcessPane({ children, isActive, sessionId, hasChildren }: {
   children: React.ReactNode
   isActive: boolean
   sessionId: string | null
   hasChildren: boolean
 }) {
-  const live = useAiSession(sessionId)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(true)
-  const hasLiveContent = isActive && !!live.thinkingBuffer
+  const liveThinkingActive = useAiLiveThinkingActive(sessionId)
+  const hasLiveContent = isActive && liveThinkingActive
   const [edges, setEdges] = useState({ top: false, bottom: false })
 
   const updateEdges = useCallback(() => {
@@ -1041,17 +1051,15 @@ function LiveProcessPane({ children, isActive, sessionId, hasChildren }: {
         <div ref={scrollRef} className="ai-tab__hide-scrollbar max-h-[min(50vh,26rem)] overflow-y-auto overscroll-contain">
           <div ref={contentRef} className={MSG_GAP}>
             {children}
-            {hasLiveContent && (
-              <div className={`ai-tab__busy w-full ${CONTENT_MAX_W} mx-auto ${MSG_GAP}`}>
-                <ThinkingBlock text={live.thinkingBuffer} openByDefault autoScroll smoothStream />
-              </div>
-            )}
+            {hasLiveContent && <LiveThinking sessionId={sessionId} />}
           </div>
         </div>
       </div>
     </div>
   )
 }
+
+const LIVE_PROCESS_WINDOW = 16
 
 // 回合视图：busy 时过程内容按时间顺序全部展开（think 块停笔 2s 后各自收起）；
 // 回合结束后过程内容整体收进用户气泡下的 cooked 摘要行，点击可展开。
@@ -1076,6 +1084,7 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
   graphSessionId?: string | null
   liveSessionId?: string | null
 }) {
+  const { t: tr } = useI18n()
   // busy 不等于回合进行中（等权限批准时 aiStore.onPermission 会把 busy 置回 false），两者合一才是"回合未完"
   const turnOngoing = busy || pendingPermission
   const userMessages = messages.filter((m, i) => isRealUserInput(messages, i))
@@ -1136,6 +1145,8 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
   }
 
   const [expandedTurns, setExpandedTurns] = useState<Set<number>>(() => new Set())
+  const [showAllLive, setShowAllLive] = useState(false)
+  useEffect(() => { setShowAllLive(false) }, [turnStats.length])
   const toggleTurn = useCallback((t: number) => {
     setExpandedTurns(prev => {
       const next = new Set(prev)
@@ -1404,6 +1415,8 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
   }
   const liveProcess = liveItems.slice(0, liveAnswerStart)
   const liveAnswers = liveItems.slice(liveAnswerStart)
+  const liveProcessHidden = !showAllLive && liveProcess.length > LIVE_PROCESS_WINDOW ? liveProcess.length - LIVE_PROCESS_WINDOW : 0
+  const liveProcessShown = liveProcessHidden > 0 ? liveProcess.slice(-LIVE_PROCESS_WINDOW) : liveProcess
 
   return (
     <>
@@ -1415,7 +1428,16 @@ export const MessageList = React.memo(function MessageList({ messages, userTurns
           sessionId={liveSessionId ?? null}
           hasChildren={liveProcess.length > 0}
         >
-          {liveProcess.map(renderGroup)}
+          {liveProcessHidden > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAllLive(true)}
+              className="px-1.5 py-0.5 rounded text-[11px] font-mono text-ide-text-muted hover:text-ide-text hover:bg-ide-hover transition-colors"
+            >
+              ⋯ {tr('Show earlier steps')} ({liveProcessHidden})
+            </button>
+          )}
+          {liveProcessShown.map(renderGroup)}
         </LiveProcessPane>
       )}
       {liveAnswers.map(renderGroup)}

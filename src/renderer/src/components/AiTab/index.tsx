@@ -4,7 +4,7 @@ import React, { useState, useCallback, useMemo, useRef, useEffect, useLayoutEffe
 import type { AiSessionState, AiPermissionMode, AiGraphNode, BotKind } from '@shared/types'
 import { useI18n } from '../../i18n'
 import { loadFilterRules } from '../../utils/fileFilter'
-import { aiStore, useAiSession, EMPTY_SESSION, enrichSlashCommands, SLASH_COMMAND_DESCRIPTIONS, readAiCliConfig, takePendingSend } from '../../aiStore'
+import { aiStore, aiLive, useAiSession, useAiLive, useAiStreaming, EMPTY_SESSION, enrichSlashCommands, SLASH_COMMAND_DESCRIPTIONS, readAiCliConfig, takePendingSend } from '../../aiStore'
 import { isDefaultSessionName } from '../../sessionRestore'
 import { draftStore, useAiDraft, EMPTY_DRAFT, type DraftAttachment } from '../../draftStore'
 import { BOT_EXAMPLE_PROMPTS, EXAMPLE_PROMPTS } from '../examplePrompts'
@@ -94,6 +94,23 @@ export interface AiTabHandle {
   revealTurnIndex: (turnIdx: number) => void
 }
 const EDGE_HOVER_PX = 48
+
+function LiveStreamArea({ sessionId, isActive, workspacePath, onOpenFile }: {
+  sessionId: string | null
+  isActive: boolean
+  workspacePath: string | null
+  onOpenFile?: (fullPath: string, lineNumber?: number, mode?: 'diff' | 'edit') => void
+}) {
+  const live = useAiLive(sessionId)
+  if (!isActive || !live.streamBuffer) return null
+  return (
+    <div className={`ai-tab__busy w-full ${CONTENT_MAX_W} mx-auto ${MSG_GAP}`}>
+      <div>
+        <StreamingMarkdown text={live.streamBuffer} fast={live.fast} workspacePath={workspacePath} onOpenFile={onOpenFile} />
+      </div>
+    </div>
+  )
+}
 const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSessionId, workspacePath, sessionName, isActive, autoApprove, permissionMode, variant = 'session', bot, botHeader, botAvatar, cwdSelector, quickPrompts, botPromptActions, onPermissionModeChange, backend, onViewAi, onRenameSession, onOpenFile, onRestoreSession, onForkSession, onGraphForkSend, onGraphSendToBranch, onGraphOpenBranch, onGraphForkWorktree, graphOpen, onGraphOpenChange, graphDockedRight, onAgentStatusChange, resumeSessionId, brushActive, initialWorktreeEnabled, worktreePath, worktreeBranch, worktreeOriginalPath, branchRevision, onWorktreeChange, worktreeNav, onWorktreeNavChange }, ref) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -102,6 +119,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
 
   // AI session state — shared singleton store (进程级单例,消除 N 倍冗余)
   const state = useAiSession(activeSessionId)
+  const liveStreaming = useAiStreaming(activeSessionId)
 
   // Stop button two-stage: 点过一次软中断后 5s 内仍 busy 才升级强杀，未点击不自动武装
   const [interruptTried, setInterruptTried] = useState(false)
@@ -871,7 +889,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     onScroll()
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => el.removeEventListener('scroll', onScroll)
-  }, [scrollEl, state.messages.length, state.streaming])
+  }, [scrollEl, state.messages.length, liveStreaming])
 
   // 轮次导航已外移到 session hover 弹窗,本组件只保留滚到某轮的能力
   // 右侧轮次导航：hover 时展开成卡片，平时只留线条。滚动高亮状态下沉在 TurnRail 内
@@ -932,7 +950,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     ro.observe(content)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [scrollEl, state.messages.length, state.streaming])
+  }, [scrollEl, state.messages.length, liveStreaming])
 
   // ── 内容列宽度:左右留白按面板宽等比(默认 10%),留白由输入区两侧 hover 拖拽微调,存在 localStorage;
   //    面板窄时等比留白让位给内容列(保底 CONTENT_MIN_W),只留 SIDE_GAP_MIN_PX 的微小空隙 ──
@@ -1215,13 +1233,10 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     updateSession(sessionId, (s) => ({
       ...s,
       pendingPermission: null,
-      streaming: false,
-      streamBuffer: '',
-      thinkingBuffer: '',
-      thinkingStartedAt: null,
       busy: true,
       ready: false,
     }))
+    aiLive.clear(sessionId)
     onPermissionModeChange('bypassPermissions')
     const model = modelOverride || modelRef.current
     await window.api.ai.clearAndExecutePlan(sessionId, planFilePath, model)
@@ -1233,13 +1248,10 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
     updateSession(sessionId, (s) => ({
       ...s,
       pendingPermission: null,
-      streaming: false,
-      streamBuffer: '',
-      thinkingBuffer: '',
-      thinkingStartedAt: null,
       busy: true,
       ready: false,
     }))
+    aiLive.clear(sessionId)
     onPermissionModeChange('bypassPermissions')
     const model = modelOverride || modelRef.current
     await window.api.ai.clearAndExecutePlan(sessionId, '', model, true)
@@ -1261,9 +1273,9 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
       ...s,
       messages: truncatedMessages,
       busy: false,
-      streaming: false, streamBuffer: '', thinkingBuffer: '', thinkingStartedAt: null,
       pendingPermission: null,
     }))
+    aiLive.clear(activeSessionId)
 
     const result = await window.api.ai.revert({
       sessionId: activeSessionId,
@@ -1309,7 +1321,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
   // 分支/恢复会话的首屏：历史还没读回来时别渲染空态（大图标+居中输入），
   // 否则新开的分支会话会先闪一帧空页面再跳到对话
   const awaitingHistory = variant !== 'bot' && !state.ready && !!resumeSessionId && state.messages.length === 0
-  const showEmptyCenter = state.messages.length === 0 && !state.streaming
+  const showEmptyCenter = state.messages.length === 0 && !liveStreaming
   const emptyExamplePrompts = variant === 'bot' ? BOT_EXAMPLE_PROMPTS : EXAMPLE_PROMPTS
   const botPromptItems = variant === 'bot' ? [...emptyExamplePrompts, ...(quickPrompts || [])] : []
   const pickExamplePrompt = (item: (typeof emptyExamplePrompts)[number]) => {
@@ -1999,6 +2011,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
                       browserUse,
                       lazy: true,
                     })
+                    aiLive.clear(activeSessionId)
                     updateSession(activeSessionId, () => ({
                       ...EMPTY_SESSION,
                       messages: history.messages,
@@ -2201,13 +2214,7 @@ const AiTab = forwardRef<AiTabHandle, AiTabProps>(function AiTab({ activeSession
         {/* Live 区 — 正在生成的正文；提交后由 MessageList 原位接管，不做淡出交接 */}
         {/* isActive=false 的 AiTab 挂在 DOM 里但 display:none：不挂载 live 区，后台会话每次 flush 不再
             产生 markdown/thinking 渲染、动画与滚动量测（store 仍是唯一真相源，切回即补全 live 视图） */}
-        {isActive && state.streamBuffer && (
-          <div className={`ai-tab__busy w-full ${CONTENT_MAX_W} mx-auto ${MSG_GAP}`}>
-            <div>
-              <StreamingMarkdown text={state.streamBuffer} workspacePath={workspacePath} onOpenFile={onOpenFile} />
-            </div>
-          </div>
-        )}
+        <LiveStreamArea sessionId={activeSessionId} isActive={isActive} workspacePath={workspacePath} onOpenFile={onOpenFile} />
         {/* Busy status — 跟随流式输出末尾，不贴输入框；回合结束后由用户气泡下的 cooked 摘要行接管 */}
         {state.busy && isActive && busyStartAt != null && (
           <div className={`w-full ${CONTENT_MAX_W} mx-auto`}>

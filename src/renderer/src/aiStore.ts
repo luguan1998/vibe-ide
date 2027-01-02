@@ -1,5 +1,5 @@
 import { useSyncExternalStore, useCallback } from 'react'
-import type { AiBackend, AiMessage, AiSessionState, AiSlashCommand, AiPermissionMode, AiPermissionRequest, UserTurn, AiBotCreateOptions } from '@shared/types'
+import type { AiBackend, AiLiveState, AiMessage, AiSessionState, AiSlashCommand, AiPermissionMode, AiPermissionRequest, UserTurn, AiBotCreateOptions } from '@shared/types'
 import { botsStore } from './botsStore'
 import { isDefaultSessionName } from './sessionRestore'
 
@@ -17,11 +17,15 @@ function autoSessionName(current: string, firstLine: string): string {
 export const EMPTY_SESSION: AiSessionState = {
   backend: 'claude',
   ready: false, busy: false, messages: [],
-  streaming: false, streamBuffer: '', thinkingBuffer: '', thinkingStartedAt: null, pendingPermission: null,
+  pendingPermission: null,
   slashCommands: [], model: '', contextPercent: null, name: '',
   userTurns: [],
   cwd: '', worktreePath: undefined, worktreeBranch: undefined, pipedPrompt: '',
   runningTools: {},
+}
+
+export const EMPTY_LIVE: AiLiveState = {
+  streaming: false, streamBuffer: '', thinkingBuffer: '', thinkingStartedAt: null, fast: false,
 }
 
 export const SLASH_COMMAND_DESCRIPTIONS: Record<string, { description: string; argumentHint?: string }> = {
@@ -164,6 +168,51 @@ let sessionStates: Record<string, AiSessionState> = {}
 const listeners = new Set<() => void>()
 const createdSessions = new Set<string>()
 
+// 流式中间态（高频、瞬态）与已提交会话状态分离：token flush 只改 liveStates 并通知 live 订阅者，
+// 不触碰 sessionStates / MessageList，避免每个 flush 复制 messages 整数组与全树重渲染。
+let liveStates: Record<string, AiLiveState> = {}
+const liveListeners = new Set<() => void>()
+const lastBufAt = new Map<string, number>()
+const FAST_ENTER_RATE = 250
+const FAST_EXIT_RATE = 80
+
+function emitLive() {
+  for (const l of liveListeners) l()
+}
+
+function setLiveState(sid: string, next: AiLiveState) {
+  liveStates = { ...liveStates, [sid]: next }
+  emitLive()
+}
+
+function resetLive(sid: string) {
+  lastBufAt.delete(sid)
+  if (!(sid in liveStates)) return
+  const next = { ...liveStates }
+  delete next[sid]
+  liveStates = next
+  emitLive()
+}
+
+function sameLive(a: AiLiveState, b: AiLiveState): boolean {
+  return a.streaming === b.streaming && a.streamBuffer === b.streamBuffer
+    && a.thinkingBuffer === b.thinkingBuffer && a.thinkingStartedAt === b.thinkingStartedAt && a.fast === b.fast
+}
+
+export const aiLive = {
+  subscribe(cb: () => void) {
+    liveListeners.add(cb)
+    return () => { liveListeners.delete(cb) }
+  },
+  getSnapshot(sid: string | null): AiLiveState {
+    if (!sid) return EMPTY_LIVE
+    return liveStates[sid] || EMPTY_LIVE
+  },
+  clear(sid: string) {
+    resetLive(sid)
+  },
+}
+
 // 网状视图投递：切到（或新建）分支会话后，由该会话的 AiTab 在 ready 时把文本发出去
 const pendingSends = new Map<string, string>()
 
@@ -246,6 +295,7 @@ export const aiStore = {
     createdSessions.delete(sid)
     pendingTokens.delete(sid)
     lastBgFlush.delete(sid)
+    resetLive(sid)
     setStates(prev => {
       if (!(sid in prev)) return prev
       const next = { ...prev }
@@ -300,6 +350,9 @@ export const aiStore = {
     createdSessions.clear()
     pendingTokens.clear()
     lastBgFlush.clear()
+    liveStates = {}
+    lastBufAt.clear()
+    emitLive()
     if (throttleTimer) { clearTimeout(throttleTimer); throttleTimer = null }
     setStates(() => ({}))
   },
@@ -613,12 +666,9 @@ export const aiStore = {
     aiStore.updateSession(sessionId, s => ({
       ...s,
       pendingPermission: null,
-      streaming: false,
-      streamBuffer: '',
-      thinkingBuffer: '',
-      thinkingStartedAt: null,
       busy: true,
     }))
+    resetLive(sessionId)
     window.api.ai.respondPermission(sessionId, requestId, true, tool, { ...toolInput, answers })
   },
   async forceStop(sid: string) {
@@ -627,12 +677,9 @@ export const aiStore = {
     aiStore.updateSession(sid, (s) => ({
       ...s,
       busy: false,
-      streaming: false,
-      streamBuffer: '',
-      thinkingBuffer: '',
-      thinkingStartedAt: null,
       runningTools: {},
     }))
+    resetLive(sid)
     // pause 强杀后 CLI --resume 会 fork 出新报文（无 result 事件），
     // 重拉真实轮次，否则回退节点停留在旧报文上。pi 无 JSONL 轮次域，跳过。
     if ((sessionStates[sid]?.backend ?? 'claude') === 'claude') aiStore.refreshUserTurns(sid)
@@ -642,13 +689,20 @@ export const aiStore = {
 // ── Token flush (RAF coalescing + 200ms throttle; inactive sessions throttled to BG_FLUSH_MS) ──
 
 function applyBuf(sid: string, buf: { text: string; thinking: string }) {
-  aiStore.updateSession(sid, (s) => ({
-    ...s,
-    streamBuffer: buf.text ? s.streamBuffer + buf.text : s.streamBuffer,
-    thinkingBuffer: buf.thinking ? s.thinkingBuffer + buf.thinking : s.thinkingBuffer,
-    thinkingStartedAt: buf.thinking && !s.thinkingBuffer ? Date.now() : s.thinkingStartedAt,
+  const prev = liveStates[sid] || EMPTY_LIVE
+  const now = Date.now()
+  const delta = buf.text.length + buf.thinking.length
+  const lastAt = lastBufAt.get(sid)
+  lastBufAt.set(sid, now)
+  const rate = delta * 1000 / Math.max(THROTTLE_MS, now - (lastAt ?? now - THROTTLE_MS))
+  const fast = rate >= FAST_ENTER_RATE ? true : rate <= FAST_EXIT_RATE ? false : prev.fast
+  setLiveState(sid, {
     streaming: true,
-  }))
+    streamBuffer: buf.text ? prev.streamBuffer + buf.text : prev.streamBuffer,
+    thinkingBuffer: buf.thinking ? prev.thinkingBuffer + buf.thinking : prev.thinkingBuffer,
+    thinkingStartedAt: buf.thinking && !prev.thinkingBuffer ? now : prev.thinkingStartedAt,
+    fast,
+  })
 }
 
 function flushSidNow(sid: string) {
@@ -684,22 +738,25 @@ function initListeners() {
   // ── onMessage ──
   window.api.ai.onMessage((msg: any) => {
     if (!msg.sessionId) return
+    const sid = msg.sessionId
     // 子代理（Task/Agent）收尾也发 result（带 parentToolUseId）：只结束子代理，主回合仍在跑
     const isMainResult = msg.type === 'result' && !msg.parentToolUseId
-    aiStore.updateSession(msg.sessionId, (s) => {
-      const isAssistant = msg.type === 'assistant' && msg.role === 'assistant'
-
-      // Consume any pending RAF tokens that haven't been flushed to state yet.
-      const pending = pendingTokens.get(msg.sessionId)
-      let s0 = s
-      if (pending) {
-        pendingTokens.delete(msg.sessionId)
-        s0 = {
-          ...s,
-          streamBuffer: pending.text ? s.streamBuffer + pending.text : s.streamBuffer,
-          thinkingBuffer: pending.thinking ? s.thinkingBuffer + pending.thinking : s.thinkingBuffer,
+    const pending = pendingTokens.get(sid)
+    if (pending) pendingTokens.delete(sid)
+    const storedLive = liveStates[sid] || EMPTY_LIVE
+    const live = pending
+      ? {
+          ...storedLive,
+          streamBuffer: pending.text ? storedLive.streamBuffer + pending.text : storedLive.streamBuffer,
+          thinkingBuffer: pending.thinking ? storedLive.thinkingBuffer + pending.thinking : storedLive.thinkingBuffer,
+          thinkingStartedAt: pending.thinking && !storedLive.thinkingBuffer ? Date.now() : storedLive.thinkingStartedAt,
         }
-      }
+      : storedLive
+    let clearText = false
+    let clearThinking = false
+    aiStore.updateSession(sid, (s) => {
+      const isAssistant = msg.type === 'assistant' && msg.role === 'assistant'
+      const s0 = s
 
       const lastMsg = s0.messages[s0.messages.length - 1]
       const isSameMessageId = isAssistant
@@ -710,8 +767,8 @@ function initListeners() {
 
       // msg.thinking/content 经 cleanText().trim()，而 stream 累积的 buffer 是原始 token（末尾可能残留 \n）。
       // 比较是否被覆盖时按 trim 口径，否则末尾空白会让 includes 失败 → 虚假 extra → 多渲染一条重复 thinking。
-      const coveredByMergedThinking = isSameMessageId && !!lastMsg?.thinking && lastMsg.thinking.includes(s0.thinkingBuffer.trim())
-      const coveredByMergedText = isSameMessageId && !!lastMsg?.content && lastMsg.content.includes(s0.streamBuffer.trim())
+      const coveredByMergedThinking = isSameMessageId && !!lastMsg?.thinking && lastMsg.thinking.includes(live.thinkingBuffer.trim())
+      const coveredByMergedText = isSameMessageId && !!lastMsg?.content && lastMsg.content.includes(live.streamBuffer.trim())
       // 差分而非整段补发:streamBuffer 是 token 累积,msg.content/thinking 是 cleanText 后的最终版,
       // 正常应为 buffer 前缀(trim 差异);先 trim 再比对，否则 buffer 首尾换行会让前缀对不上 →
       // 整段补发 → 正文重复；整段已含于 target 时也判覆盖，只补真正的增量尾部
@@ -733,21 +790,21 @@ function initListeners() {
       // 回退到同 id 上一条消息的字段，buffer 已被它覆盖就判空。
       const thinkingBase = msg.thinking ?? (isSameMessageId ? lastMsg?.thinking : undefined)
       const textBase = msg.content ?? (isSameMessageId ? lastMsg?.content : undefined)
-      const extraThinking = coveredByMergedThinking ? '' : tailNotCovered(s0.thinkingBuffer, thinkingBase)
-      const extraText = coveredByMergedText ? '' : tailNotCovered(s0.streamBuffer, textBase)
+      const extraThinking = coveredByMergedThinking ? '' : tailNotCovered(live.thinkingBuffer, thinkingBase)
+      const extraText = coveredByMergedText ? '' : tailNotCovered(live.streamBuffer, textBase)
       const hasExtra = extraThinking || extraText
 
-      const flushedMsg = (hasExtra && s0.streaming && (isAssistant || isMainResult))
+      const flushedMsg = (hasExtra && live.streaming && (isAssistant || isMainResult))
         ? [{ sessionId: msg.sessionId, type: 'assistant' as const, role: 'assistant' as const,
             content: extraText || undefined,
             thinking: extraThinking || undefined,
-            thinkingDurationMs: extraThinking && s0.thinkingStartedAt ? Date.now() - s0.thinkingStartedAt : undefined,
+            thinkingDurationMs: extraThinking && live.thinkingStartedAt ? Date.now() - live.thinkingStartedAt : undefined,
             parentToolUseId: msg.parentToolUseId,
             timestamp: Date.now() }]
         : []
 
-      const thinkDuration = (isAssistant && msg.thinking && s0.thinkingStartedAt)
-        ? Date.now() - s0.thinkingStartedAt : undefined
+      const thinkDuration = (isAssistant && msg.thinking && live.thinkingStartedAt)
+        ? Date.now() - live.thinkingStartedAt : undefined
 
       let messages: AiMessage[]
       if (isSameMessageId && lastMsg) {
@@ -789,8 +846,8 @@ function initListeners() {
       }
       messages = dedupeThinking(messages)
 
-      const clearThinking = isAssistant && (!!msg.thinking || (isSameMessageId && !!lastMsg?.thinking))
-      const clearText = isAssistant && (!!msg.content || (isSameMessageId && !!lastMsg?.content))
+      clearThinking = isAssistant && (!!msg.thinking || (isSameMessageId && !!lastMsg?.thinking))
+      clearText = isAssistant && (!!msg.content || (isSameMessageId && !!lastMsg?.content))
 
       const isUserMsg = msg.type === 'user' && msg.role === 'user' && typeof msg.content === 'string' && msg.content.trim()
       const firstLine = isUserMsg
@@ -822,10 +879,6 @@ function initListeners() {
         messages,
         name: newName,
         busy: interjectCutover ? true : (s0.busy && !isMainResult),
-        streaming: isMainResult ? false : s0.streaming,
-        streamBuffer: clearText || isMainResult ? '' : s0.streamBuffer,
-        thinkingBuffer: clearThinking || isMainResult ? '' : s0.thinkingBuffer,
-        thinkingStartedAt: clearThinking || isMainResult ? null : s0.thinkingStartedAt,
         // 子代理消息（parentToolUseId）的 percent 是子代理自身上下文，勿覆盖 session 级
         contextPercent: msg.contextPercent != null && !msg.parentToolUseId ? Math.round(msg.contextPercent) : s0.contextPercent,
         runningTools,
@@ -834,7 +887,22 @@ function initListeners() {
         interjectingAt: isMainResult ? (interjectCutover ? s0.interjectingAt : undefined) : undefined,
       }
     })
-    if (isMainResult) aiStore.refreshUserTurns(msg.sessionId)
+    if (isMainResult) {
+      resetLive(sid)
+    } else {
+      const nextLive: AiLiveState = { ...live }
+      if (clearText) nextLive.streamBuffer = ''
+      if (clearThinking) {
+        nextLive.thinkingBuffer = ''
+        nextLive.thinkingStartedAt = null
+      }
+      if (!nextLive.streamBuffer && !nextLive.thinkingBuffer) nextLive.fast = false
+      if (!sameLive(storedLive, nextLive)) {
+        if (nextLive.streamBuffer || nextLive.thinkingBuffer || nextLive.streaming) setLiveState(sid, nextLive)
+        else resetLive(sid)
+      }
+    }
+    if (isMainResult) aiStore.refreshUserTurns(sid)
   })
 
   // ── onStreamToken ──
@@ -888,12 +956,9 @@ function initListeners() {
       ...s,
       pendingPermission: perm as AiPermissionRequest,
       busy: false,
-      streaming: false,
-      streamBuffer: '',
-      thinkingBuffer: '',
-      thinkingStartedAt: null,
       runningTools: {},
     }))
+    resetLive(perm.sessionId)
   })
 
   // ── onModelChanged ──
@@ -922,6 +987,7 @@ function initListeners() {
     // 渲染层同步把现场重置为新对话，不渲染死错误卡片
     if (typeof error === 'string' && error.includes('No conversation found with session ID')) {
       botsStore.resetConversation(sessionId)
+      resetLive(sessionId)
       aiStore.updateSession(sessionId, (s) => ({
         ...EMPTY_SESSION,
         cwd: s.cwd,
@@ -934,6 +1000,7 @@ function initListeners() {
       }))
       return
     }
+    resetLive(sessionId)
     aiStore.updateSession(sessionId, (s) => {
       const pendingToolIdx = findPendingToolIndex(s.messages)
       let messages: AiMessage[]
@@ -951,7 +1018,7 @@ function initListeners() {
       return {
         ...s,
         ready: true,
-        busy: false, streaming: false, streamBuffer: '', thinkingBuffer: '', thinkingStartedAt: null,
+        busy: false,
         runningTools: {},
         messages,
       }
@@ -970,4 +1037,23 @@ initListeners()
 export function useAiSession(sid: string | null): AiSessionState {
   const getSnapshot = useCallback(() => aiStore.getSnapshot(sid), [sid])
   return useSyncExternalStore(aiStore.subscribe, getSnapshot)
+}
+
+function subscribeLive(cb: () => void) {
+  return aiLive.subscribe(cb)
+}
+
+export function useAiLive(sid: string | null): AiLiveState {
+  const getSnapshot = useCallback(() => aiLive.getSnapshot(sid), [sid])
+  return useSyncExternalStore(subscribeLive, getSnapshot)
+}
+
+export function useAiStreaming(sid: string | null): boolean {
+  const getSnapshot = useCallback(() => !!sid && (liveStates[sid] || EMPTY_LIVE).streaming, [sid])
+  return useSyncExternalStore(subscribeLive, getSnapshot)
+}
+
+export function useAiLiveThinkingActive(sid: string | null): boolean {
+  const getSnapshot = useCallback(() => !!sid && !!(liveStates[sid] || EMPTY_LIVE).thinkingBuffer, [sid])
+  return useSyncExternalStore(subscribeLive, getSnapshot)
 }
