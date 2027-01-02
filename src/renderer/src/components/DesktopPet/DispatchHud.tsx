@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { AlertTriangle, Bell, Check, Loader2, XCircle } from 'lucide-react'
 import type { PetDispatchEntry, PetDispatchState } from '@shared/types'
 import { PlainMarkdown } from '../AiTab/markdownShared'
+import { AiAskQuestionCard } from '../AiTab/askQuestionCard'
 import { PanelDirIcon } from '../../panelIcons'
 import { PixelMascot } from '../PixelMascot'
 
@@ -18,10 +19,17 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
   onFocusChange?: (disabledCwds: string[]) => void
 }) {
   const [focusOpen, setFocusOpen] = useState(false)
+  const [optimistic, setOptimistic] = useState<string[]>([])
   const menuRef = useRef<HTMLDivElement>(null)
   const cwdBtnRef = useRef<HTMLButtonElement>(null)
+  const chatRef = useRef<HTMLDivElement>(null)
+  const stickRef = useRef(true)
   useEffect(() => {
-    if (!open) setFocusOpen(false)
+    if (!open) {
+      setFocusOpen(false)
+      setOptimistic([])
+      stickRef.current = true
+    }
   }, [open])
   useEffect(() => {
     if (!focusOpen) return
@@ -33,17 +41,28 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [focusOpen])
+  useEffect(() => { setOptimistic([]) }, [dispatch?.rounds])
+  useEffect(() => {
+    const el = chatRef.current
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight
+  }, [dispatch?.rounds, optimistic.length, dispatch?.agentBusy, open])
   useEffect(() => { onLayoutChange?.() })
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return
     e.preventDefault()
+    const text = draft.trim()
+    if (text) setOptimistic(prev => [...prev, text])
     onSend()
   }
 
   if (!open) return null
 
   const d = dispatch
+  const rounds = d?.rounds || []
+  const lastRound = rounds[rounds.length - 1]
+  const thinking = !!d?.agentBusy && !d.agentPending && !lastRound?.reply
+  const hasBody = (d?.needs || []).length > 0 || (d?.running || []).length > 0
   const agentName = d?.agentName || '宠物'
   const allNeeds = d?.needs || []
   const allRunning = d?.running || []
@@ -62,28 +81,35 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
       : enabledCwds.length > 1
         ? `${enabledCwds[0].name} 等 ${enabledCwds.length} 个`
         : '未选择项目'
-  const hasBody = needs.length > 0 || running.length > 0 || !!d?.lastReply || !!d?.lastInput || !!d?.lastEvent
   const focusCwd = !allEnabled ? enabledCwds[0] ?? null : null
   const saveFocus = (next: string[]) => onFocusChange?.(next)
-  const toggleFocus = (key: string) => {
-    const next = new Set(disabled)
-    if (next.has(key)) next.delete(key)
-    else next.add(key)
-    if (cwds.length > 0 && cwds.every(c => next.has(c.key))) next.clear()
-    saveFocus(Array.from(next))
+  const selectFocus = (key: string) => {
+    if (!disabled.has(key) && enabledCwds.length === 1) return
+    saveFocus(cwds.filter(c => c.key !== key).map(c => c.key))
   }
 
   return (
     <div className={`desktop-pet__hud desktop-pet__hud--align-${align}${below ? ' desktop-pet__hud--below' : ''}`}>
-      {hasBody && (
+      {hasBody && !focusOpen && (
       <div className="desktop-pet__hud-body">
         {needs.length > 0 && (
           <div className="desktop-pet__hud-section">
-            <div className="desktop-pet__hud-section-title desktop-pet__hud-section-title--warn">
-              待你处理 <span>{needs.length}</span>
-            </div>
-            {needs.map(e => (
-              <div key={`${e.kind}:${e.id}`} className="desktop-pet__hud-card">
+            {needs.map(e => {
+              if (e.status === 'waiting' && e.tool === 'AskUserQuestion' && e.requestId && e.toolInput) {
+                return (
+                  <div key={`${e.kind}:${e.id}`} className="desktop-pet__hud-ask desktop-pet__hud-surface">
+                    <AiAskQuestionCard
+                      bare
+                      perm={{ sessionId: e.id, requestId: e.requestId, tool: e.tool, description: e.detail || '', toolInput: e.toolInput }}
+                      sessionId={e.id}
+                      onRespond={(sid, rid, approved, tool, toolInput) =>
+                        window.api.petWin.sendIntent({ id: Date.now(), type: 'dispatchRespond', sessionId: sid, requestId: rid, approved, tool, toolInput })}
+                    />
+                  </div>
+                )
+              }
+              return (
+              <div key={`${e.kind}:${e.id}`} className="desktop-pet__hud-card desktop-pet__hud-surface">
                 <div className="desktop-pet__hud-card-head">
                   <AlertTriangle size={13} className="desktop-pet__hud-card-ico" />
                   <div className="desktop-pet__hud-card-main">
@@ -120,18 +146,18 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
                   </button>
                 </div>
               </div>
-            ))}
+              )
+            })}
           </div>
         )}
 
         {running.length > 0 && (
           <div className="desktop-pet__hud-section">
-            <div className="desktop-pet__hud-section-title">进行中 <span>{running.length}</span></div>
             <div className="desktop-pet__hud-list">
               {running.map(e => (
                 <button
                   key={`${e.kind}:${e.id}`}
-                  className="desktop-pet__hud-row"
+                  className="desktop-pet__hud-row desktop-pet__hud-surface"
                   onClick={() => window.api.petWin.sendIntent({ id: Date.now(), type: 'dispatchOpen', sessionId: e.id })}
                 >
                   <Loader2 size={12} className="desktop-pet__hud-spin" />
@@ -142,57 +168,87 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
             </div>
           </div>
         )}
-
-        {(d?.lastInput || d?.lastEvent || d?.lastReply) && (
-          <div className="desktop-pet__hud-section">
-            {d?.lastEvent && (
-              <div className="desktop-pet__hud-event" title={d.lastEvent.detail}>
-                <Bell size={12} className="desktop-pet__hud-event-ico" />
-                <span className="desktop-pet__hud-event-label">{d.lastEvent.label}</span>
-                {d.lastEvent.detail && <span className="desktop-pet__hud-event-detail">· {d.lastEvent.detail}</span>}
-              </div>
-            )}
-            {d?.lastInput && <div className="desktop-pet__hud-input-bubble" title={d.lastInput}>{d.lastInput}</div>}
-            {d?.lastReply && <div className="desktop-pet__hud-reply"><PlainMarkdown text={d.lastReply} /></div>}
-          </div>
-        )}
       </div>
+      )}
+
+      {!hasBody && !focusOpen && (rounds.length > 0 || optimistic.length > 0) && (
+        <div
+          ref={chatRef}
+          className="desktop-pet__hud-chat"
+          onScroll={e => {
+            const el = e.currentTarget
+            stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+          }}
+        >
+          {rounds.map((r, i) => (
+            <div key={i} className="desktop-pet__hud-turn">
+              {r.event && (
+                <div className="desktop-pet__hud-event desktop-pet__hud-surface" title={r.event.detail}>
+                  <Bell size={12} className="desktop-pet__hud-event-ico" />
+                  <span className="desktop-pet__hud-event-label">{r.event.label}</span>
+                  {r.event.detail && <span className="desktop-pet__hud-event-detail">· {r.event.detail}</span>}
+                </div>
+              )}
+              {r.input && (
+                <div
+                  className={`desktop-pet__hud-input-bubble desktop-pet__hud-surface${thinking && i === rounds.length - 1 ? ' desktop-pet__hud-input-bubble--pending' : ''}`}
+                  title={r.input}
+                >
+                  {r.input}
+                </div>
+              )}
+              {r.reply && <div className="desktop-pet__hud-reply desktop-pet__hud-surface"><PlainMarkdown text={r.reply} /></div>}
+            </div>
+          ))}
+          {optimistic.map((t, i) => (
+            <div key={`opt-${i}`} className="desktop-pet__hud-turn">
+              <div
+                className={`desktop-pet__hud-input-bubble desktop-pet__hud-surface${thinking && i === optimistic.length - 1 ? ' desktop-pet__hud-input-bubble--pending' : ''}`}
+                title={t}
+              >
+                {t}
+              </div>
+            </div>
+          ))}
+        </div>
       )}
 
       {cwds.length > 0 && focusOpen && (
         <div ref={menuRef} className="desktop-pet__hud-menu desktop-pet__hud-menu--composer">
-          <button className="desktop-pet__hud-option" onClick={() => saveFocus([])}>
-            <span className={`desktop-pet__hud-check${allEnabled ? ' desktop-pet__hud-check--on' : ''}`}>
-              {allEnabled && <Check size={11} />}
-            </span>
-            <span className="desktop-pet__hud-option-name">全部项目</span>
-          </button>
-          <div className="desktop-pet__hud-menu-sep" />
           {cwds.map(c => {
             const active = !disabled.has(c.key)
             const wait = countOf(c.key, allNeeds)
             const run = countOf(c.key, allRunning)
             return (
-              <div key={c.key} className="desktop-pet__hud-option-row">
-                <button
-                  className="desktop-pet__hud-option"
-                  title={c.key}
-                  onClick={() => toggleFocus(c.key)}
-                >
-                  <span className={`desktop-pet__hud-check${active ? ' desktop-pet__hud-check--on' : ''}`}>
-                    {active && <Check size={11} />}
-                  </span>
-                  <span className="desktop-pet__hud-option-name">{c.name}</span>
-                  {wait > 0 && <span className="desktop-pet__hud-option-count desktop-pet__hud-option-count--warn">{wait}</span>}
-                  {run > 0 && <span className="desktop-pet__hud-option-count">{run}</span>}
-                </button>
-              </div>
+              <button
+                key={c.key}
+                className={`desktop-pet__hud-nav desktop-pet__hud-surface${active ? ' desktop-pet__hud-nav--on' : ''}`}
+                style={active && c.color ? ({ '--nav-ring': c.color } as CSSProperties) : undefined}
+                title={c.key}
+                onClick={() => {
+                  selectFocus(c.key)
+                  setFocusOpen(false)
+                  inputRef.current?.focus({ preventScroll: true })
+                }}
+              >
+                <span className="desktop-pet__hud-nav-avatar">
+                  <PixelMascot seed={c.key} name={c.mascot} color={c.color} className="desktop-pet__hud-nav-ico" />
+                  {wait > 0 && <span className="desktop-pet__hud-nav-badge desktop-pet__hud-nav-badge--warn">{wait}</span>}
+                  {run > 0 && <span className="desktop-pet__hud-nav-badge desktop-pet__hud-nav-badge--run">{run}</span>}
+                </span>
+                <span className="desktop-pet__hud-nav-name">{c.name}</span>
+              </button>
             )
           })}
         </div>
       )}
 
-      <div className="desktop-pet__hud-composer">
+      {hasBody && !focusOpen && (() => {
+        const echo = optimistic[optimistic.length - 1] ?? lastRound?.input
+        return echo ? <div className="desktop-pet__hud-echo desktop-pet__hud-surface" title={echo}>› {echo}</div> : null
+      })()}
+
+      <div className="desktop-pet__hud-composer desktop-pet__hud-surface">
         {cwds.length > 0 && (
           <button
             ref={cwdBtnRef}
@@ -214,7 +270,7 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
           value={draft}
           onChange={e => onDraftChange(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder={`吩咐 ${agentName}…`}
+          placeholder={`吩咐 ${enabledCwds.length === 1 ? enabledCwds[0].name : agentName}…`}
         />
       </div>
     </div>

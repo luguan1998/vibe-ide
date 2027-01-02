@@ -1025,6 +1025,7 @@ export default function App() {
             detail: (pending.command || pending.description || '').slice(0, 160),
             requestId: pending.requestId,
             canRespond: pending.tool !== 'AskUserQuestion' && pending.tool !== 'ExitPlanMode',
+            toolInput: pending.tool === 'AskUserQuestion' ? pending.toolInput : undefined,
           })
           continue
         }
@@ -1037,36 +1038,37 @@ export default function App() {
           running.push({ id: s.id, kind: 'session', name: sessionLabel(s, st), cwd: dirName(groupPath), cwdKey, status: 'running', tool: rt?.tool })
         }
       }
-      let lastReply = ''
-      let lastInput = ''
-      let lastEvent: { label: string; detail?: string } | undefined
+      const agentPending = agentState?.pendingPermission
+      if (agent && agentPending) {
+        needs.unshift({
+          id: agent.id, kind: 'bot', name: agent.name || '宠物',
+          status: 'waiting', tool: agentPending.tool,
+          detail: (agentPending.command || agentPending.description || '').slice(0, 160),
+          requestId: agentPending.requestId,
+          canRespond: agentPending.tool !== 'AskUserQuestion' && agentPending.tool !== 'ExitPlanMode',
+          toolInput: agentPending.tool === 'AskUserQuestion' ? agentPending.toolInput : undefined,
+        })
+      }
+      const rounds: PetDispatchState['rounds'] = []
       if (agentState) {
-        const msgs = agentState.messages
-        let lastUserIdx = -1
-        for (let i = msgs.length - 1; i >= 0; i--) {
-          const m = msgs[i]
+        for (const m of agentState.messages) {
           if (m.type === 'user' && typeof m.content === 'string' && m.content.trim()) {
-            const text = m.content.trim()
-            if (text.startsWith('[session-events]')) continue
-            lastUserIdx = i
+            const text = m.content.trim().replace(/^<project_update>[\s\S]*?<\/project_update>\s*/, '')
+            if (!text || text.startsWith('[session-events]')) continue
             const isEventKind = m.sourceKind === 'session' || m.sourceKind === 'wait' || m.sourceKind === 'batch'
             const inferred = isEventKind ? null : parseSessionEventPrompt(text)
             if (isEventKind || inferred) {
               const detail = m.sourceKind === 'batch'
                 ? `${m.sourceDetail || ''} events`.trim()
                 : (m.sourceDetail || inferred?.detail)
-              lastEvent = { label: m.sourceLabel || inferred?.label || 'Automation', detail: detail || undefined }
+              rounds.push({ event: { label: m.sourceLabel || inferred?.label || 'Automation', detail: detail || undefined } })
             } else {
-              lastInput = text.slice(0, 400)
+              rounds.push({ input: text.slice(0, 400) })
             }
-            break
+            continue
           }
-        }
-        for (let i = msgs.length - 1; i > lastUserIdx; i--) {
-          const m = msgs[i]
-          if (m.type === 'assistant' && typeof m.content === 'string' && m.content.trim()) {
-            lastReply = m.content.trim().slice(0, 900)
-            break
+          if (m.type === 'assistant' && typeof m.content === 'string' && m.content.trim() && rounds.length > 0) {
+            rounds[rounds.length - 1].reply = m.content.trim().slice(0, 2000)
           }
         }
       }
@@ -1075,9 +1077,7 @@ export default function App() {
         agentName: agent?.name || '宠物',
         agentBusy: !!agentState?.busy,
         agentPending: !!agentState?.pendingPermission,
-        lastReply,
-        lastInput: lastInput || undefined,
-        lastEvent,
+        rounds: rounds.slice(-1),
         needs,
         running,
         cwds: Array.from(cwdMap, ([key, name]) => ({ key, name, ...mascotInfo(key) })),
@@ -1151,7 +1151,35 @@ export default function App() {
   const sendDispatchBot = useCallback(async (text: string) => {
     const bot = await ensureDispatchBot()
     if (!bot) return
-    await aiStore.deliverUserMessage(bot.id, text, { kind: 'bot', label: bot.name || '宠物' })
+    const fresh = botsStore.getBot(bot.id) || bot
+    const curDisabled = new Set(fresh.disabledCwds || [])
+    const toldDisabled = new Set(fresh.focusTold || [])
+    const focusSame = curDisabled.size === toldDisabled.size && Array.from(curDisabled).every(k => toldDisabled.has(k))
+    let content = text
+    if (!focusSame) {
+      const pathOf = new Map<string, string>()
+      for (const s of sessionsRef.current) {
+        if (isSshSession(s)) continue
+        const p = sessionGroupKey(s)
+        const k = normalizeCwdKey(p)
+        if (!pathOf.has(k)) pathOf.set(k, p)
+      }
+      const keys = Array.from(new Set([...pathOf.keys(), ...curDisabled, ...toldDisabled]))
+      const dirName = (p: string) => {
+        const clean = p.replace(/\\/g, '/').replace(/\/+$/, '')
+        return clean.split('/').pop() || clean
+      }
+      const fmt = (k: string) => {
+        const p = pathOf.get(k) || k
+        return `${dirName(p)} (${p})`
+      }
+      const focus = keys.filter(k => !curDisabled.has(k))
+      const removed = keys.filter(k => !toldDisabled.has(k) && curDisabled.has(k))
+      const line = `关注：${focus.length ? focus.map(fmt).join('、') : '无'}${removed.length ? ` ｜ 移出：${removed.map(fmt).join('、')}` : ''}。仅关注中的项目参与调度。`
+      content = `<project_update>\n${line}\n</project_update>\n${text}`
+    }
+    const res = await aiStore.deliverUserMessage(bot.id, content, { kind: 'bot', label: bot.name || '宠物' })
+    if (!focusSame && res?.ok) botsStore.update(bot.id, { focusTold: Array.from(curDisabled) })
   }, [ensureDispatchBot])
 
   // 独立宠物窗口：状态快照（app 是唯一真相源，宠物窗口只渲染）
@@ -1905,7 +1933,12 @@ export default function App() {
         const sid = intent.sessionId || ''
         const pending = aiStore.getSessionState(sid).pendingPermission
         if (pending && pending.requestId === intent.requestId) {
-          aiStore.handlePermissionResponse(sid, pending.requestId, !!intent.approved, pending.tool, pending.toolInput)
+          const toolInput = intent.toolInput ?? pending.toolInput
+          if (pending.tool === 'AskUserQuestion' || toolInput?.piUiId != null) {
+            aiStore.handleAskUserQuestion(sid, pending.requestId, !!intent.approved, pending.tool, toolInput)
+          } else {
+            aiStore.handlePermissionResponse(sid, pending.requestId, !!intent.approved, pending.tool, toolInput)
+          }
         }
       } else if (intent.type === 'dispatchOpen') {
         if (intent.sessionId) openTargetRef.current?.(intent.sessionId)

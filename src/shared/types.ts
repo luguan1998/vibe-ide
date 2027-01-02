@@ -477,6 +477,7 @@ export interface PetDispatchEntry {
   detail?: string
   requestId?: string
   canRespond?: boolean
+  toolInput?: Record<string, any>
 }
 
 export interface PetDispatchCwd {
@@ -486,14 +487,18 @@ export interface PetDispatchCwd {
   color?: string
 }
 
+export interface PetDispatchRound {
+  input?: string
+  event?: { label: string; detail?: string }
+  reply?: string
+}
+
 export interface PetDispatchState {
   agentId: string | null
   agentName: string
   agentBusy: boolean
   agentPending: boolean
-  lastReply: string
-  lastInput?: string
-  lastEvent?: { label: string; detail?: string }
+  rounds: PetDispatchRound[]
   needs: PetDispatchEntry[]
   running: PetDispatchEntry[]
   cwds: PetDispatchCwd[]
@@ -533,6 +538,8 @@ export interface PetWinIntent {
   sessionId?: string
   requestId?: string
   approved?: boolean
+  tool?: string
+  toolInput?: Record<string, any>
   cwds?: string[]
 }
 

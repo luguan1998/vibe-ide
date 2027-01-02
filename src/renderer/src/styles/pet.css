@@ -172,7 +172,7 @@ html.pet-window #root::after {
   cursor: default;
   user-select: none;
 }
-.desktop-pet__quick--above { bottom: calc(100% - 12px); }
+.desktop-pet__quick--above { bottom: calc(100% + 10px); }
 .desktop-pet__quick--below { top: 100%; }
 .desktop-pet__quick--align-left { left: 0; transform: none; }
 .desktop-pet__quick--align-right { left: auto; right: 0; transform: none; }
@@ -387,10 +387,6 @@ html.pet-window #root::after {
   max-height: 480px;
   display: flex;
   flex-direction: column;
-  background: rgb(var(--ide-sidebar));
-  border: 1px solid rgb(var(--ide-border));
-  border-radius: 14px;
-  box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
   color: rgb(var(--ide-text));
   font-size: 13px;
   z-index: 38;
@@ -402,128 +398,156 @@ html.pet-window #root::after {
 .desktop-pet__hud--align-left { left: 0; transform: none; }
 .desktop-pet__hud--align-right { left: auto; right: 0; transform: none; }
 
+/* HUD 外层是透明画布：内部每个独立浮块必须挂 desktop-pet__hud-surface 取实底，禁止各自写背景/边框 */
+.desktop-pet__hud {
+  --hud-surface-bg: rgb(var(--ide-bg));
+  --hud-surface-border: rgb(var(--ide-border) / 0.7);
+  --hud-surface-shadow: 0 2px 10px rgb(0 0 0 / 0.22);
+}
+.desktop-pet__hud-surface {
+  background: var(--hud-surface-bg);
+  border: 1px solid var(--hud-surface-border);
+  box-shadow: var(--hud-surface-shadow);
+}
+
 .desktop-pet__hud-menu {
   max-height: 176px;
   overflow-y: auto;
   padding: 4px;
   border-radius: 9px;
-  background: rgb(var(--ide-bg));
-  border: 1px solid rgb(var(--ide-border));
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
 .desktop-pet__hud-menu--composer {
   flex: none;
+  align-self: flex-start;
+  max-width: 100%;
+  max-height: 240px;
   margin: 6px 10px 0;
+  padding: 0;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
-.desktop-pet__hud-option-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.desktop-pet__hud-option-row .desktop-pet__hud-option {
-  flex: 1;
-  min-width: 0;
-}
-.desktop-pet__hud-option {
+.desktop-pet__hud-nav {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 999px;
+  box-shadow: none;
   font-family: inherit;
-  font-size: 13px;
   color: rgb(var(--ide-text));
   text-align: left;
   cursor: pointer;
   transition: background 120ms;
 }
-.desktop-pet__hud-option:hover { background: rgb(var(--ide-hover)); }
-.desktop-pet__hud-check {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 5px;
-  border: 1px solid rgb(var(--ide-border));
-  background: rgb(var(--ide-sidebar));
+.desktop-pet__hud-nav:hover { background: rgb(var(--ide-hover)); }
+.desktop-pet__hud-nav-avatar {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: rgb(var(--ide-bg));
-  transition: background 120ms, border-color 120ms;
+  background: rgb(var(--ide-sidebar));
+  border: 2px solid rgb(var(--ide-border));
+  opacity: 0.4;
+  transition: opacity 120ms, border-color 120ms;
 }
-.desktop-pet__hud-check--on {
-  background: rgb(var(--ide-accent));
-  border-color: rgb(var(--ide-accent));
+.desktop-pet__hud-nav:hover .desktop-pet__hud-nav-avatar { opacity: 1; }
+.desktop-pet__hud-nav--on .desktop-pet__hud-nav-avatar {
+  opacity: 1;
+  border-color: var(--nav-ring, rgb(var(--ide-accent)));
 }
-.desktop-pet__hud-option-name {
+.desktop-pet__hud-nav-ico { width: 20px; height: 20px; }
+.desktop-pet__hud-nav-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 13px;
+  color: rgb(var(--ide-text-muted));
 }
-.desktop-pet__hud-option-count {
-  flex: none;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 5px;
+.desktop-pet__hud-nav--on .desktop-pet__hud-nav-name { color: rgb(var(--ide-text)); }
+.desktop-pet__hud-nav-badge {
+  position: absolute;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
   border-radius: 999px;
-  background: rgb(var(--ide-accent) / 0.16);
-  color: rgb(var(--ide-accent));
-  font-size: 10px;
-  line-height: 16px;
-  text-align: center;
+  font-size: 9px;
+  line-height: 15px;
   font-weight: 600;
+  text-align: center;
+  color: rgb(var(--ide-bg));
+  background: rgb(var(--ide-accent));
+  box-shadow: 0 0 0 1.5px rgb(var(--ide-bg));
 }
-.desktop-pet__hud-option-count--warn {
-  background: rgb(var(--ide-warning) / 0.18);
-  color: rgb(var(--ide-warning));
-}
-.desktop-pet__hud-menu-sep {
-  height: 1px;
-  margin: 3px 4px;
-  background: rgb(var(--ide-border) / 0.5);
-}
+.desktop-pet__hud-nav-badge--warn { top: -4px; right: -4px; background: rgb(var(--ide-warning)); }
+.desktop-pet__hud-nav-badge--run { bottom: -4px; right: -4px; }
 
 .desktop-pet__hud-body {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 12px 2px;
+  padding: 6px 10px 2px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.desktop-pet__hud-chat {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 10px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.desktop-pet__hud-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+@keyframes pet-hud-pending {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+.desktop-pet__hud-input-bubble--pending {
+  border-color: rgb(var(--ide-accent) / 0.45);
+  animation: pet-hud-pending 1.2s ease-in-out infinite;
+}
+.desktop-pet__hud-echo {
+  flex: none;
+  align-self: flex-end;
+  max-width: calc(100% - 20px);
+  margin: 6px 10px 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: rgb(var(--ide-text-muted));
+}
+.desktop-pet__hud-ask {
+  min-width: 0;
+  padding: 10px;
+  border-radius: 10px;
+  user-select: text;
 }
 .desktop-pet__hud-section {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.desktop-pet__hud-section-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: rgb(var(--ide-text-muted));
-}
-.desktop-pet__hud-section-title span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: rgb(var(--ide-hover));
-  color: rgb(var(--ide-text-muted));
-  font-size: 10px;
-  font-weight: 500;
-}
-.desktop-pet__hud-section-title--warn { color: rgb(var(--ide-warning)); }
 
 .desktop-pet__hud-card {
   display: flex;
@@ -531,8 +555,6 @@ html.pet-window #root::after {
   gap: 8px;
   padding: 10px;
   border-radius: 10px;
-  background: rgb(var(--ide-bg));
-  border: 1px solid rgb(var(--ide-border) / 0.7);
 }
 .desktop-pet__hud-card-head {
   display: flex;
@@ -672,12 +694,13 @@ html.pet-window #root::after {
 }
 
 .desktop-pet__hud-event {
-  align-self: flex-end;
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   max-width: 92%;
-  padding: 1px 2px;
+  padding: 3px 10px;
+  border-radius: 999px;
   font-size: 12px;
   color: rgb(var(--ide-text-muted));
   min-width: 0;
@@ -695,27 +718,18 @@ html.pet-window #root::after {
   max-width: 84%;
   padding: 6px 10px;
   border-radius: 12px 12px 4px 12px;
-  background: rgb(var(--ide-accent) / 0.12);
-  border: 1px solid rgb(var(--ide-accent) / 0.28);
+  background-image: linear-gradient(rgb(var(--ide-text) / 0.07), rgb(var(--ide-text) / 0.07));
   color: rgb(var(--ide-text));
   font-size: 14px;
   line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   word-break: break-word;
   user-select: text;
 }
 .desktop-pet__hud-input,
 .desktop-pet__hud-reply { user-select: text; }
 .desktop-pet__hud-reply {
-  max-height: 150px;
-  overflow-y: auto;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgb(var(--ide-bg));
-  border: 1px solid rgb(var(--ide-border) / 0.6);
 }
 .desktop-pet__hud-reply .md-preview {
   font-size: 14px;
@@ -733,8 +747,6 @@ html.pet-window #root::after {
   margin: 6px 10px 10px;
   padding: 8px 10px;
   border-radius: 12px;
-  background: rgb(var(--ide-bg));
-  border: 1px solid rgb(var(--ide-border));
   transition: border-color 120ms;
 }
 .desktop-pet__hud-composer:focus-within { border-color: rgb(var(--ide-accent) / 0.6); }

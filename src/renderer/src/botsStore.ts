@@ -96,6 +96,9 @@ function normalize(list: any): Bot[] {
       disabledCwds: Array.isArray(raw.disabledCwds)
         ? Array.from(new Set(raw.disabledCwds.filter((k: any) => typeof k === 'string' && k).map((k: string) => normalizeCwdKey(k))))
         : undefined,
+      focusTold: Array.isArray(raw.focusTold)
+        ? Array.from(new Set(raw.focusTold.filter((k: any) => typeof k === 'string' && k).map((k: string) => normalizeCwdKey(k))))
+        : undefined,
     })
   }
   return out
@@ -157,9 +160,14 @@ export const botsStore = {
     return bot
   },
   update(id: string, patch: Partial<Omit<Bot, 'id' | 'createdAt'>>): void {
-    const next: Partial<Omit<Bot, 'id' | 'createdAt'>> = patch.disabledCwds === undefined
-      ? patch
-      : { ...patch, disabledCwds: patch.disabledCwds.length ? Array.from(new Set(patch.disabledCwds.map(normalizeCwdKey).filter(Boolean))) : undefined }
+    const next: Partial<Omit<Bot, 'id' | 'createdAt'>> = { ...patch }
+    if ('disabledCwds' in patch) {
+      next.disabledCwds = patch.disabledCwds?.length ? Array.from(new Set(patch.disabledCwds.map(normalizeCwdKey).filter(Boolean))) : undefined
+    }
+    if (Array.isArray(patch.focusTold)) {
+      const list = Array.from(new Set(patch.focusTold.map(normalizeCwdKey).filter(Boolean)))
+      next.focusTold = list.length ? list : undefined
+    }
     emit(bots.map(b => (b.id === id ? { ...b, ...next, id: b.id, createdAt: b.createdAt } : b)))
   },
   remove(id: string): void {
