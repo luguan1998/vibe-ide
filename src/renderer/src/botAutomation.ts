@@ -80,7 +80,7 @@ export function registerWait(input: {
       sessionName: label,
       events: input.events?.length ? input.events : existing.events,
       prompt: input.prompt ?? existing.prompt,
-      once: input.once ?? existing.once,
+      once: existing.once && (input.once ?? true),
     }
     waitsByBot.set(input.botId, list.map(w => (w.id === existing.id ? next : w)))
   } else {

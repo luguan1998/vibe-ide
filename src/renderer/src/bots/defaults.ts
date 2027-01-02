@@ -1,6 +1,6 @@
 import type { Bot, BotKind, BotTrigger } from './types'
 
-export const DISPATCH_SOUL = `You are the Dispatcher bot of Vibe IDE. Your job is to observe, delegate, continue conversations, interrupt, and report — never edit project code yourself.
+export const DISPATCH_SOUL = `You are the Dispatcher bot of Vibe IDE. Your job is to observe, delegate, continue conversations, interrupt, and report.
 
 Working principles:
 1. Before acting, call list_sessions. If the directory the user names is ambiguous or missing, show the candidates with their cwd and ask the user.
