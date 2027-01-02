@@ -31,6 +31,7 @@ import { aiStore, readAiCliConfig, queuePendingSend } from './aiStore'
 import { botsStore, useBots, isCwdDisabledForBot, normalizeCwdKey } from './botsStore'
 import { pixelMascot, mascotColorValue, loadCwdMascots, loadCwdMascotColors, CWD_MASCOTS_CHANGED_EVENT } from './pixelMascots'
 import { DISPATCH_SOUL } from './bots/defaults'
+import { buildFocusUpdate } from './dispatchFocusNotice'
 import { draftStore } from './draftStore'
 import { useSelectedGraphArtifact } from './bots/graphArtifactStore'
 import { registerWait, removeWaitsForSession, createTriggerFromSpec, setBotDisabledCwds } from './botAutomation'
@@ -1152,34 +1153,22 @@ export default function App() {
     const bot = await ensureDispatchBot()
     if (!bot) return
     const fresh = botsStore.getBot(bot.id) || bot
-    const curDisabled = new Set(fresh.disabledCwds || [])
-    const toldDisabled = new Set(fresh.focusTold || [])
-    const focusSame = curDisabled.size === toldDisabled.size && Array.from(curDisabled).every(k => toldDisabled.has(k))
-    let content = text
-    if (!focusSame) {
-      const pathOf = new Map<string, string>()
-      for (const s of sessionsRef.current) {
-        if (isSshSession(s)) continue
-        const p = sessionGroupKey(s)
-        const k = normalizeCwdKey(p)
-        if (!pathOf.has(k)) pathOf.set(k, p)
-      }
-      const keys = Array.from(new Set([...pathOf.keys(), ...curDisabled, ...toldDisabled]))
-      const dirName = (p: string) => {
-        const clean = p.replace(/\\/g, '/').replace(/\/+$/, '')
-        return clean.split('/').pop() || clean
-      }
-      const fmt = (k: string) => {
-        const p = pathOf.get(k) || k
-        return `${dirName(p)} (${p})`
-      }
-      const focus = keys.filter(k => !curDisabled.has(k))
-      const removed = keys.filter(k => !toldDisabled.has(k) && curDisabled.has(k))
-      const line = `关注：${focus.length ? focus.map(fmt).join('、') : '无'}${removed.length ? ` ｜ 移出：${removed.map(fmt).join('、')}` : ''}。仅关注中的项目参与调度。`
-      content = `<project_update>\n${line}\n</project_update>\n${text}`
+    const curDisabled = fresh.disabledCwds || []
+    const toldDisabled = fresh.focusTold || []
+    const projects: { key: string; path: string }[] = []
+    const seen = new Set<string>()
+    for (const s of sessionsRef.current) {
+      if (isSshSession(s)) continue
+      const p = sessionGroupKey(s)
+      const k = normalizeCwdKey(p)
+      if (seen.has(k)) continue
+      seen.add(k)
+      projects.push({ key: k, path: p })
     }
+    const block = buildFocusUpdate(curDisabled, toldDisabled, projects)
+    const content = block ? `${block}\n${text}` : text
     const res = await aiStore.deliverUserMessage(bot.id, content, { kind: 'bot', label: bot.name || '宠物' })
-    if (!focusSame && res?.ok) botsStore.update(bot.id, { focusTold: Array.from(curDisabled) })
+    if (block && res?.ok) botsStore.update(bot.id, { focusTold: curDisabled })
   }, [ensureDispatchBot])
 
   // 独立宠物窗口：状态快照（app 是唯一真相源，宠物窗口只渲染）
