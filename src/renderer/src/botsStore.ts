@@ -77,7 +77,7 @@ function normalize(list: any): Bot[] {
     )) continue
     const kind: BotKind = raw.kind
     const soul = typeof raw.soul === 'string' ? raw.soul : defaultSoul(kind)
-    const name = kind === 'dispatch' && raw.name === 'Personal Agent' ? '宠物' : raw.name
+    const name = kind === 'dispatch' && (raw.name === 'Personal Agent' || raw.name === '宠物') ? '协调者' : raw.name
     out.push({
       id: raw.id,
       name,

@@ -1041,7 +1041,7 @@ export default function App() {
       const agentPending = agentState?.pendingPermission
       if (agent && agentPending) {
         needs.unshift({
-          id: agent.id, kind: 'bot', name: agent.name || '宠物',
+          id: agent.id, kind: 'bot', name: agent.name || '协调者',
           status: 'waiting', tool: agentPending.tool,
           detail: (agentPending.command || agentPending.description || '').slice(0, 160),
           requestId: agentPending.requestId,
@@ -1074,7 +1074,7 @@ export default function App() {
       }
       return {
         agentId: agent?.id ?? null,
-        agentName: agent?.name || '宠物',
+        agentName: agent?.name || '协调者',
         agentBusy: !!agentState?.busy,
         agentPending: !!agentState?.pendingPermission,
         rounds: rounds.slice(-1),
@@ -1108,7 +1108,7 @@ export default function App() {
     const run = (async (): Promise<Bot | null> => {
       const home = await window.api.appHome().catch(() => '')
       return botsStore.getSnapshot().find(b => b.kind === 'dispatch')
-        ?? botsStore.create({ name: '宠物', kind: 'dispatch', cwd: home, soul: DISPATCH_SOUL })
+        ?? botsStore.create({ name: '协调者', kind: 'dispatch', cwd: home, soul: DISPATCH_SOUL })
     })()
     dispatchBotCreateRef.current = run
     run.finally(() => { if (dispatchBotCreateRef.current === run) dispatchBotCreateRef.current = null })
@@ -1166,7 +1166,7 @@ export default function App() {
     }
     const block = buildFocusUpdate(curDisabled, toldDisabled, projects)
     const content = block ? `${block}\n${text}` : text
-    const res = await aiStore.deliverUserMessage(bot.id, content, { kind: 'bot', label: bot.name || '宠物' })
+    const res = await aiStore.deliverUserMessage(bot.id, content, { kind: 'bot', label: bot.name || '协调者' })
     if (block && res?.ok) botsStore.update(bot.id, { focusTold: curDisabled })
   }, [ensureDispatchBot])
 

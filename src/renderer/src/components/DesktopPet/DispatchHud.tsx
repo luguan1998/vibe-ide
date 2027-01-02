@@ -63,7 +63,7 @@ export function DispatchHud({ dispatch, align, below, open, draft, onDraftChange
   const lastRound = rounds[rounds.length - 1]
   const thinking = !!d?.agentBusy && !d.agentPending && !lastRound?.reply
   const hasBody = (d?.needs || []).length > 0 || (d?.running || []).length > 0
-  const agentName = d?.agentName || '宠物'
+  const agentName = d?.agentName || '协调者'
   const allNeeds = d?.needs || []
   const allRunning = d?.running || []
   const cwds = d?.cwds || []
