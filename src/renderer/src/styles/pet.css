@@ -48,35 +48,6 @@ html.pet-window #root::after {
   font-size: 13px; line-height: 1.5;
 }
 .md-preview pre code { background: none; padding: 0; border: none; border-radius: 0; font-size: inherit; color: rgb(var(--ide-text)); }
-.md-code-block {
-  position: relative; background-color: rgb(var(--ide-sidebar));
-  border: 1px solid rgb(var(--ide-border)); border-radius: 6px;
-  margin-bottom: 1em; overflow-x: auto;
-}
-.md-code-block pre {
-  background: none; border: none; padding: 1em 1em 1em 1em; margin: 0;
-  font-family: var(--ide-font-family), 'Consolas', 'Cascadia Code', monospace;
-  font-size: 13px; line-height: 1.5;
-}
-.md-code-block code { background: none; padding: 0; border: none; border-radius: 0; font-size: inherit; color: rgb(var(--ide-text)); }
-.md-code-lang {
-  position: absolute; top: 8px; right: 8px; z-index: 1;
-  padding: 2px 10px; font-size: 11px; line-height: 1.4;
-  background-color: rgb(var(--ide-accent) / 0.2);
-  color: rgb(var(--ide-accent)); border-radius: 10px;
-  font-family: var(--ide-font-family), 'Consolas', 'Cascadia Code', monospace;
-}
-.md-search-match { background-color: rgb(var(--ide-accent) / 0.3); color: inherit; border-radius: 2px; }
-.md-search-match-current { background-color: rgb(var(--ide-accent) / 0.6); }
-.md-mermaid {
-  position: relative; margin: 1rem 0; padding: 1rem;
-  background-color: rgb(var(--ide-sidebar));
-  border: 1px solid rgb(var(--ide-border)); border-radius: 6px;
-  text-align: center; overflow-x: auto;
-}
-.md-mermaid svg { max-width: 100%; height: auto; }
-.md-mermaid-error-state { text-align: left; }
-.md-mermaid-error { color: rgb(var(--ide-danger)); font-size: 12px; margin-bottom: 0.5rem; }
 .md-preview code {
   background-color: rgb(var(--ide-accent) / 0.08); border: 1px solid rgb(var(--ide-accent) / 0.15);
   border-radius: 4px; padding: 0.15em 0.4em;
@@ -102,12 +73,6 @@ html.pet-window #root::after {
 .md-preview del { text-decoration: line-through; color: rgb(var(--ide-danger)); }
 .md-preview > *:first-child { margin-top: 0; }
 .md-preview > *:last-child { margin-bottom: 0; }
-/* 注脚跳转:平滑滚动到定义处 + 短暂高亮,消除"跳到尾部迷路"的观感 */
-@keyframes fn-glow-pulse {
-  0% { background-color: rgb(var(--ide-accent) / 0.4); }
-  100% { background-color: transparent; }
-}
-.fn-glow { animation: fn-glow-pulse 2.5s ease-out; border-radius: 4px; }
 
 /* ── Desktop pet (codex-style webp sprite sheet) ── */
 .desktop-pet__wrapper {
@@ -151,8 +116,7 @@ html.pet-window #root::after {
 .desktop-pet__ai-reply-scroll { max-height: 256px; overflow-y: auto; padding: 10px 12px; }
 .desktop-pet__ai-reply .md-preview { font-size: 14px; }
 .desktop-pet__ai-reply .md-preview > :last-child { margin-bottom: 0; }
-.desktop-pet__ai-reply .md-preview pre,
-.desktop-pet__ai-reply .md-code-block pre { font-size: 12px; }
+.desktop-pet__ai-reply .md-preview pre { font-size: 12px; }
 .desktop-pet__ai-reply .md-preview table { font-size: 12px; }
 
 .desktop-pet__quick {
@@ -736,8 +700,7 @@ html.pet-window #root::after {
   line-height: 1.65;
 }
 .desktop-pet__hud-reply .md-preview p { margin-bottom: 0.5em; }
-.desktop-pet__hud-reply .md-preview pre,
-.desktop-pet__hud-reply .md-code-block pre { font-size: 13px; }
+.desktop-pet__hud-reply .md-preview pre { font-size: 13px; }
 
 .desktop-pet__hud-composer {
   flex: none;
